@@ -1,12 +1,52 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# goreto.org document root
+# Merged from _website_root/.htaccess + _ftp_root/.htaccess
+# ─────────────────────────────────────────────────────────────────────────────
+
+DirectoryIndex index.html
+
 RewriteEngine On
 
-# Allow real files and directories to be served directly
+# Legacy rule (from _website_root/.htaccess): admin panel is not exposed here.
+# Remove this line to make /ekloadmin/admin/ reachable from the web.
+RewriteRule ^ekloadmin/admin/?$ / [R=301,L]
+
+# Real files and directories are served directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
+# Public policy pages (store listings link here). Must come before the
+# /{username} rule, which otherwise answers "Profile not found".
+RewriteRule ^child-safety/?$ /ekloadmin/legal.php?doc=child_safety [L,QSA]
+RewriteRule ^privacy/?$ /ekloadmin/legal.php?doc=privacy [L,QSA]
+RewriteRule ^terms/?$ /ekloadmin/legal.php?doc=terms [L,QSA]
+RewriteRule ^community-guidelines/?$ /ekloadmin/legal.php?doc=content_policy [L,QSA]
+
 # Route /{username} → profile.php?username={username}
-# Excludes known top-level directories: ekloadmin, .well-known, wp-*, etc.
 RewriteCond %{REQUEST_URI} ^/([A-Za-z0-9._][A-Za-z0-9._-]{0,29})/?$
 RewriteCond %{REQUEST_URI} !^/(ekloadmin|\.well-known|wp-admin|wp-content|wp-includes|api|static|assets)(/|$)
 RewriteRule ^([A-Za-z0-9._][A-Za-z0-9._-]{0,29})/?$ /profile.php?username=$1 [L,QSA]
+
+# ── Security headers ─────────────────────────────────────────────────────────
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set X-XSS-Protection "1; mode=block"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" env=HTTPS
+
+    <FilesMatch "\.(ico|png|jpg|jpeg|webp|svg|woff2|woff|css|js)$">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </FilesMatch>
+
+    <FilesMatch "\.html$">
+        Header set Cache-Control "public, max-age=3600"
+    </FilesMatch>
+</IfModule>
+
+Options -Indexes
+
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
