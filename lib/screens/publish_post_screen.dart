@@ -26,6 +26,10 @@ class PublishPostScreen extends StatefulWidget {
   /// video by the server on upload.
   final FxSettings? fx;
 
+  /// When the chosen sound started after recording began (ms). The server
+  /// puts the original track exactly there, so lip-sync matches.
+  final int? soundOffsetMs;
+
   const PublishPostScreen({
     super.key,
     required this.mediaType,
@@ -35,6 +39,7 @@ class PublishPostScreen extends StatefulWidget {
     this.soundId,
     this.thumbnailPath,
     this.fx,
+    this.soundOffsetMs,
   });
 
   @override
@@ -423,6 +428,8 @@ class _PublishPostScreenState extends State<PublishPostScreen>
           subscriberOnly: _subscriberOnly,
           thumbnailPath: thumbPath,
           fx: widget.fx?.toUploadFields(),
+          // Only valid for the sound the clip was recorded with.
+          soundOffsetMs: (soundId > 0 && soundId == widget.soundId) ? widget.soundOffsetMs : null,
         );
       }
 

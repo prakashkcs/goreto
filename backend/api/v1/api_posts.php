@@ -578,6 +578,44 @@ try {
     // (instant, no re-encode): move the index to the front. Step 2 (background,
     // low priority): re-encode to <=720p H.264 ~2.5 Mbps and swap it in
     // atomically, only if smaller.
+    // Chosen sound on a video: replace the clip's own audio (the phone mic
+    // hearing the speaker, late and tinny) with the original track, delayed by
+    // sound_offset_ms = when the music started after recording began. That
+    // makes lip-sync exact. Video is copied, so this takes well under a second.
+    if ($savedFilePath !== '' && file_exists($savedFilePath)
+        && in_array(strtolower($ext ?? ''), ['mp4', 'mov', 'm4v'], true)) {
+      $repSoundId = (int) ($_POST['sound_id'] ?? 0);
+      $repWanted = isset($_POST['sound_offset_ms']) || (int) ($_POST['mute_audio'] ?? 0) === 1;
+      if ($repSoundId > 0 && $repWanted) {
+        try {
+          $rs = $pdo->prepare("SELECT audio_url FROM sounds WHERE id = ? LIMIT 1");
+          $rs->execute([$repSoundId]);
+          $repUrl = (string) $rs->fetchColumn();
+          $repPath = '';
+          if (preg_match('#/ekloadmin/(api/v1/uploads/sounds/[A-Za-z0-9._-]+)$#', $repUrl, $rm)) {
+            $repPath = realpath(__DIR__ . '/../../' . $rm[1]) ?: '';
+          }
+          if ($repPath !== '' && is_file($repPath)) {
+            $offMs = max(0, min(15000, (int) ($_POST['sound_offset_ms'] ?? 0)));
+            $repTmp = $savedFilePath . '.snd.mp4';
+            $repOut = [];
+            exec('ffmpeg -y -v error -i ' . escapeshellarg($savedFilePath) . ' -i ' . escapeshellarg($repPath)
+               . ' -filter_complex ' . escapeshellarg("[1:a]adelay=delays={$offMs}:all=1,apad[a]")
+               . ' -map 0:v:0 -map "[a]" -c:v copy -c:a aac -b:a 128k -shortest -movflags +faststart '
+               . escapeshellarg($repTmp) . ' 2>&1', $repOut, $repRc);
+            if ($repRc === 0 && file_exists($repTmp) && filesize($repTmp) > 1000) {
+              @rename($repTmp, $savedFilePath);
+            } else {
+              @unlink($repTmp);
+              error_log('api_posts sound replace failed: ' . implode(' | ', array_slice($repOut, 0, 3)));
+            }
+          }
+        } catch (Throwable $e) {
+          error_log('api_posts sound replace: ' . $e->getMessage());
+        }
+      }
+    }
+
     // Camera look chosen in the app (lib/camera_fx): bake it in now with the
     // same LUT the app previewed (assets/luts/<id>.cube, made together with
     // the app's PNG by tools/luts/make_luts.py) and the same skin smoothing.

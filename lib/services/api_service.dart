@@ -1499,6 +1499,7 @@ class ApiService {
     bool subscriberOnly = false,
     String? thumbnailPath,
     Map<String, String>? fx, // camera look the server bakes in (filter_id, ...)
+    int? soundOffsetMs, // lip-sync: where the server places the original track
   }) async {
     final dio = await _ensureInitializedDio();
     try {
@@ -1506,6 +1507,7 @@ class ApiService {
       final formData = FormData.fromMap({
         'action': 'create',
         ...?fx,
+        if (soundOffsetMs != null) 'sound_offset_ms': soundOffsetMs.toString(),
         'caption': caption,
         'type': type,
         if (hashtags != null && hashtags.isNotEmpty) 'hashtags': hashtags,

@@ -71,6 +71,14 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   final AudioPlayer _previewPlayer      = AudioPlayer(); // preview in picker
   String? _selectedSoundUrl;                             // URL to stream during rec
   int? _selectedSoundId;
+  // Lip-sync: the sound is loaded into _bgSoundPlayer as soon as it is
+  // picked, so it starts the instant recording does. _soundOffsetMs (when the
+  // music started after the video) goes to the server, which swaps the mic
+  // audio for the original track at exactly that point.
+  String? _preparedUrl;
+  int _soundLengthMs = 0;
+  int? _soundOffsetMs;
+  Future<void>? _preparing;
   String? _previewingName;                               // which sound is previewing
 
   // ── Countdown timer ───────────────────────────────────────────────────────
@@ -81,6 +89,39 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
 
   // ── Max recording duration ────────────────────────────────────────────────
   static const int _maxSeconds = 60;
+
+  /// Recording stops at the end of the chosen song (TikTok-style).
+  int get _maxRec {
+    if (_selectedSoundUrl == null || _soundLengthMs <= 0) return _maxSeconds;
+    return (_soundLengthMs / 1000).ceil().clamp(3, _maxSeconds);
+  }
+
+  /// Loads the chosen sound so playback starts with no delay.
+  Future<void> _prepareSound() {
+    final url = _selectedSoundUrl;
+    if (url == null || !url.startsWith('http')) {
+      _preparedUrl = null;
+      _soundLengthMs = 0;
+      return Future.value();
+    }
+    if (_preparedUrl == url) return _preparing ?? Future.value();
+    final job = () async {
+      try {
+        await _bgSoundPlayer.stop();
+        await _bgSoundPlayer.setReleaseMode(ReleaseMode.stop);
+        await _bgSoundPlayer.setSource(await FastAudio.source(url));
+        final d = await _bgSoundPlayer.getDuration();
+        if (_selectedSoundUrl != url) return;
+        _preparedUrl = url;
+        _soundLengthMs = d?.inMilliseconds ?? 0;
+        if (mounted) setState(() {});
+      } catch (_) {
+        _preparedUrl = null;
+      }
+    }();
+    _preparing = job;
+    return job;
+  }
 
   @override
   void initState() {
@@ -93,6 +134,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     // Start with front (selfie) camera for reels creation
     _initCamera(cameraIndex: 1);
     _loadTrendingSounds();
+    _prepareSound();
   }
 
   @override
@@ -277,7 +319,19 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     if (ctrl == null) return;
     HapticFeedback.mediumImpact();
     try {
+      final hasSound = _selectedSoundUrl != null && _selectedSoundUrl!.startsWith('http');
+      if (hasSound) await _prepareSound(); // normally already done
+      _soundOffsetMs = null;
       await ctrl.startVideoRecording();
+      final videoStart = DateTime.now();
+      if (hasSound) {
+        try {
+          await _bgSoundPlayer.seek(Duration.zero);
+          await _bgSoundPlayer.resume();
+          // ~audio output latency on phones; the server delays the track by this.
+          _soundOffsetMs = DateTime.now().difference(videoStart).inMilliseconds + 60;
+        } catch (_) {}
+      }
       setState(() {
         _isRecording = true;
         _recordingSeconds = 0;
@@ -288,16 +342,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           return;
         }
         setState(() => _recordingSeconds++);
-        if (_recordingSeconds >= _maxSeconds) _stopRecording();
+        if (_recordingSeconds >= _maxRec) _stopRecording();
       });
-      // Play selected background sound looped during recording
-      final url = _selectedSoundUrl;
-      if (url != null && url.startsWith('http')) {
-        try {
-          await _bgSoundPlayer.setReleaseMode(ReleaseMode.loop);
-          await _bgSoundPlayer.play(await FastAudio.source(url));
-        } catch (_) {}
-      }
     } catch (_) {}
   }
 
@@ -338,6 +384,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
             soundId: _selectedSoundId,
             thumbnailPath: thumbnailPath,
             fx: _fx.isIdentity ? null : _fx,
+            soundOffsetMs: _selectedSoundId != null ? _soundOffsetMs : null,
           ),
         ),
       );
@@ -393,6 +440,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           if (match != null) {
             _selectedSoundUrl = match['url'];
             _selectedSoundId ??= int.tryParse(match['id'] ?? '');
+            _prepareSound();
           }
         }
       }
@@ -428,7 +476,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   }
 
   String get _recordingProgress {
-    final pct = (_recordingSeconds / _maxSeconds * 100).round();
+    final pct = (_recordingSeconds / _maxRec * 100).round();
     return '${_recordingSeconds}s  $pct%';
   }
 
@@ -468,7 +516,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
               left: 0,
               right: 0,
               child: LinearProgressIndicator(
-                value: _recordingSeconds / _maxSeconds,
+                value: _recordingSeconds / _maxRec,
                 backgroundColor: Colors.white24,
                 valueColor: const AlwaysStoppedAnimation(Color(0xFFFF007F)),
                 minHeight: 4,
@@ -1183,12 +1231,15 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
                         // Clear selection
                         if (_selectedSoundName != null)
                           GestureDetector(
-                            onTap: () => setState(() {
-                              _selectedSoundName = null;
-                              _selectedSoundUrl = null;
-                              _selectedSoundId = null;
-                              _showSoundPicker = false;
-                            }),
+                            onTap: () {
+                              setState(() {
+                                _selectedSoundName = null;
+                                _selectedSoundUrl = null;
+                                _selectedSoundId = null;
+                                _showSoundPicker = false;
+                              });
+                              _prepareSound();
+                            },
                             child: const Text(
                               'Clear',
                               style: TextStyle(
@@ -1251,6 +1302,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           _selectedSoundId = int.tryParse(match?['id'] ?? '');
           _showSoundPicker = false;
         });
+        _previewPlayer.stop();
+        _prepareSound();
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
