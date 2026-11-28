@@ -230,6 +230,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
 
   // ── Zego messages ─────────────────────────────────────────────────
   StreamSubscription<ZegoInRoomMessage>? _messageSub;
+  StreamSubscription<Map<String, dynamic>>? _cohostSub; // guest invites/requests
 
   @override
   void initState() {
@@ -282,6 +283,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     _loadGifts();
     _loadCoinBalance();
     _subscribeMessages();
+    _cohostSub = FCMService.cohostEvents.stream.listen(_onCohostEvent);
     _loadRewardConfig();
 
     _durationTimer = Timer.periodic(
@@ -414,6 +416,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     FCMService.onForceEndLive = null;
     WidgetsBinding.instance.removeObserver(this);
     _messageSub?.cancel();
+    _cohostSub?.cancel();
     _socketLiveMsgSub?.cancel();
     _socketLiveViewersSub?.cancel();
     if (_joinedSocketLiveRoom) {
@@ -524,6 +527,32 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
                       fontSize: 16,
                       fontWeight: FontWeight.bold),
                 ),
+                const Spacer(),
+                // Viewers can ask the host to add them as a guest.
+                if (!_isHost && _isZegoActive)
+                  GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _requestToJoinAsGuest();
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                            colors: [Color(0xFFFF007F), Color(0xFFD946EF)]),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.videocam_rounded, color: Colors.white, size: 15),
+                        SizedBox(width: 5),
+                        Text('Request to join',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800)),
+                      ]),
+                    ),
+                  ),
               ]),
             ),
             const Divider(color: Colors.white12),
@@ -563,10 +592,32 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
                                         fontWeight: FontWeight.bold))
                                 : null,
                           ),
-                          title: Text(vname,
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600)),
+                          title: Row(children: [
+                            Flexible(
+                              child: Text(vname,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600)),
+                            ),
+                            if (_isGuestUser(vid)) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF22C55E).withValues(alpha: 0.18),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(color: const Color(0xFF22C55E)),
+                                ),
+                                child: const Text('GUEST',
+                                    style: TextStyle(
+                                        color: Color(0xFF22C55E),
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w900)),
+                              ),
+                            ],
+                          ]),
                           subtitle: rating > 0
                               ? Row(children: [
                                   const Icon(Icons.star_rounded,
@@ -657,6 +708,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     // viewer. Zego's separate co-host invitation reported success on the host
     // but the viewer never saw a request.
     try {
+      // Push (reaches them in or out of the app) + in-room message as backup.
+      _api.cohostInvite(viewer.id.toString());
       _sendRoomText('COHOST_INVITE|${viewer.id}');
       if (!mounted) return;
       _showSnack('Guest invite sent to ${viewer.name}. They go live once they accept.');
@@ -666,6 +719,111 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
   }
 
   bool _guestDialogOpen = false;
+
+  /// Turn on camera/mic and go live as a guest of this host.
+  Future<void> _joinAsGuest() async {
+    final perms = await [Permission.camera, Permission.microphone].request();
+    if (!(perms[Permission.camera]?.isGranted ?? false) ||
+        !(perms[Permission.microphone]?.isGranted ?? false)) {
+      if (mounted) _showSnack('Camera and microphone are needed to join as a guest.');
+      return;
+    }
+    final ok = await ZegoUIKitPrebuiltLiveStreamingController().coHost.startCoHost();
+    if (mounted && !ok) _showSnack('Could not join the live right now.');
+  }
+
+  /// Guest pushes while this live room is open (see FCMService.cohostEvents).
+  void _onCohostEvent(Map<String, dynamic> d) {
+    if (!mounted) return;
+    final type = d['type']?.toString() ?? '';
+    final hostId = d['host_id']?.toString() ?? '';
+    if (type == 'cohost_invite' && !_isHost && hostId == widget.userId) {
+      _showGuestInviteDialog(d['host_name']?.toString() ?? '');
+    } else if (type == 'cohost_request' && _isHost) {
+      _showGuestRequestDialog(
+        d['requester_id']?.toString() ?? '',
+        d['requester_name']?.toString() ?? 'Someone',
+        d['requester_avatar']?.toString() ?? '',
+      );
+    } else if (type == 'cohost_accepted' && !_isHost && hostId == widget.userId) {
+      _showSnack('Accepted! Joining as a guest…');
+      _joinAsGuest();
+    } else if (type == 'cohost_declined' && !_isHost && hostId == widget.userId) {
+      _showSnack('The host declined your guest request.');
+    }
+  }
+
+  /// Host: someone asked to join as a guest.
+  Future<void> _showGuestRequestDialog(
+      String userId, String name, String avatar) async {
+    if (userId.isEmpty) return;
+    final accept = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1025),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: const Color(0xFF2A1040),
+            backgroundImage: avatar.startsWith('http')
+                ? CachedNetworkImageProvider(avatar)
+                : null,
+            child: avatar.startsWith('http')
+                ? null
+                : Text(name.isNotEmpty ? name[0].toUpperCase() : '?',
+                    style: const TextStyle(color: Colors.white)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text('$name wants to join',
+                style: const TextStyle(
+                    color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+          ),
+        ]),
+        content: const Text(
+            'Let them join your live as a guest? Their camera and microphone will go live.',
+            style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Decline', style: TextStyle(color: Colors.white54)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Accept',
+                style: TextStyle(color: Color(0xFF22C55E), fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    if (accept == null) return;
+    final err = await _api.cohostRespond(userId, accept);
+    if (!mounted) return;
+    if (err != null) {
+      _showSnack(err);
+    } else if (accept) {
+      _showSnack('$name is joining as a guest');
+    }
+  }
+
+  /// Viewer: ask the host to be added as a guest.
+  Future<void> _requestToJoinAsGuest() async {
+    final err = await _api.cohostRequest(widget.userId);
+    if (!mounted) return;
+    _showSnack(err ?? 'Request sent. You\'ll join when the host accepts.');
+  }
+
+  /// A viewer currently live as a guest (camera or mic on, not the host).
+  bool _isGuestUser(String id) {
+    if (id.isEmpty || id == widget.userId) return false;
+    try {
+      return ZegoUIKit().getCameraStateNotifier(id).value ||
+          ZegoUIKit().getMicrophoneStateNotifier(id).value;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<void> _showGuestInviteDialog(String hostName) async {
     if (_guestDialogOpen || !mounted) return;
@@ -697,14 +855,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     );
     _guestDialogOpen = false;
     if (accept != true || !mounted) return;
-    final perms = await [Permission.camera, Permission.microphone].request();
-    if (!(perms[Permission.camera]?.isGranted ?? false) ||
-        !(perms[Permission.microphone]?.isGranted ?? false)) {
-      if (mounted) _showSnack('Camera and microphone are needed to join as a guest.');
-      return;
-    }
-    final ok = await ZegoUIKitPrebuiltLiveStreamingController().coHost.startCoHost();
-    if (mounted && !ok) _showSnack('Could not join the live right now.');
+    await _joinAsGuest();
   }
 
   void _showUserProfilePreview(

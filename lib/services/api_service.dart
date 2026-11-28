@@ -3283,6 +3283,32 @@ class ApiService {
     }
   }
 
+  /// Guest (co-host) flow, delivered by push (works in and out of the live).
+  Future<String?> _cohost(Map<String, dynamic> body) async {
+    final dio = await _ensureInitializedDio();
+    try {
+      final response = await dio.post('api_live_stream.php', data: body);
+      final json =
+          (response.data is String) ? jsonDecode(response.data) : response.data;
+      if (json is Map && json['status'] == 'success') return null;
+      return (json is Map ? json['message']?.toString() : null) ?? 'Failed';
+    } catch (_) {
+      return 'Network error';
+    }
+  }
+
+  /// Host invites a viewer. Returns an error message or null on success.
+  Future<String?> cohostInvite(String targetId) =>
+      _cohost({'action': 'cohost_invite', 'target_id': targetId});
+
+  /// Viewer asks the host to join as a guest.
+  Future<String?> cohostRequest(String hostId) =>
+      _cohost({'action': 'cohost_request', 'host_id': hostId});
+
+  /// Host answers a guest request.
+  Future<String?> cohostRespond(String userId, bool accept) => _cohost(
+      {'action': 'cohost_respond', 'user_id': userId, 'accept': accept});
+
   Future<List<dynamic>> getLiveUsers() async {
     final dio = await _ensureInitializedDio();
     try {

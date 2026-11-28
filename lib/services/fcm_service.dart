@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:dio/dio.dart';
@@ -542,6 +543,18 @@ void _navigateToScreenWithRetry(String? type, String? action,
         // Our proposal was accepted â€” redirect to the proposals screen (Accepted tab visible)
         target = const ProposalsScreen();
         break;
+      case 'cohost_invite':
+      case 'cohost_accepted':
+        // Open the host's live; the room then offers / starts "join as guest".
+        final gHostId = customData?['host_id']?.toString() ?? senderId ?? '';
+        if (gHostId.isNotEmpty) {
+          _openLiveIfActive(gHostId,
+              customData?['host_name']?.toString() ?? 'Host',
+              customData?['host_avatar']?.toString() ?? '');
+          return;
+        }
+        target = const NotificationsScreen();
+        break;
       case 'live_invite':
         final hostId = senderId ?? customData?['sender_id']?.toString() ?? '';
         final hostName = customData?['sender_name']?.toString() ?? 'Host';
@@ -598,6 +611,11 @@ class FCMService {
   /// Called by home_screen so FCM can trigger an immediate badge refresh
   /// when a foreground notification arrives (instead of waiting for the poll).
   static VoidCallback? onNotificationReceived;
+
+  /// Guest (co-host) pushes for an open live room: cohost_invite,
+  /// cohost_request, cohost_accepted, cohost_declined.
+  static final StreamController<Map<String, dynamic>> cohostEvents =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   /// iOS half of the plugin setup.
   ///
@@ -955,6 +973,17 @@ class FCMService {
         if (type == 'call_cancelled' || action == 'call_cancelled') {
           await dismissCallNotification();
           _handleNotificationData(data, autoAccept: false);
+          return;
+        }
+
+        // Guest invites/requests: an open live room handles them in-app; the
+        // tray is only needed when no live room is listening.
+        if (type != null && type.startsWith('cohost_')) {
+          if (cohostEvents.hasListener) {
+            cohostEvents.add(Map<String, dynamic>.from(data));
+          } else {
+            showTray(data);
+          }
           return;
         }
 

@@ -192,6 +192,55 @@ try {
         exit;
     }
 
+    // ── GUEST (co-host) flow, delivered by push so it reaches the person
+    //    whether they are inside the live or not ─────────────────────────
+    //   cohost_invite  {target_id}           host  -> viewer
+    //   cohost_request {host_id}             viewer -> host
+    //   cohost_respond {user_id, accept}     host  -> requester
+    $isLive = function (int $hostId) use ($pdo): bool {
+        $st = $pdo->prepare("SELECT 1 FROM live_streams WHERE user_id = ? LIMIT 1");
+        $st->execute([$hostId]);
+        return (bool) $st->fetchColumn();
+    };
+    if ($action === 'cohost_invite') {
+        require_once __DIR__ . '/notification_helper.php';
+        $target = (int) ($_REQUEST['target_id'] ?? 0);
+        if ($target <= 0 || $target === $userId) { echo json_encode(['status' => 'error', 'message' => 'Invalid user']); exit; }
+        if (!$isLive($userId)) { echo json_encode(['status' => 'error', 'message' => 'You are not live']); exit; }
+        send_app_notification($pdo, $target, $userId, 'cohost_invite',
+            "$name invited you to join as a guest",
+            'Tap to join their live', $userId, true,
+            ['host_id' => (string) $userId, 'host_name' => $name, 'host_avatar' => (string) $avatar]);
+        echo json_encode(['status' => 'success']);
+        exit;
+    }
+    if ($action === 'cohost_request') {
+        require_once __DIR__ . '/notification_helper.php';
+        $hostId = (int) ($_REQUEST['host_id'] ?? 0);
+        if ($hostId <= 0 || $hostId === $userId) { echo json_encode(['status' => 'error', 'message' => 'Invalid live']); exit; }
+        if (!$isLive($hostId)) { echo json_encode(['status' => 'error', 'message' => 'This live has ended']); exit; }
+        send_app_notification($pdo, $hostId, $userId, 'cohost_request',
+            "$name wants to join your live as a guest",
+            'Open your live to accept', $userId, true,
+            ['requester_id' => (string) $userId, 'requester_name' => $name, 'requester_avatar' => (string) $avatar]);
+        echo json_encode(['status' => 'success']);
+        exit;
+    }
+    if ($action === 'cohost_respond') {
+        require_once __DIR__ . '/notification_helper.php';
+        $requester = (int) ($_REQUEST['user_id'] ?? 0);
+        $accept = filter_var($_REQUEST['accept'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        if ($requester <= 0) { echo json_encode(['status' => 'error', 'message' => 'Invalid user']); exit; }
+        if (!$isLive($userId)) { echo json_encode(['status' => 'error', 'message' => 'You are not live']); exit; }
+        send_app_notification($pdo, $requester, $userId,
+            $accept ? 'cohost_accepted' : 'cohost_declined',
+            $accept ? "$name accepted your guest request" : "$name declined your guest request",
+            $accept ? 'Joining the live as a guest' : 'Maybe next time', $userId, true,
+            ['host_id' => (string) $userId, 'host_name' => $name]);
+        echo json_encode(['status' => 'success']);
+        exit;
+    }
+
     echo json_encode(['status' => 'error', 'message' => 'Unknown action']);
 
 } catch (Throwable $e) {

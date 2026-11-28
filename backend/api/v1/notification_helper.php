@@ -31,7 +31,8 @@ function send_app_notification($pdo, $userId, $senderId, $type, $title, $body, $
     }
 
     // 1. Insert into notifications table (skip chat — push-only, no in-app record)
-    if ($type !== 'chat') {
+    // Guest (co-host) invites/requests are only useful in the moment.
+    if ($type !== 'chat' && strpos((string) $type, 'cohost_') !== 0) {
         try {
             // For nearby: replace any existing notification from same sender
             // so the user only sees the latest one, not a growing stack.
