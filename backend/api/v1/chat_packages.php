@@ -25,9 +25,11 @@ try {
         // (we query remaining free time from sessions).
         $freeUsed = 0;
         if ($creatorId !== $userId) {
-            $fsSt = $pdo->prepare("SELECT COALESCE(SUM(minutes_total),0) FROM chat_time_sessions WHERE buyer_id=? AND seller_id=? AND package_id=0");
+            $fsSt = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN package_id=0 THEN minutes_total ELSE 0 END),0) AS used_free, COALESCE(SUM(package_id>0),0) AS paid_n FROM chat_time_sessions WHERE buyer_id=? AND seller_id=?");
             $fsSt->execute([$userId, $creatorId]);
-            $freeUsed = (int) $fsSt->fetchColumn();
+            $fr = $fsSt->fetch(PDO::FETCH_ASSOC) ?: ['used_free' => 0, 'paid_n' => 0];
+            // No free trial once they have paid for a session.
+            $freeUsed = (int) $fr['paid_n'] > 0 ? 5 : (int) $fr['used_free'];
         }
         $freeMinLeft = max(0, 5 - $freeUsed);
 
@@ -77,9 +79,10 @@ try {
         // Free 5-min package (pkgId == 0)
         if ($pkgId === 0) {
             // Check how many free minutes this buyer has already used with this seller.
-            $fsSt = $pdo->prepare("SELECT COALESCE(SUM(minutes_total),0) FROM chat_time_sessions WHERE buyer_id=? AND seller_id=? AND package_id=0");
+            $fsSt = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN package_id=0 THEN minutes_total ELSE 0 END),0) AS used_free, COALESCE(SUM(package_id>0),0) AS paid_n FROM chat_time_sessions WHERE buyer_id=? AND seller_id=?");
             $fsSt->execute([$userId, $sellerId]);
-            $usedFree = (int) $fsSt->fetchColumn();
+            $fr = $fsSt->fetch(PDO::FETCH_ASSOC) ?: ['used_free' => 0, 'paid_n' => 0];
+            $usedFree = (int) $fr['paid_n'] > 0 ? 5 : (int) $fr['used_free'];
             if ($usedFree >= 5)
                 out_json(400, ['status'=>'error','message'=>'Free chat already used. Buy a package to continue.','error_code'=>'free_exhausted']);
             $minutes = 5;
@@ -173,9 +176,10 @@ try {
         $s = $st->fetch(PDO::FETCH_ASSOC);
         if (!$s) {
             // Return free time left too
-            $fsSt = $pdo->prepare("SELECT COALESCE(SUM(minutes_total),0) FROM chat_time_sessions WHERE buyer_id=? AND seller_id=? AND package_id=0");
+            $fsSt = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN package_id=0 THEN minutes_total ELSE 0 END),0) AS used_free, COALESCE(SUM(package_id>0),0) AS paid_n FROM chat_time_sessions WHERE buyer_id=? AND seller_id=?");
             $fsSt->execute([$userId, $sellerId]);
-            $usedFree = (int) $fsSt->fetchColumn();
+            $fr = $fsSt->fetch(PDO::FETCH_ASSOC) ?: ['used_free' => 0, 'paid_n' => 0];
+            $usedFree = (int) $fr['paid_n'] > 0 ? 5 : (int) $fr['used_free'];
             echo json_encode(['status'=>'success','active'=>false,'free_min_left'=>max(0, 5-$usedFree)]);
         } else {
             $secLeft = max(0, (int)$s['sec_left']);

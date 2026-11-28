@@ -257,12 +257,12 @@ try {
             $actSt->execute([$userId, $receiverId]);
             $hasSession = (bool) $actSt->fetchColumn();
             if (!$hasSession) {
-                // Check free time
-                $fsSt = $pdo->prepare("SELECT COALESCE(SUM(minutes_total),0) FROM chat_time_sessions WHERE buyer_id=? AND seller_id=? AND package_id=0");
+                // Free time: 5 minutes per pair, only before the first paid
+                // session, and none when paid-chat-only is forced.
+                $fsSt = $pdo->prepare("SELECT COALESCE(SUM(CASE WHEN package_id=0 THEN minutes_total ELSE 0 END),0) AS used_free, COALESCE(SUM(package_id>0),0) AS paid_n FROM chat_time_sessions WHERE buyer_id=? AND seller_id=?");
                 $fsSt->execute([$userId, $receiverId]);
-                $usedFree = (int) $fsSt->fetchColumn();
-                // No free minutes when paid-chat-only is forced.
-                $freeLeft = $forcePkg ? 0 : max(0, 5 - $usedFree);
+                $fr = $fsSt->fetch(PDO::FETCH_ASSOC) ?: ['used_free' => 0, 'paid_n' => 0];
+                $freeLeft = ($forcePkg || (int) $fr['paid_n'] > 0) ? 0 : max(0, 5 - (int) $fr['used_free']);
 
                 // $isFriend may not be set yet; check it now if needed
                 $isFriendNow = function_exists('isMutualFriend') ? isMutualFriend($pdo, $userId, $receiverId) : false;
@@ -270,8 +270,22 @@ try {
                 $cfSt = $pdo->prepare("SELECT COALESCE(ppm_charge_friends,0) FROM users WHERE id=? LIMIT 1");
                 $cfSt->execute([$receiverId]);
                 $chargeF = (int)$cfSt->fetchColumn();
-                // Paid-chat-only override blocks the free-time bypass entirely.
-                $bypass = (!$forcePkg) && (($isFriendNow && $chargeF !== 1) || $freeLeft > 0);
+                // Friends pass free (unless "charge friends too" or forced).
+                $friendPass = (!$forcePkg) && $isFriendNow && $chargeF !== 1;
+                // Free minutes are a real timer now: the first message starts
+                // a free session; once it ends they must buy. (Before, free
+                // time was only used up if someone tapped "free chat", so
+                // after a paid session expired, chatting simply continued.)
+                if (!$friendPass && $freeLeft > 0) {
+                    try {
+                        $pdo->prepare("INSERT INTO chat_time_sessions (buyer_id, seller_id, package_id, minutes_total, coins_paid, expires_at, status)
+                                       VALUES (?, ?, 0, ?, 0, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE), 'active')")
+                            ->execute([$userId, $receiverId, $freeLeft, $freeLeft]);
+                    } catch (Throwable $e) {
+                        error_log('free chat session: ' . $e->getMessage());
+                    }
+                }
+                $bypass = $friendPass || $freeLeft > 0;
                 if (!$bypass) {
                     echo json_encode([
                         'status' => 'error',

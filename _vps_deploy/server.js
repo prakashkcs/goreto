@@ -430,14 +430,14 @@ async function _mustPayOrSubscribe(senderId, receiverId, isFriend) {
         `SELECT 1 FROM chat_time_sessions WHERE buyer_id = ? AND seller_id = ?
            AND status = 'active' AND expires_at > NOW() LIMIT 1`, [senderId, receiverId]);
       if (!act.length) {
-        const [[fr]] = await db.query(
-          `SELECT COALESCE(SUM(minutes_total), 0) AS used FROM chat_time_sessions
-            WHERE buyer_id = ? AND seller_id = ? AND package_id = 0`, [senderId, receiverId]);
-        const freeLeft = force ? 0 : Math.max(0, 5 - Number(fr.used));
+        // Only friends pass here. Free minutes are started as a real timed
+        // session by chat.php (the app retries there when this says gated),
+        // so free time can't turn into endless free chat after a paid
+        // session ends.
         const [[cf]] = await db.query(
           'SELECT COALESCE(ppm_charge_friends, 0) AS cf FROM users WHERE id = ? LIMIT 1', [receiverId]);
-        const bypass = !force && ((isFriend && Number(cf.cf) !== 1) || freeLeft > 0);
-        if (!bypass) return true;
+        const friendPass = !force && isFriend && Number(cf.cf) !== 1;
+        if (!friendPass) return true;
       }
     }
     const [[g]] = await db.query(
