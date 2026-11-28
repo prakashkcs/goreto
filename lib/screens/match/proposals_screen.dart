@@ -259,7 +259,9 @@ class _ProposalsScreenState extends State<ProposalsScreen>
             ? p['full_name']
             : (p['name'] ?? p['sender_name'])) ??
         'Someone';
-    final avatar = p['sender_avatar']?.toString();
+    // The server sends the picture as 'avatar' (sender_avatar never existed,
+    // so every received proposal showed a blank picture).
+    final avatar = (p['sender_avatar'] ?? p['avatar'] ?? p['profile_pic'])?.toString();
     final age = p['age']?.toString();
     final gender = p['gender']?.toString();
     final bio = p['bio']?.toString();
