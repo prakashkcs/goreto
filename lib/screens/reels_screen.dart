@@ -1722,7 +1722,6 @@ class _LiveUserCardState extends State<_LiveUserCard>
                   imageUrl: avatar,
                   fit: BoxFit.cover,
                   memCacheWidth: 400,
-                  memCacheHeight: 400,
                   placeholder: (_, __) =>
                       Container(color: const Color(0xFF0D0D1A)),
                   errorWidget: (_, __, ___) =>
@@ -2285,7 +2284,6 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                         imageUrl: networkThumb,
                         fit: BoxFit.cover,
                         memCacheWidth: 300,
-                        memCacheHeight: 500,
                         errorWidget: (_, __, ___) => cachedThumb != null
                             ? Image.memory(cachedThumb, fit: BoxFit.cover)
                             : _buildGridPlaceholder(r),
@@ -2431,7 +2429,6 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                             imageUrl: _thumbnail,
                             fit: BoxFit.cover,
                             memCacheWidth: 300,
-                            memCacheHeight: 300,
                           )
                         else
                           Container(

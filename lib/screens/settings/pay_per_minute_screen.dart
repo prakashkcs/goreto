@@ -72,7 +72,9 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
         final prRes = await dio.get('profile_v19.php');
         final pr = _map(prRes.data);
         final u = (pr['user'] is Map ? pr['user'] : pr) as Map;
-        cf = u['ppm_charge_friends'] == 1 || u['ppm_charge_friends'] == true;
+        // The API may send 1, "1" or true.
+        final raw = u['ppm_charge_friends'];
+        cf = raw == true || raw.toString() == '1';
       } catch (_) {}
 
       if (mounted) {

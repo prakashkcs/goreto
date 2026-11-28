@@ -155,6 +155,7 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
       try {
         _soundPlayer ??= AudioPlayer();
         await _soundPlayer!.setReleaseMode(ReleaseMode.loop);
+        await _soundPlayer!.setVolume(_soundMuted ? 0 : 1);
         await _soundPlayer!.play(await FastAudio.source(url));
       } catch (_) {}
     } else {
@@ -162,6 +163,53 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
         await _soundPlayer?.stop();
       } catch (_) {}
     }
+  }
+
+  bool _soundMuted = false;
+  bool get _hasSound => _soundUrl.startsWith('http');
+
+  String get _soundTitle {
+    for (final k in ['sound_title', 'sound_name']) {
+      final v = (widget.post[k] ?? '').toString().trim();
+      if (v.isNotEmpty) return v;
+    }
+    return 'Original sound';
+  }
+
+  Widget _buildSoundPill() {
+    return GestureDetector(
+      onTap: () {
+        setState(() => _soundMuted = !_soundMuted);
+        _soundPlayer?.setVolume(_soundMuted ? 0 : 1);
+      },
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFF007F).withValues(alpha: 0.5)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.music_note_rounded, color: Color(0xFFFF007F), size: 15),
+            const SizedBox(width: 4),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 170),
+              child: Text(
+                _soundTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(_soundMuted ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+                color: Colors.white70, size: 15),
+          ],
+        ),
+      ),
+    );
   }
 
   // _loadCurrentUserId removed â€” now sync via UserPrefsCache in initState
@@ -1194,9 +1242,18 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                   // the Gift button) to open the full gifter leaderboard.
                   Positioned(
                     left: 12,
-                    bottom: (!isTextPost && caption.isNotEmpty) ? 86 : 44,
+                    bottom: ((!isTextPost && caption.isNotEmpty) ? 86 : 44) +
+                        (_hasSound ? 38 : 0),
                     child: _buildGiftOverlay(),
                   ),
+
+                  // 5c. The music on this post: which sound, tap to mute.
+                  if (_hasSound)
+                    Positioned(
+                      left: 12,
+                      bottom: (!isTextPost && caption.isNotEmpty) ? 86 : 44,
+                      child: _buildSoundPill(),
+                    ),
 
                   // 6. Caption + views pill, one aligned block (they used to
                   // sit at separate fixed heights and drift / overlap).
@@ -1726,7 +1783,6 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                     child: CachedNetworkImage(
                       imageUrl: iconUrl,
                       memCacheWidth: 80,
-                      memCacheHeight: 80,
                     ),
                   )
                 else

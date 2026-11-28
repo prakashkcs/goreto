@@ -1022,7 +1022,6 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                                   imageUrl: thumbUrl,
                                   fit: BoxFit.cover,
                                   memCacheWidth: 600,
-                                  memCacheHeight: 800,
                                   placeholder: (_, __) => _buildDefaultThumbnail(caption, userAvatar),
                                   errorWidget: (_, __, ___) =>
                                       _buildDefaultThumbnail(
@@ -1037,7 +1036,6 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                           imageUrl: thumbUrl,
                           fit: BoxFit.cover,
                           memCacheWidth: 600,
-                          memCacheHeight: 800,
                           placeholder: (_, __) => _buildDefaultThumbnail(caption, userAvatar),
                           errorWidget: (_, __, ___) =>
                               _buildDefaultThumbnail(caption, userAvatar),

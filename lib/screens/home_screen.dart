@@ -2736,7 +2736,6 @@ class _HomeScreenState extends State<HomeScreen> {
         imageUrl: avatarUrl,
         fit: BoxFit.cover,
         memCacheWidth: 200,
-        memCacheHeight: 200,
         placeholder: (_, __) => _storyPlaceholder(),
         errorWidget: (_, __, ___) => _storyPlaceholder(),
       );
