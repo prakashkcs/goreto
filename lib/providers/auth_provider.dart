@@ -229,6 +229,11 @@ class AuthProvider with ChangeNotifier {
   String? _pending2faEmail;
   String? get pending2faEmail => _pending2faEmail;
 
+  /// The server's note with the last `2fa_required` (says when a new code
+  /// could not be sent yet because of the send limit).
+  String? _pending2faMessage;
+  String? get pending2faMessage => _pending2faMessage;
+
   Future<LoginOutcome> loginWithGoogle() async {
     try {
       g_auth.GoogleSignInAccount? googleUser =
@@ -264,6 +269,7 @@ class AuthProvider with ChangeNotifier {
       // Account has 2FA enabled — an OTP was emailed; defer session creation.
       if (response['status'] == '2fa_required') {
         _pending2faEmail = response['email']?.toString();
+        _pending2faMessage = response['message']?.toString();
         notifyListeners();
         return LoginOutcome.twoFactorRequired;
       }
@@ -350,6 +356,7 @@ class AuthProvider with ChangeNotifier {
 
       if (response['status'] == '2fa_required') {
         _pending2faEmail = response['email']?.toString();
+        _pending2faMessage = response['message']?.toString();
         notifyListeners();
         return LoginOutcome.twoFactorRequired;
       }
@@ -417,6 +424,7 @@ class AuthProvider with ChangeNotifier {
       // Account has 2FA enabled — an OTP was emailed; defer session creation.
       if (response['status'] == '2fa_required') {
         _pending2faEmail = response['email']?.toString() ?? email;
+        _pending2faMessage = response['message']?.toString();
         _isLoading = false;
         notifyListeners();
         return LoginOutcome.twoFactorRequired;

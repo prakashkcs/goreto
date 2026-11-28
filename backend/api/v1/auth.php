@@ -19,6 +19,7 @@ if (!$data)
 $action = $_GET['action'] ?? $_POST['action'] ?? $data->action ?? '';
 
 include_once 'db_connect.php';
+require_once __DIR__ . '/otp_limits.php';
 
 // ── Sign in with Apple: verify the native identity token (RS256 JWT) ──────────
 // Apple has no "tokeninfo" REST endpoint like Google, so this verifies the
@@ -192,6 +193,30 @@ function append_ban_select(string $sel, array $cols): string
     $sel .= ', 0 AS is_banned, "" AS ban_reason, NULL AS banned_at';
   }
   return $sel;
+}
+
+// Sign-in 2FA: email a code unless the send limit is hit. When limited, the
+// last code stays valid (not invalidated) and the message says how long to
+// wait, so the person can still sign in with the code they already have.
+function goreto_login_2fa(PDO $db, array $user, string $via): string
+{
+  $email = (string) $user['email'];
+  $limit = otp_send_blocked($db, $email);
+  if ($limit !== null) {
+    return 'Use the code we already emailed you. ' . $limit['message'];
+  }
+  try {
+    $db->exec("CREATE TABLE IF NOT EXISTS twofa_otps (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, email VARCHAR(255) NOT NULL, code VARCHAR(10) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_user (user_id), INDEX idx_email (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    $db->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([(int) $user['id']]);
+    $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+    $db->prepare('INSERT INTO twofa_otps (user_id, email, code, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))')->execute([(int) $user['id'], $email, $otpCode]);
+    require_once __DIR__ . '/email_helper.php';
+    (new EmailHelper())->sendOtp($email, $otpCode, (string) ($user['name'] ?? ''), 'sign in');
+    otp_send_record($db, 'login_2fa', $email);
+  } catch (Throwable $e) {
+    error_log('2FA(' . $via . ') send error: ' . $e->getMessage());
+  }
+  return 'Enter the 6-digit code we emailed you.';
 }
 
 function issue_token(PDO $db, int $userId): string
@@ -379,12 +404,15 @@ try {
     $stmt = $db->prepare("SELECT $sel FROM users WHERE email = :email");
     $stmt->execute([':email' => $email]);
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$user) { echo json_encode(['status' => 'error', 'message' => 'Invalid code']); exit; }
+    $tooMany = otp_verify_blocked($db, $email);
+    if ($tooMany !== null) { http_response_code(429); echo json_encode(['status' => 'error', 'message' => $tooMany['message'], 'retry_after' => $tooMany['retry_after']]); exit; }
+    if (!$user) { otp_verify_failed($db, $email); echo json_encode(['status' => 'error', 'message' => 'Invalid code']); exit; }
     if ((int) ($user['is_banned'] ?? 0) === 1) { http_response_code(403); echo json_encode(['status' => 'banned', 'message' => 'Your account has been banned.']); exit; }
     $st = $db->prepare('SELECT id FROM twofa_otps WHERE user_id = ? AND code = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY created_at DESC LIMIT 1');
     $st->execute([(int) $user['id'], $code]);
     $otp = $st->fetch(PDO::FETCH_ASSOC);
-    if (!$otp) { echo json_encode(['status' => 'error', 'message' => 'Invalid or expired code']); exit; }
+    if (!$otp) { otp_verify_failed($db, $email); echo json_encode(['status' => 'error', 'message' => 'Invalid or expired code']); exit; }
+    otp_verify_ok($db, $email);
     $db->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE id = ?')->execute([(int) $otp['id']]);
     $token = issue_token($db, (int) $user['id']);
     echo json_encode(['status' => 'success', 'data' => ['token' => $token, 'user' => $user]]);
@@ -453,15 +481,8 @@ try {
       } catch (Throwable $e) {}
 
       if (in_array('twofa_enabled', $cols, true) && (int) ($user['twofa_enabled'] ?? 0) === 1) {
-        try {
-          $db->exec("CREATE TABLE IF NOT EXISTS twofa_otps (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, email VARCHAR(255) NOT NULL, code VARCHAR(10) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_user (user_id), INDEX idx_email (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-          $db->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([(int) $user['id']]);
-          $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-          $db->prepare('INSERT INTO twofa_otps (user_id, email, code, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))')->execute([(int) $user['id'], $user['email'], $otpCode]);
-          require_once __DIR__ . '/email_helper.php';
-          (new EmailHelper())->sendOtp((string) $user['email'], $otpCode, (string) ($user['name'] ?? ''), 'sign in');
-        } catch (Throwable $e) { error_log('2FA send error: ' . $e->getMessage()); }
-        echo json_encode(['status' => '2fa_required', 'message' => 'Enter the 6-digit code we emailed you.', 'email' => $user['email']]);
+        $twofaMsg = goreto_login_2fa($db, $user, 'password');
+        echo json_encode(['status' => '2fa_required', 'message' => $twofaMsg, 'email' => $user['email']]);
         exit;
       }
 
@@ -604,15 +625,8 @@ try {
     }
 
     if (!$isNewUser && in_array('twofa_enabled', $cols, true) && (int) ($user['twofa_enabled'] ?? 0) === 1) {
-      try {
-        $db->exec("CREATE TABLE IF NOT EXISTS twofa_otps (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, email VARCHAR(255) NOT NULL, code VARCHAR(10) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_user (user_id), INDEX idx_email (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        $db->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([(int) $user['id']]);
-        $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $db->prepare('INSERT INTO twofa_otps (user_id, email, code, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))')->execute([(int) $user['id'], $user['email'], $otpCode]);
-        require_once __DIR__ . '/email_helper.php';
-        (new EmailHelper())->sendOtp((string) $user['email'], $otpCode, (string) ($user['name'] ?? ''), 'sign in');
-      } catch (Throwable $e) { error_log('2FA(google) send error: ' . $e->getMessage()); }
-      echo json_encode(['status' => '2fa_required', 'message' => 'Enter the 6-digit code we emailed you.', 'email' => $user['email']]);
+      $twofaMsg = goreto_login_2fa($db, $user, 'google');
+      echo json_encode(['status' => '2fa_required', 'message' => $twofaMsg, 'email' => $user['email']]);
       exit;
     }
 
@@ -735,15 +749,8 @@ try {
     }
 
     if (!$isNewUser && in_array('twofa_enabled', $cols, true) && (int) ($user['twofa_enabled'] ?? 0) === 1) {
-      try {
-        $db->exec("CREATE TABLE IF NOT EXISTS twofa_otps (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, email VARCHAR(255) NOT NULL, code VARCHAR(10) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_user (user_id), INDEX idx_email (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        $db->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([(int) $user['id']]);
-        $otpCode = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        $db->prepare('INSERT INTO twofa_otps (user_id, email, code, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))')->execute([(int) $user['id'], $user['email'], $otpCode]);
-        require_once __DIR__ . '/email_helper.php';
-        (new EmailHelper())->sendOtp((string) $user['email'], $otpCode, (string) ($user['name'] ?? ''), 'sign in');
-      } catch (Throwable $e) { error_log('2FA(apple) send error: ' . $e->getMessage()); }
-      echo json_encode(['status' => '2fa_required', 'message' => 'Enter the 6-digit code we emailed you.', 'email' => $user['email']]);
+      $twofaMsg = goreto_login_2fa($db, $user, 'apple');
+      echo json_encode(['status' => '2fa_required', 'message' => $twofaMsg, 'email' => $user['email']]);
       exit;
     }
 

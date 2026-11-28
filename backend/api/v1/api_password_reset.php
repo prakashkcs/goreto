@@ -11,6 +11,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/email_helper.php';
+require_once __DIR__ . '/otp_limits.php';
 
 function out_json(array $data, int $code = 200): void
 {
@@ -55,6 +56,14 @@ try {
         if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             out_json(['status' => 'error', 'message' => 'Valid email is required'], 400);
         }
+
+        // Send limit, checked and counted the same whether or not the email
+        // has an account (so the limit can't reveal which emails exist).
+        $limit = otp_send_blocked($db, $email);
+        if ($limit !== null) {
+            out_json(['status' => 'error', 'message' => $limit['message'], 'retry_after' => $limit['retry_after']], 429);
+        }
+        otp_send_record($db, 'reset', $email);
 
         // Find user
         $stmt = $db->prepare("SELECT id, name FROM users WHERE email = ?");
@@ -104,12 +113,18 @@ try {
             out_json(['status' => 'error', 'message' => 'Email and code are required'], 400);
         }
 
+        $tooMany = otp_verify_blocked($db, $email);
+        if ($tooMany !== null) {
+            out_json(['status' => 'error', 'message' => $tooMany['message'], 'retry_after' => $tooMany['retry_after']], 429);
+        }
+
         $stmt = $db->prepare("SELECT id, user_id, expires_at, used_at FROM password_resets
                               WHERE email = ? AND code = ? ORDER BY created_at DESC LIMIT 1");
         $stmt->execute([$email, $code]);
         $reset = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$reset) {
+            otp_verify_failed($db, $email);
             out_json(['status' => 'error', 'message' => 'Invalid code'], 400);
         }
 
@@ -142,6 +157,11 @@ try {
             out_json(['status' => 'error', 'message' => 'Password must be at least 6 characters'], 400);
         }
 
+        $tooMany = otp_verify_blocked($db, $email);
+        if ($tooMany !== null) {
+            out_json(['status' => 'error', 'message' => $tooMany['message'], 'retry_after' => $tooMany['retry_after']], 429);
+        }
+
         // Verify code again
         $stmt = $db->prepare("SELECT id, user_id, expires_at, used_at FROM password_resets
                               WHERE email = ? AND code = ? ORDER BY created_at DESC LIMIT 1");
@@ -149,8 +169,10 @@ try {
         $reset = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$reset || $reset['used_at'] !== null || strtotime($reset['expires_at']) < time()) {
+            otp_verify_failed($db, $email);
             out_json(['status' => 'error', 'message' => 'Invalid or expired code'], 400);
         }
+        otp_verify_ok($db, $email);
 
         // Hash new password
         $hash = password_hash($newPassword, PASSWORD_BCRYPT);

@@ -290,13 +290,22 @@ function goreto_2fa_confirm(PDO $pdo, int $meId, array $data): bool
   $code = preg_replace('/\D/', '', (string) ($data['code'] ?? ''));
   if (strlen($code) === 6) {
     goreto_2fa_table($pdo);
+    require_once __DIR__ . '/otp_limits.php';
+    $em = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+    $em->execute([$meId]);
+    $email = (string) ($em->fetchColumn() ?: ('user' . $meId));
+    $tooMany = otp_verify_blocked($pdo, $email);
+    if ($tooMany !== null)
+      out_json(429, ['status' => false, 'message' => $tooMany['message'], 'retry_after' => $tooMany['retry_after']]);
     $st = $pdo->prepare('SELECT id FROM twofa_otps WHERE user_id = ? AND code = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1');
     $st->execute([$meId, $code]);
     $id = (int) $st->fetchColumn();
     if ($id) {
       $pdo->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE id = ?')->execute([$id]);
+      otp_verify_ok($pdo, $email);
       return true;
     }
+    otp_verify_failed($pdo, $email);
     return false;
   }
   $password = (string) ($data['password'] ?? '');
@@ -315,11 +324,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'send_2fa_code') {
   if (!$row || trim((string) $row['email']) === '')
     out_json(400, ['status' => false, 'message' => 'Add an email address to your account first']);
   goreto_2fa_table($pdo);
-  // At most one code a minute.
-  $rl = $pdo->prepare('SELECT COUNT(*) FROM twofa_otps WHERE user_id = ? AND created_at > NOW() - INTERVAL 60 SECOND');
-  $rl->execute([$meId]);
-  if ((int) $rl->fetchColumn() > 0)
-    out_json(429, ['status' => false, 'message' => 'A code was just sent. Please wait a minute.']);
+  require_once __DIR__ . '/otp_limits.php';
+  $limit = otp_send_blocked($pdo, (string) $row['email']);
+  if ($limit !== null)
+    out_json(429, ['status' => false, 'message' => $limit['message'], 'retry_after' => $limit['retry_after']]);
   $pdo->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([$meId]);
   $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
   $pdo->prepare('INSERT INTO twofa_otps (user_id, email, code, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))')
@@ -333,6 +341,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'send_2fa_code') {
     error_log('2FA setup code error: ' . $e->getMessage());
   }
   if (!$sent) out_json(500, ['status' => false, 'message' => 'Could not send the email. Please try again.']);
+  otp_send_record($pdo, 'twofa_setup', (string) $row['email']);
   // Masked so the screen can say where the code went.
   $em = (string) $row['email'];
   $at = strpos($em, '@');

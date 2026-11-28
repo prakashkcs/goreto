@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -27,12 +29,32 @@ class _TwoFactorLoginScreenState extends State<TwoFactorLoginScreen> {
   final _codeCtrl = TextEditingController();
   bool _verifying = false;
   bool _resending = false;
+  // Resend is allowed once a minute (the server enforces the same limit).
+  int _cooldown = 60;
+  Timer? _cooldownTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _startCooldown(60);
+  }
+
+  void _startCooldown(int seconds) {
+    _cooldownTimer?.cancel();
+    setState(() => _cooldown = seconds);
+    _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() => _cooldown = _cooldown > 0 ? _cooldown - 1 : 0);
+      if (_cooldown == 0) t.cancel();
+    });
+  }
 
   static const _pink = Color(0xFFFF007F);
   static const _bg = Color(0xFF0A0A0A);
 
   @override
   void dispose() {
+    _cooldownTimer?.cancel();
     _codeCtrl.dispose();
     super.dispose();
   }
@@ -71,7 +93,21 @@ class _TwoFactorLoginScreenState extends State<TwoFactorLoginScreen> {
     setState(() => _resending = true);
     try {
       await widget.onResend();
-      if (mounted) NeonToast.success(context, 'A new code has been sent');
+      if (!mounted) return;
+      final msg = Provider.of<AuthProvider>(context, listen: false).pending2faMessage ?? '';
+      // Limited: the server kept the earlier code and says how long to wait.
+      if (msg.startsWith('Use the code')) {
+        NeonToast.error(context, msg);
+        final wait = RegExp(r'(\d+) (second|minute|hour)').firstMatch(msg);
+        if (wait != null) {
+          final n = int.parse(wait.group(1)!);
+          final unit = wait.group(2)!;
+          _startCooldown(unit == 'second' ? n : unit == 'minute' ? n * 60 : n * 3600);
+        }
+      } else {
+        NeonToast.success(context, 'A new code has been sent');
+        _startCooldown(60);
+      }
     } catch (e) {
       if (mounted) {
         NeonToast.error(context, e.toString().replaceAll('Exception: ', ''));
@@ -183,9 +219,13 @@ class _TwoFactorLoginScreenState extends State<TwoFactorLoginScreen> {
               const SizedBox(height: 16),
               Center(
                 child: TextButton(
-                  onPressed: _resending ? null : _resend,
+                  onPressed: (_resending || _cooldown > 0) ? null : _resend,
                   child: Text(
-                    _resending ? 'Sending…' : 'Didn\'t get it? Resend code',
+                    _resending
+                        ? 'Sending…'
+                        : _cooldown > 0
+                            ? 'Resend code in ${_cooldown >= 60 ? '${(_cooldown / 60).ceil()} min' : '${_cooldown}s'}'
+                            : 'Didn\'t get it? Resend code',
                     style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.6),
                         fontSize: 13),
