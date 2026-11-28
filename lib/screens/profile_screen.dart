@@ -1206,7 +1206,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Own profile on the Profile tab (no app bar): small icons on top.
             if (!canPop && widget.onBack != null && _isOwnProfileView)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 8,
+                top: 10,
                 left: 12,
                 child: Tooltip(
                   message: 'Back',
@@ -1227,7 +1227,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             if (!canPop && _profile != null && _isOwnProfileView)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 8,
+                top: 10,
                 right: 12,
                 child: Row(mainAxisSize: MainAxisSize.min, children: _ownProfileActions()),
               ),

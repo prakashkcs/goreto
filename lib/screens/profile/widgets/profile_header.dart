@@ -153,16 +153,18 @@ class ProfileHeader extends StatelessWidget {
                   ),
 
                   // ── Cover edit button ────────────────────────────────
+                  // Bottom-right of the cover: the top corners hold the
+                  // back / viewers / edit / logout icons.
                   if (profile.isOwnProfile)
                     Positioned(
-                      top: 14,
-                      right: 14,
+                      top: coverHeight - 46,
+                      right: 12,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
                         onTap: onEditCover,
                         child: Container(
-                          width: 44,
-                          height: 44,
+                          width: 36,
+                          height: 36,
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.60),
                             shape: BoxShape.circle,
@@ -183,7 +185,7 @@ class ProfileHeader extends StatelessWidget {
                           child: const Icon(
                             Icons.camera_alt_rounded,
                             color: Colors.white,
-                            size: 20,
+                            size: 17,
                           ),
                         ),
                       ),
@@ -546,7 +548,8 @@ class ProfileHeader extends StatelessWidget {
         if (!profile.isOwnProfile && profile.mutualCount > 0)
           _buildMutualFriendsRow(context, profile),
 
-        const SizedBox(height: 30),
+        // Own profile has no action buttons here: no gap for them.
+        SizedBox(height: profile.isOwnProfile ? 0 : 8),
 
         // Action Buttons - Using Wrap to prevent overflow
         Padding(
@@ -653,12 +656,12 @@ class ProfileHeader extends StatelessWidget {
                 ),
         ),
 
-        const SizedBox(height: 24),
+        SizedBox(height: profile.isOwnProfile ? 0 : 16),
 
         // Match Profile Details underneath actions
         _buildMatchInfo(),
 
-        const SizedBox(height: 10),
+        const SizedBox(height: 4),
       ],
     );
   }

@@ -99,14 +99,18 @@ class _WalletScreenState extends State<WalletScreen> {
       final user = (results[1] as Map<String, dynamic>)['user'] ?? results[1];
       if (user is Map) {
         final profileCode = (user['referral_code'] ?? '').toString().trim();
-        final profileEdited =
-            int.tryParse((user['referral_code_edited'] ?? '0').toString()) ?? 0;
         if (profileCode.isNotEmpty) {
           _referralCode = profileCode;
           await _settingsStore?.setReferralCode(profileCode);
         }
-        _referralEditCount = profileEdited;
-        await _settingsStore?.setReferralEditCount(profileEdited);
+        // Only trust the count when the server sent it: a missing field used
+        // to reset it to 0, so a code already changed showed "1 left" again.
+        if (user.containsKey('referral_code_edited')) {
+          final profileEdited =
+              int.tryParse(user['referral_code_edited'].toString()) ?? 0;
+          _referralEditCount = profileEdited;
+          await _settingsStore?.setReferralEditCount(profileEdited);
+        }
         _referralUsed =
             (int.tryParse((user['referral_used'] ?? '0').toString()) ?? 0) == 1;
       }

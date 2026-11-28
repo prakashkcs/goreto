@@ -17,7 +17,7 @@ function getProfile($userId)
         $pick = fn(array $c) => array_values(array_filter($c, fn($f) => in_array($f, $cols, true)))[0] ?? null;
 
         $selectParts = ['id', 'name', 'username'];
-        foreach (['bio', 'location', 'profile_pic', 'cover_pic', 'total_proposals', 'rating', 'kyc_status', 'subscription_status', 'subscriber_only_dm', 'pay_per_min_enabled', 'pay_per_min_rate', 'ppm_charge_friends', 'privacy_show_name_random_call', 'privacy_direct_random_call', 'privacy_share_distance', 'cross_gender_proposal'] as $col) {
+        foreach (['bio', 'location', 'profile_pic', 'cover_pic', 'total_proposals', 'rating', 'kyc_status', 'subscription_status', 'subscriber_only_dm', 'pay_per_min_enabled', 'pay_per_min_rate', 'ppm_charge_friends', 'privacy_show_name_random_call', 'privacy_direct_random_call', 'privacy_share_distance', 'cross_gender_proposal', 'total_coins_sent'] as $col) {
             if (in_array($col, $cols, true))
                 $selectParts[] = $col;
         }
@@ -75,6 +75,16 @@ function getProfile($userId)
         $user['profile_pic_url'] = $user['profile_pic'] ?? '';
         $user['cover'] = $user['cover_pic'] ?? '';
         $user['cover_pic_url'] = $user['cover_pic'] ?? '';
+
+        // Does this creator have an active subscription plan? The app shows
+        // the Subscribe button only then (it used to show it for everyone).
+        try {
+            $hp = $pdo->prepare("SELECT 1 FROM subscription_plans WHERE creator_id = ? AND is_active = 1 LIMIT 1");
+            $hp->execute([(int) $userId]);
+            $user['has_subscription_plan'] = $hp->fetchColumn() ? 1 : 0;
+        } catch (Throwable $e) {
+            $user['has_subscription_plan'] = 0;
+        }
 
         // Dynamically append aggregate stats since they don't natively exist as columns on users
         $user['followers_count'] = (int) $pdo->query("SELECT COUNT(*) FROM follows WHERE following_id = " . intval($userId))->fetchColumn();
@@ -163,9 +173,34 @@ function getProfile($userId)
         // you haven't followed them.
         $user['is_followed_by'] = false;
         if (!empty($token)) {
-            $stToken = $pdo->prepare("SELECT id FROM users WHERE api_token = ? LIMIT 1");
-            $stToken->execute([$token]);
-            $meId = $stToken->fetchColumn();
+            // Every signed-in device has its own token in user_auth_tokens;
+            // users.api_token only holds the latest login (other phones
+            // used to count as logged out here).
+            $meId = false;
+            try {
+                $stToken = $pdo->prepare("SELECT user_id FROM user_auth_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1");
+                $stToken->execute([$token]);
+                $meId = $stToken->fetchColumn();
+            } catch (Throwable $e) {
+            }
+            if (!$meId) {
+                $stToken = $pdo->prepare("SELECT id FROM users WHERE api_token = ? LIMIT 1");
+                $stToken->execute([$token]);
+                $meId = $stToken->fetchColumn();
+            }
+            // Own profile: referral code + whether its one free edit is used
+            // (the wallet read 0 here and kept offering "1 left").
+            if ($meId && (int) $meId === (int) $userId) {
+                try {
+                    $rc = $pdo->prepare("SELECT referral_code, referral_code_edited FROM users WHERE id = ? LIMIT 1");
+                    $rc->execute([(int) $userId]);
+                    if ($r = $rc->fetch(PDO::FETCH_ASSOC)) {
+                        $user['referral_code'] = (string) ($r['referral_code'] ?? '');
+                        $user['referral_code_edited'] = (int) ($r['referral_code_edited'] ?? 0);
+                    }
+                } catch (Throwable $e) {
+                }
+            }
             if ($meId) {
                 $stF = $pdo->prepare("SELECT 1 FROM follows WHERE follower_id = ? AND following_id = ? LIMIT 1");
                 $stF->execute([$meId, $userId]);
