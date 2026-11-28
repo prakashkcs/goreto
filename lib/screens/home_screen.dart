@@ -168,7 +168,10 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _profileScreen = const ProfileScreen();
+    // Back arrow on your own profile tab returns to the Home feed.
+    _profileScreen = ProfileScreen(onBack: () {
+      if (mounted) _onTabTapped(0);
+    });
     _chatListScreen = const ChatListScreen();
     HomeScreen.switchToProfileTab = () {
       if (mounted) _onTabTapped(4);

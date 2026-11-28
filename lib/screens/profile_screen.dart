@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -32,12 +33,17 @@ import 'package:love_vibe_pro/widgets/manage_user_sheet.dart';
 import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/screens/profile/profile_viewers_screen.dart';
+import 'package:love_vibe_pro/services/socket_service.dart';
 
 /// Production-ready Profile Screen with real data, local persistence, and no UI overflow
 class ProfileScreen extends StatefulWidget {
   final String? userId;
 
-  const ProfileScreen({super.key, this.userId});
+  /// Own profile shown as a bottom tab (nothing to pop): the small back
+  /// arrow at the top calls this (Home switches to the feed tab).
+  final VoidCallback? onBack;
+
+  const ProfileScreen({super.key, this.userId, this.onBack});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -172,8 +178,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  // -- Presence of the person whose profile this is (live, via socket) --
+  String? _presenceUid;
+  StreamSubscription<dynamic>? _presenceSub;
+  Timer? _presenceTick;
+  bool _peerOnline = false;
+  DateTime? _peerLastSeen;
+
+  void _watchPresence(String uid) {
+    if (uid.isEmpty || uid == _presenceUid) return;
+    _stopPresence();
+    _presenceUid = uid;
+    final socket = SocketService.instance;
+    _presenceSub = socket.onOnlineStatus.listen((data) {
+      if (!mounted || data['user_id']?.toString() != uid) return;
+      final online = data['is_online'] == true;
+      final raw = data['last_seen']?.toString();
+      setState(() {
+        _peerOnline = online;
+        // null when they hide last seen (privacy): then nothing is shown.
+        _peerLastSeen = online || raw == null ? null : DateUtil.parseServerTime(raw);
+      });
+    });
+    socket.subscribeStatus(uid);
+    // Keep "Active 5m ago" current while the profile stays open.
+    _presenceTick = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (mounted && !_peerOnline && _peerLastSeen != null) setState(() {});
+    });
+  }
+
+  void _stopPresence() {
+    _presenceSub?.cancel();
+    _presenceTick?.cancel();
+    if (_presenceUid != null) SocketService.instance.unsubscribeStatus(_presenceUid!);
+    _presenceUid = null;
+  }
+
+  /// "Online", "Active 5m ago", ... or null (unknown / hidden).
+  String? get _presenceText {
+    if (_isOwnProfileView || _presenceUid == null) return null;
+    if (_peerOnline) return 'Online';
+    final ls = _peerLastSeen;
+    if (ls == null) return null;
+    final d = DateTime.now().difference(ls);
+    if (d.inMinutes < 1) return 'Active just now';
+    if (d.inHours < 1) return 'Active ${d.inMinutes}m ago';
+    if (d.inDays < 1) return 'Active ${d.inHours}h ago';
+    if (d.inDays == 1) return 'Active yesterday';
+    if (d.inDays < 7) return 'Active ${d.inDays}d ago';
+    if (d.inDays < 30) return 'Active ${d.inDays ~/ 7}w ago';
+    return 'Active a while ago';
+  }
+
   @override
   void dispose() {
+    _stopPresence();
     _profileService.currentProfileNotifier.removeListener(_onProfileChanged);
     _scrollController.dispose();
     super.dispose();
@@ -193,6 +252,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     _targetUserId = targetUserId;
     _isOwnProfileView = isOwnProfile;
+    if (!isOwnProfile) _watchPresence(targetUserId);
 
     try {
       UserProfile profile;
@@ -1134,6 +1194,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Main Content
             Positioned.fill(child: _buildBody()),
             // Own profile on the Profile tab (no app bar): small icons on top.
+            if (!canPop && widget.onBack != null && _isOwnProfileView)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 8,
+                left: 12,
+                child: Tooltip(
+                  message: 'Back',
+                  child: GestureDetector(
+                    onTap: widget.onBack,
+                    child: Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black.withValues(alpha: 0.45),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                      ),
+                      child: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 17),
+                    ),
+                  ),
+                ),
+              ),
             if (!canPop && _profile != null && _isOwnProfileView)
               Positioned(
                 top: MediaQuery.of(context).padding.top + 8,
@@ -1356,6 +1437,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ? profile
                         : profile.copyWith(isOwnProfile: _isOwnProfileView),
                     ratingReady: _liveRatingLoaded,
+                    presenceText: _presenceText,
+                    presenceOnline: _peerOnline,
                     onEditCover: _handleUpdateCover,
                     onEditAvatar: _handleUpdateAvatar,
                     onEditBio: _openEditScreen,

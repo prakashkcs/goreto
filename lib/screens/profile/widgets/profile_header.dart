@@ -26,6 +26,11 @@ class ProfileHeader extends StatelessWidget {
   final bool isFollowLoading;
   final bool isSubscribeLoading;
   final bool ratingReady;
+
+  /// Under the name on someone else's profile: "Online" / "Active 5m ago".
+  /// Null hides it (own profile, unknown, or hidden by their privacy).
+  final String? presenceText;
+  final bool presenceOnline;
   // Cross-gender proposal: show a "Send Proposal" button when viewing an
   // opposite-gender profile.
   final bool showSendProposal;
@@ -38,6 +43,8 @@ class ProfileHeader extends StatelessWidget {
   const ProfileHeader({
     super.key,
     required this.profile,
+    this.presenceText,
+    this.presenceOnline = false,
     this.onEditCover,
     this.onEditAvatar,
     this.onEditBio,
@@ -344,6 +351,34 @@ class ProfileHeader extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.6),
               fontSize: 14,
             ),
+          ),
+        ],
+        if (presenceText != null) ...[
+          const SizedBox(height: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: presenceOnline ? const Color(0xFF22C55E) : Colors.white38,
+                  boxShadow: presenceOnline
+                      ? [BoxShadow(color: const Color(0xFF22C55E).withValues(alpha: 0.7), blurRadius: 6)]
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                presenceText!,
+                style: TextStyle(
+                  color: presenceOnline ? const Color(0xFF22C55E) : Colors.white.withValues(alpha: 0.55),
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
           ),
         ],
 

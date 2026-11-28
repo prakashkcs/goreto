@@ -48,8 +48,15 @@ const io = new Server(httpServer, {
   pingInterval: 25000,
 });
 
-// userId → Set<socketId>
+// userId → Set<socketId>  (every connected socket — used for delivery)
 const onlineUsers = new Map();
+
+// userId → Set<socketId>  (sockets whose app is in the FOREGROUND — presence)
+// The app reports `app_state {active}` on pause/resume, so a user whose app
+// is closed or in the background shows Offline even though the socket can
+// stay connected to receive messages. Old app builds never send app_state;
+// their sockets count as active while connected (the previous behaviour).
+const activeUsers = new Map();
 
 // liveRoomId (host's user id) → Map<userId, {id, name}>
 // Backs live-room viewer list + chat relay for providers (e.g. Agora) that
@@ -82,8 +89,33 @@ function removeOnline(userId, socketId) {
   if (sockets.size === 0) onlineUsers.delete(userId);
 }
 
-function isOnline(userId) {
+function isConnected(userId) {
   return onlineUsers.has(userId) && onlineUsers.get(userId).size > 0;
+}
+
+// Presence: at least one socket of the user has the app open.
+function isOnline(userId) {
+  return activeUsers.has(userId) && activeUsers.get(userId).size > 0;
+}
+
+function _setActive(userId, socketId, active) {
+  const was = isOnline(userId);
+  if (active) {
+    if (!activeUsers.has(userId)) activeUsers.set(userId, new Set());
+    activeUsers.get(userId).add(socketId);
+  } else {
+    const set = activeUsers.get(userId);
+    if (set) {
+      set.delete(socketId);
+      if (set.size === 0) activeUsers.delete(userId);
+    }
+  }
+  const now = isOnline(userId);
+  if (was === now) return;
+  // last_seen = the moment they went offline (or came online).
+  db.query('UPDATE users SET is_online = ?, last_seen = NOW() WHERE id = ?', [now ? 1 : 0, userId])
+    .catch(() => {})
+    .finally(() => _broadcastStatus(userId, now));
 }
 
 // Emit to all sockets of a user
@@ -133,11 +165,16 @@ io.on('connection', (socket) => {
   const userId = socket.userId;
   addOnline(userId, socket.id);
 
-  // Update last_seen + online flag in DB
-  db.query('UPDATE users SET is_online = 1, last_seen = NOW() WHERE id = ?', [userId]).catch(() => {});
+  // New app builds say whether they connected in the background
+  // (auth.active === false); otherwise the app is open.
+  const _bgAtConnect = socket.handshake.auth?.active === false ||
+    socket.handshake.query?.active === '0';
+  _setActive(userId, socket.id, !_bgAtConnect);
 
-  // Notify anyone subscribed to this user's status
-  _broadcastStatus(userId, true);
+  // ── app_state: the app went to the background / came back ─────────────────
+  socket.on('app_state', (data) => {
+    _setActive(userId, socket.id, !!(data && data.active));
+  });
 
   // ── send_message ────────────────────────────────────────────────────────────
   socket.on('send_message', async (data, ack) => {
@@ -234,7 +271,7 @@ io.on('connection', (socket) => {
       ack && ack({ success: true, message: { ...msgObj, temp_id } });
 
       // Deliver to receiver if online
-      if (isOnline(String(receiver_id))) {
+      if (isConnected(String(receiver_id))) {
         emitToUser(String(receiver_id), 'new_message', msgObj);
 
         // Mark as delivered
@@ -364,15 +401,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     _liveRoomLeave(socket);
     removeOnline(userId, socket.id);
-    const stillOnline = isOnline(userId);
-
-    if (!stillOnline) {
-      db.query(
-        'UPDATE users SET is_online = 0, last_seen = NOW() WHERE id = ?',
-        [userId]
-      ).catch(() => {});
-      _broadcastStatus(userId, false);
-    }
+    _setActive(userId, socket.id, false);
   });
 });
 
@@ -449,7 +478,11 @@ async function _getLastSeen(userId) {
       [userId]
     );
     if (!rows.length || rows[0].show_ls === 0) return null;
-    return rows[0].last_seen ? String(rows[0].last_seen) : null;
+    const ls = rows[0].last_seen;
+    if (!ls) return null;
+    // ISO-8601 UTC so the app parses it (String(Date) gave "Sun Nov 29 ..."
+    // which the app couldn't read, so it always said "last seen just now").
+    return ls instanceof Date ? ls.toISOString() : String(ls);
   } catch (_) {
     return null;
   }
@@ -484,6 +517,9 @@ function _formatMessage(row) {
 
 // ── Start ─────────────────────────────────────────────────────────────────────
 const PORT = 3001;
+// Nobody is connected right after a restart: clear stale online flags.
+db.query('UPDATE users SET is_online = 0 WHERE is_online = 1').catch(() => {});
+
 httpServer.listen(PORT, '127.0.0.1', () => {
   console.log(`[Goreto Socket] Listening on 127.0.0.1:${PORT}`);
 });

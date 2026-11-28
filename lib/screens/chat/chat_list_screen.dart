@@ -36,6 +36,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Timer? _pollTimer;
   StreamSubscription<dynamic>? _newMsgSub;
   StreamSubscription<dynamic>? _statusSub;
+  StreamSubscription<dynamic>? _typingSub;
+  /// Users typing to me right now → their auto-clear timer.
+  final Map<String, Timer> _typing = {};
   final Map<String, bool> _onlineMap = {};
   final Map<String, DateTime?> _lastSeenMap = {};
   final List<String> _subscribedIds = [];
@@ -53,6 +56,17 @@ class _ChatListScreenState extends State<ChatListScreen> {
     _startPolling();
     _newMsgSub = _socket.onNewMessage.listen((_) {
       if (mounted) _loadConversations(isPolling: true);
+    });
+    _typingSub = _socket.onTyping.listen((data) {
+      final uid = data['sender_id']?.toString();
+      if (uid == null || !mounted) return;
+      _typing.remove(uid)?.cancel();
+      if (data['is_typing'] == true) {
+        _typing[uid] = Timer(const Duration(seconds: 4), () {
+          if (mounted) setState(() => _typing.remove(uid));
+        });
+      }
+      setState(() {});
     });
     _statusSub = _socket.onOnlineStatus.listen((data) {
       final uid = data['user_id']?.toString();
@@ -83,6 +97,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
     _pollTimer?.cancel();
     _newMsgSub?.cancel();
     _statusSub?.cancel();
+    _typingSub?.cancel();
+    for (final t in _typing.values) {
+      t.cancel();
+    }
     for (final id in _subscribedIds) {
       _socket.unsubscribeStatus(id);
     }
@@ -673,7 +691,18 @@ class _ChatListScreenState extends State<ChatListScreen> {
                         const SizedBox(width: 4),
                       ],
                       Expanded(
-                        child: Text(
+                        child: _typing.containsKey(conv.otherUserId)
+                            ? const Text(
+                                'typing…',
+                                style: TextStyle(
+                                  color: Color(0xFFD946EF),
+                                  fontSize: 12,
+                                  fontStyle: FontStyle.italic,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                              )
+                            : Text(
                           isRequest ? '📩 ${_getLastMessagePreview(conv)}' : _getLastMessagePreview(conv),
                           style: TextStyle(
                             color: conv.unreadCount > 0 ? Colors.white : Colors.white.withValues(alpha: 0.55),

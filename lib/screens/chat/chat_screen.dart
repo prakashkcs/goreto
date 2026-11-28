@@ -505,11 +505,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   // Typing indicator: send while user is typing, clear 2s after they stop
   Timer? _myTypingTimer;
 
-  void _onTextChanged(String _) {
+  DateTime _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
+
+  void _onTextChanged(String text) {
     if (!_socket.isConnected) return;
-    _socket.sendTyping(widget.userId, isTyping: true);
     _myTypingTimer?.cancel();
-    _myTypingTimer = Timer(const Duration(seconds: 2), () {
+    if (text.trim().isEmpty) {
+      // Cleared the box: stop the indicator right away.
+      _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
+      _socket.sendTyping(widget.userId, isTyping: false);
+      return;
+    }
+    // First keystroke goes out at once; then a refresh every 1.5 s keeps
+    // the other side's 4 s timeout alive without flooding the socket.
+    final now = DateTime.now();
+    if (now.difference(_lastTypingSent) > const Duration(milliseconds: 1500)) {
+      _lastTypingSent = now;
+      _socket.sendTyping(widget.userId, isTyping: true);
+    }
+    _myTypingTimer = Timer(const Duration(milliseconds: 2500), () {
+      _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
       if (_socket.isConnected) {
         _socket.sendTyping(widget.userId, isTyping: false);
       }
@@ -523,6 +538,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     _messageController.clear();
     _myTypingTimer?.cancel();
+    _lastTypingSent = DateTime.fromMillisecondsSinceEpoch(0);
     if (_socket.isConnected) _socket.sendTyping(widget.userId, isTyping: false);
     _hapticFeedback();
 

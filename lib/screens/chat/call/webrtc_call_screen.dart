@@ -546,8 +546,9 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
 
                   const SizedBox(height: 8),
 
-                  // Online / offline indicator
-                  Row(
+                  // Online indicator. No "Offline" label: someone with the
+                  // app closed still gets the call by push and can answer.
+                  if (_targetOnline) Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Container(

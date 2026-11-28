@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
 import 'package:love_vibe_pro/models/message.dart';
@@ -9,9 +9,33 @@ import 'package:love_vibe_pro/services/sound_service.dart';
 
 /// Real-time chat via Socket.IO.
 /// The server runs at wss://goreto.org/socket.io/ (proxied by nginx to port 3001).
-class SocketService {
+class SocketService with WidgetsBindingObserver {
   static final SocketService instance = SocketService._();
   SocketService._();
+
+  /// The app is in the foreground. The server shows the user Online only
+  /// while this is true, so leaving/closing the app shows Offline at once
+  /// (with "last seen" set to that moment) even if the socket stays up.
+  bool _appActive = true;
+  bool _observing = false;
+  String _token = '';
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final active = state == AppLifecycleState.resumed;
+    // inactive = a transient overlay (call sheet, permission dialog):
+    // the user is still in the app, keep the current state.
+    if (state == AppLifecycleState.inactive) return;
+    if (active == _appActive) return;
+    _appActive = active;
+    final s = _socket;
+    if (s == null) return;
+    // Re-sent on every reconnect, so a reconnect while in the background
+    // doesn't flash Online.
+    s.auth = {'token': _token, 'active': _appActive};
+    if (_isConnected) s.emit('app_state', {'active': _appActive});
+    if (active && !_isConnected) s.connect();
+  }
 
   static const String _serverUrl = 'https://goreto.org';
 
@@ -74,13 +98,22 @@ class SocketService {
     _currentUserId = prefs.getString('user_id') ?? '';
 
     if (token.isEmpty) return;
+    _token = token;
+    if (!_observing) {
+      WidgetsBinding.instance.addObserver(this);
+      _observing = true;
+    }
+    final ls = WidgetsBinding.instance.lifecycleState;
+    if (ls != null && ls != AppLifecycleState.inactive) {
+      _appActive = ls == AppLifecycleState.resumed;
+    }
 
     _socket = sio.io(
       _serverUrl,
       sio.OptionBuilder()
           .setTransports(['websocket'])
           .setPath('/socket.io/')
-          .setAuth({'token': token})
+          .setAuth({'token': token, 'active': _appActive})
           .enableAutoConnect()
           .enableReconnection()
           .setReconnectionDelay(1000)
@@ -91,6 +124,9 @@ class SocketService {
 
     _socket!.onConnect((_) {
       _isConnected = true;
+      for (final id in _statusSubs.keys) {
+        _socket?.emit('subscribe_status', {'user_id': id});
+      }
       _connectionCtrl.add(true);
       debugPrint('[Socket] Connected');
     });
@@ -240,12 +276,26 @@ class SocketService {
   }
 
   // ── Online status subscription ────────────────────────────────────────────
+  // Ref-counted: the chat list and an open chat can watch the same user,
+  // and closing one must not stop updates for the other. Remembered so they
+  // are re-sent after every reconnect (server rooms belong to a connection).
+  final Map<String, int> _statusSubs = {};
+
   void subscribeStatus(String userId) {
+    if (userId.isEmpty) return;
+    _statusSubs[userId] = (_statusSubs[userId] ?? 0) + 1;
     if (_socket == null || !_isConnected) return;
+    // Always (re)emit: the server answers with the current status.
     _socket!.emit('subscribe_status', {'user_id': userId});
   }
 
   void unsubscribeStatus(String userId) {
+    final n = (_statusSubs[userId] ?? 0) - 1;
+    if (n > 0) {
+      _statusSubs[userId] = n;
+      return;
+    }
+    _statusSubs.remove(userId);
     if (_socket == null || !_isConnected) return;
     _socket!.emit('unsubscribe_status', {'user_id': userId});
   }
