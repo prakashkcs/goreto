@@ -33,7 +33,6 @@ dependencies:
   audioplayers: ^6.1.0
   gradient_borders: ^1.0.0
   dio: ^5.9.1
-  image: ^4.8.0
   package_info_plus: ^8.3.1
   chewie: ^1.8.1
   visibility_detector: ^0.4.0+2
@@ -126,7 +125,3 @@ flutter:
     - assets/nearby.mp3
     - assets/ringtone.mp3
     - assets/placeholders/story_placeholder.svg
-    - assets/luts/
-    - assets/luts/thumbs/
-  shaders:
-    - shaders/camera_fx.frag

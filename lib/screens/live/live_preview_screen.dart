@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
 import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
-import 'package:love_vibe_pro/services/beauty_settings.dart';
-import 'package:love_vibe_pro/widgets/beauty_sheet.dart';
 
 class LivePreviewScreen extends StatefulWidget {
   final String userId;
@@ -27,9 +25,6 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
   bool _isCameraReady = false;
   bool _isGoingLive = false;
   bool _isFrontCamera = true;
-  // Real beauty (Zego, applied to the stream when the live starts).
-  BeautyValues _beauty = BeautyValues.off;
-
   late AnimationController _pulseController;
   late Animation<double> _pulseAnim;
 
@@ -37,9 +32,6 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
   void initState() {
     super.initState();
     _initCamera();
-    BeautySettings.load().then((v) {
-      if (mounted) setState(() => _beauty = v);
-    });
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -199,51 +191,6 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
                 const Spacer(),
                 _iconBtn(Icons.flip_camera_android, _flipCamera),
               ],
-            ),
-          ),
-
-          // ── Beauty (real, applied to the stream when you go live) ──
-          Positioned(
-            bottom: 170,
-            left: 0,
-            right: 0,
-            child: Center(
-              child: GestureDetector(
-                onTap: () async {
-                  HapticFeedback.selectionClick();
-                  await BeautySheet.show(context, live: false);
-                  final v = await BeautySettings.load();
-                  if (mounted) setState(() => _beauty = v);
-                },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: _beauty.isOff
-                          ? Colors.white24
-                          : const Color(0xFFD946EF).withValues(alpha: 0.8),
-                    ),
-                    boxShadow: _beauty.isOff
-                        ? null
-                        : [BoxShadow(color: const Color(0xFFD946EF).withValues(alpha: 0.35), blurRadius: 14)],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.face_retouching_natural,
-                          color: _beauty.isOff ? Colors.white70 : const Color(0xFFD946EF), size: 18),
-                      const SizedBox(width: 8),
-                      Text('Beauty: ${_beauty.label}',
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 18),
-                    ],
-                  ),
-                ),
-              ),
             ),
           ),
 

@@ -17,9 +17,6 @@ import 'package:love_vibe_pro/services/fcm_service.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:love_vibe_pro/widgets/beauty_sheet.dart';
-import 'package:love_vibe_pro/widgets/effects_sheet.dart';
-import 'package:love_vibe_pro/camera_fx/live_fx.dart';
 
 String _giftEmojiFor(String name) {
   final n = name.toLowerCase();
@@ -412,7 +409,6 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
 
   @override
   void dispose() {
-    LiveFx.setSticker(null); // the next live / call starts without an effect
     // An overlay entry outlives the widget unless it is taken down here.
     _toastTimer?.cancel();
     _toastEntry?.remove();
@@ -2572,7 +2568,6 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
                 const SizedBox(height: 5),
                 _buildGiftBar(),
                 const SizedBox(height: 8),
-                if (VideoCallManager().activeProvider is ZegoProvider) _buildGuestBeautyButton(),
                 _buildChatInput(),
               ] else ...[
                 const SizedBox(height: 8),
@@ -3381,22 +3376,6 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
                 onTap: () => ZegoUIKit().useFrontFacingCamera(!isFront),
               ),
             ),
-            const SizedBox(width: 14),
-            // Zego's free beauty: viewers see it on the stream.
-            _hostControlBtn(
-              icon: Icons.face_retouching_natural,
-              label: 'Beauty',
-              active: true,
-              onTap: () => BeautySheet.show(context),
-            ),
-            const SizedBox(width: 14),
-            // Face stickers drawn into the stream (viewers see them).
-            _hostControlBtn(
-              icon: Icons.auto_awesome_rounded,
-              label: 'Effects',
-              active: true,
-              onTap: () => EffectsSheet.show(context),
-            ),
           ],
         ),
       );
@@ -3440,48 +3419,6 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
             }),
           ),
         ],
-      ),
-    );
-  }
-
-  /// Guests (viewers live with their camera on) get the same beauty controls.
-  Widget _buildGuestBeautyButton() {
-    final id = ZegoUIKit().getLocalUser().id;
-    if (id.isEmpty) return const SizedBox.shrink();
-    return ValueListenableBuilder<bool>(
-      valueListenable: ZegoUIKit().getCameraStateNotifier(id),
-      builder: (_, camOn, __) {
-        if (!camOn) return const SizedBox.shrink();
-        return Padding(
-          padding: const EdgeInsets.only(left: 12, bottom: 6),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              _guestChip(Icons.face_retouching_natural, 'Beauty', () => BeautySheet.show(context)),
-              const SizedBox(width: 8),
-              _guestChip(Icons.auto_awesome_rounded, 'Effects', () => EffectsSheet.show(context)),
-            ]),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _guestChip(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0xFFD946EF).withValues(alpha: 0.6)),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, color: const Color(0xFFD946EF), size: 16),
-          const SizedBox(width: 6),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-        ]),
       ),
     );
   }

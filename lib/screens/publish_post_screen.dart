@@ -7,8 +7,6 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
-import 'package:love_vibe_pro/camera_fx/fx_view.dart';
-import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
 
 class PublishPostScreen extends StatefulWidget {
   final String mediaType;
@@ -22,10 +20,6 @@ class PublishPostScreen extends StatefulWidget {
   /// letting the server pick a random frame.
   final String? thumbnailPath;
 
-  /// Camera look picked in the recorder. Previewed here and baked into the
-  /// video by the server on upload.
-  final FxSettings? fx;
-
   /// When the chosen sound started after recording began (ms). The server
   /// puts the original track exactly there, so lip-sync matches.
   final int? soundOffsetMs;
@@ -37,11 +31,6 @@ class PublishPostScreen extends StatefulWidget {
   final String? clipsMeta;
   final String? overlayPath;
 
-  /// Face sticker sprite + eye positions; the server tracks the face and
-  /// draws it into every frame.
-  final String? stickerPath;
-  final String? stickerMeta;
-
   const PublishPostScreen({
     super.key,
     required this.mediaType,
@@ -50,13 +39,10 @@ class PublishPostScreen extends StatefulWidget {
     this.soundName,
     this.soundId,
     this.thumbnailPath,
-    this.fx,
     this.soundOffsetMs,
     this.extraClips,
     this.clipsMeta,
     this.overlayPath,
-    this.stickerPath,
-    this.stickerMeta,
   });
 
   @override
@@ -444,14 +430,11 @@ class _PublishPostScreenState extends State<PublishPostScreen>
           muteAudio: soundTitle.isNotEmpty,
           subscriberOnly: _subscriberOnly,
           thumbnailPath: thumbPath,
-          fx: widget.fx?.toUploadFields(),
           // Only valid for the sound the clip was recorded with.
           soundOffsetMs: (soundId > 0 && soundId == widget.soundId) ? widget.soundOffsetMs : null,
           extraClips: widget.extraClips,
           clipsMeta: (soundId > 0 && soundId == widget.soundId) ? widget.clipsMeta : null,
           overlayPath: widget.overlayPath,
-          stickerPath: widget.stickerPath,
-          stickerMeta: widget.stickerMeta,
         );
       }
 
@@ -623,10 +606,7 @@ class _PublishPostScreenState extends State<PublishPostScreen>
                             width: _videoController!.value.size.width,
                             height: _videoController!.value.size.height,
                             child: Stack(fit: StackFit.expand, children: [
-                              FxView(
-                                fx: widget.fx ?? FxSettings.none,
-                                child: VideoPlayer(_videoController!),
-                              ),
+                              VideoPlayer(_videoController!),
                               if (widget.overlayPath != null)
                                 Image.file(File(widget.overlayPath!), fit: BoxFit.fill),
                             ]),
@@ -1414,12 +1394,10 @@ class _PublishPostScreenState extends State<PublishPostScreen>
                         ),
                       ),
                       // The server bakes the camera look in while we wait.
-                      if ((widget.fx != null && !widget.fx!.isIdentity) ||
-                          widget.stickerPath != null ||
-                          widget.overlayPath != null ||
+                      if (widget.overlayPath != null ||
                           (widget.extraClips?.isNotEmpty ?? false)) ...[
                         const SizedBox(width: 12),
-                        Text(widget.stickerPath != null ? 'Posting & adding effects…' : 'Uploading & applying filter…',
+                        const Text('Uploading & finishing video…',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,

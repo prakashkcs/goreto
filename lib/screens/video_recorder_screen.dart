@@ -9,14 +9,8 @@ import 'package:love_vibe_pro/screens/publish_post_screen.dart';
 import 'package:love_vibe_pro/screens/reel_edit_screen.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
-import 'package:love_vibe_pro/camera_fx/face_tracker.dart';
-import 'package:love_vibe_pro/camera_fx/fx_view.dart';
-import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
-import 'package:love_vibe_pro/camera_fx/photo_composer.dart';
-import 'package:love_vibe_pro/camera_fx/stickers.dart';
 
-/// Camera for reels (video) and photo posts: color looks, skin smoothing,
-/// face stickers (photo mode) and sound selection.
+/// Camera for reels (video, in clips) and photo posts, with sound selection.
 class VideoRecorderScreen extends StatefulWidget {
   /// Sound name pre-selected (e.g. from "Use This Sound" flow).
   final String? initialSoundName;
@@ -52,19 +46,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   bool _busy = false; // start/stop in flight
   Timer? _recordingTimer;
   String? _selectedSoundName;
-  // ── Camera FX (lib/camera_fx) ──────────────────────────────────────────
-  // Look + smoothing are previewed with the shader and baked in for real:
-  // by the server for videos, by PhotoComposer for photos.
-  FxSettings _fx = FxSettings.none;
-  bool _showAdjust = false; // smooth / strength sliders
   bool _photoMode = false; // Video | Photo
-  String? _stickerId; // photo mode only
-  final FaceTracker _faceTracker = FaceTracker();
-  final GlobalKey _previewKey = GlobalKey(); // snapshot source while recording
-  FaceAnchors? _face;
   bool _capturing = false;
-  String? _flashName; // look name shown briefly after a change
-  Timer? _flashTimer;
 
   // ── Trending sounds (loaded from reels) ───────────────────────────────────
   List<Map<String, String>> _soundItems = []; // {name, url}
@@ -163,8 +146,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     WidgetsBinding.instance.removeObserver(this);
     _recordingTimer?.cancel();
     _countdownTimer?.cancel();
-    _faceTracker.close();
-    _flashTimer?.cancel();
     _controller?.dispose();
     _bgSoundPlayer.dispose();
     _tickPlayer.dispose();
@@ -201,12 +182,10 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       // dispose it a second time on resume.
       final ctrl = _controller;
       if (ctrl != null) {
-        await _faceTracker.stop();
         if (mounted) {
           setState(() {
             _controller = null;
             _cameraReady = false;
-            _face = null;
           });
         }
         await ctrl.dispose();
@@ -244,7 +223,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       }
 
       // Dispose old controller BEFORE creating new one to avoid resource conflicts
-      await _faceTracker.stop();
       final old = _controller;
       _controller = null;
       await old?.dispose();
@@ -268,7 +246,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
         _cameraReady = true;
         _frontCamera = _cameras[idx].lensDirection == CameraLensDirection.front;
       });
-      _syncTracking();
     } catch (e) {
       // If front camera fails, try back camera as fallback
       if (cameraIndex == 1 && _cameras.isNotEmpty) {
@@ -378,14 +355,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
         if (_musicCursorMs > 0) await _seekSound(_musicCursorMs);
       }
       _soundOffsetMs = null;
-      if (_faceTracker.running) await _faceTracker.stop();
       await ctrl.startVideoRecording();
       final videoStart = DateTime.now();
-      if (_stickerId != null) {
-        _faceTracker.startSnapshots(_previewKey, (f) {
-          if (mounted) setState(() => _face = f);
-        });
-      }
       if (hasSound) {
         try {
           await _bgSoundPlayer.resume().timeout(const Duration(seconds: 2));
@@ -418,7 +389,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     if (ctrl == null || !_isRecording || _busy) return;
     _busy = true;
     _recordingTimer?.cancel();
-    _faceTracker.stopSnapshots();
     try { await _bgSoundPlayer.pause().timeout(const Duration(seconds: 2)); } catch (_) {}
     HapticFeedback.mediumImpact();
     try {
@@ -436,11 +406,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       _isRecording = false;
       _clipElapsedMs = 0;
     });
-    if (goNext || _doneMs >= _maxRec * 1000 - 300) {
-      _openEditor();
-    } else {
-      _syncTracking(); // back to live tracking between clips
-    }
+    if (goNext || _doneMs >= _maxRec * 1000 - 300) _openEditor();
   }
 
   /// Deletes the last clip and rewinds the song to where it started.
@@ -462,9 +428,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       MaterialPageRoute(
         builder: (_) => ReelEditScreen(
           clips: List.of(_clips),
-          fx: _fx.isIdentity ? null : _fx,
-          stickerId: _stickerId,
-          faceProfile: _faceTracker.profile,
           soundName: _selectedSoundName,
           soundId: _selectedSoundId,
           soundUrl: _selectedSoundUrl,
@@ -562,16 +525,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   /// StackFit.expand gets stretched to the screen's aspect ratio.
   Widget _buildCoverPreview(CameraController ctrl) {
     final size = ctrl.value.previewSize; // landscape: width > height
-    Widget preview = RepaintBoundary(
-      key: _previewKey,
-      child: FxView(fx: _fx, child: CameraPreview(ctrl)),
-    );
-    if (_stickerId != null) {
-      preview = Stack(fit: StackFit.expand, children: [
-        preview,
-        CustomPaint(painter: FaceStickerPainter(_stickerId, _face)),
-      ]);
-    }
+    final Widget preview = CameraPreview(ctrl);
     if (size == null) return preview;
     return ClipRect(
       child: SizedBox.expand(
@@ -610,16 +564,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Camera preview with the selected look (swipe to change it)
           if (_cameraReady && _controller != null)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onHorizontalDragEnd: (d) {
-                final v = d.primaryVelocity ?? 0;
-                if (v.abs() > 250) _cycleLook(v < 0 ? 1 : -1);
-              },
-              child: _buildCoverPreview(_controller!),
-            )
+            _buildCoverPreview(_controller!)
           else
             const Center(
                 child: CircularProgressIndicator(color: Color(0xFFFF007F))),
@@ -644,27 +590,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           // Countdown overlay
           if (_isCountingDown) _buildCountdownOverlay(),
 
-          // Look name, shown briefly after a change
-          if (_flashName != null)
-            Positioned(
-              top: MediaQuery.of(context).size.height * 0.36,
-              left: 0,
-              right: 0,
-              child: IgnorePointer(
-                child: Text(
-                  _flashName!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1,
-                    shadows: [Shadow(color: Colors.black54, blurRadius: 12)],
-                  ),
-                ),
-              ),
-            ),
-
           if (_capturing)
             const Positioned.fill(
               child: ColoredBox(
@@ -682,12 +607,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (_showAdjust && !_isRecording) _buildAdjustPanel(),
-                  if (!_isRecording) ...[
-                    _buildStickerStrip(),
-                    const SizedBox(height: 10),
-                  ],
-                  if (!_isRecording) _buildFilterStrip(),
                   const SizedBox(height: 18),
                   _buildRecordRow(),
                   if (!_isRecording && !_isCountingDown && _clips.isEmpty) ...[
@@ -770,8 +689,6 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
             ),
           ),
 
-          const SizedBox(width: 12),
-          _adjustBtn(),
           const SizedBox(width: 12),
           _timerBtn(),
           const SizedBox(width: 12),
@@ -884,61 +801,15 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     );
   }
 
-  // ── Camera FX: looks, adjust sliders, stickers, modes ─────────────────────
+  // ── Modes and shared colors ─────────────────────────────────────────────
 
   static const _pink = Color(0xFFFF007F);
   static const _purple = Color(0xFFD946EF);
-  static const _cyan = Color(0xFF06B6D4);
-
-  /// Original + every look, in strip order.
-  List<String?> get _lookIds => [null, ...CameraFx.presets.map((p) => p.id)];
-
-  void _selectLook(String? id) {
-    HapticFeedback.selectionClick();
-    setState(() => _fx = _fx.copyWith(lutId: id, clearLut: id == null));
-    _flash(id == null ? 'Original' : (CameraFx.byId(id)?.name ?? ''));
-  }
-
-  void _cycleLook(int dir) {
-    final ids = _lookIds;
-    final i = ids.indexOf(_fx.lutId);
-    final next = (i + dir).clamp(0, ids.length - 1);
-    if (next != i) _selectLook(ids[next]);
-  }
-
-  void _flash(String name) {
-    _flashTimer?.cancel();
-    setState(() => _flashName = name);
-    _flashTimer = Timer(const Duration(milliseconds: 900), () {
-      if (mounted) setState(() => _flashName = null);
-    });
-  }
-
-  /// Face tracking only runs in photo mode with a sticker picked.
-  Future<void> _syncTracking() async {
-    final ctrl = _controller;
-    final want = _stickerId != null && ctrl != null && _cameraReady && !_isRecording && !_suspending;
-    if (want && !_faceTracker.running) {
-      await _faceTracker.start(ctrl, (f) {
-        if (mounted) setState(() => _face = f);
-      });
-    } else if (!want && _faceTracker.running) {
-      await _faceTracker.stop();
-      if (mounted) setState(() => _face = null);
-    }
-  }
 
   void _setPhotoMode(bool photo) {
     if (photo == _photoMode || _isRecording) return;
     HapticFeedback.selectionClick();
     setState(() => _photoMode = photo);
-    _syncTracking();
-  }
-
-  void _selectSticker(String? id) {
-    HapticFeedback.selectionClick();
-    setState(() => _stickerId = id);
-    _syncTracking();
   }
 
   Future<void> _takePhoto() async {
@@ -947,21 +818,13 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     HapticFeedback.mediumImpact();
     setState(() => _capturing = true);
     try {
-      await _faceTracker.stop(); // some devices can't stream and shoot at once
       final shot = await ctrl.takePicture();
-      final out = await PhotoComposer.compose(
-        inputPath: shot.path,
-        fx: _fx,
-        mirror: _frontCamera,
-        stickerId: _stickerId,
-        tracker: _faceTracker,
-      );
       if (!mounted) return;
       setState(() => _capturing = false);
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PublishPostScreen(mediaType: 'photo', mediaPath: out),
+          builder: (_) => PublishPostScreen(mediaType: 'photo', mediaPath: shot.path),
         ),
       );
     } catch (_) {
@@ -971,201 +834,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           const SnackBar(content: Text('Could not take the photo. Try again.')),
         );
       }
-    } finally {
-      if (mounted) _syncTracking();
     }
-  }
-
-  Widget _adjustBtn() {
-    final active = _showAdjust || _fx.smooth > 0;
-    return GestureDetector(
-      onTap: () {
-        HapticFeedback.selectionClick();
-        setState(() => _showAdjust = !_showAdjust);
-      },
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: active ? _purple.withValues(alpha: 0.25) : Colors.black45,
-          shape: BoxShape.circle,
-          border: Border.all(color: active ? _purple : Colors.white24),
-        ),
-        child: Icon(Icons.face_retouching_natural,
-            color: active ? _purple : Colors.white, size: 20),
-      ),
-    );
-  }
-
-  Widget _buildAdjustPanel() {
-    Widget row(String label, IconData icon, double value, ValueChanged<double> onChanged, {bool enabled = true}) {
-      return Row(
-        children: [
-          Icon(icon, color: enabled ? Colors.white : Colors.white30, size: 18),
-          const SizedBox(width: 8),
-          SizedBox(
-            width: 64,
-            child: Text(label,
-                style: TextStyle(
-                    color: enabled ? Colors.white : Colors.white30,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700)),
-          ),
-          Expanded(
-            child: SliderTheme(
-              data: SliderTheme.of(context).copyWith(
-                trackHeight: 3,
-                activeTrackColor: _pink,
-                inactiveTrackColor: Colors.white24,
-                thumbColor: Colors.white,
-                overlayColor: _pink.withValues(alpha: 0.2),
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-              ),
-              child: Slider(value: value, onChanged: enabled ? onChanged : null),
-            ),
-          ),
-          SizedBox(
-            width: 34,
-            child: Text('${(value * 100).round()}',
-                textAlign: TextAlign.right,
-                style: TextStyle(color: enabled ? Colors.white70 : Colors.white24, fontSize: 12)),
-          ),
-        ],
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: _purple.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          row('Smooth', Icons.face_retouching_natural, _fx.smooth,
-              (v) => setState(() => _fx = _fx.copyWith(smooth: v))),
-          row('Strength', Icons.tune, _fx.intensity,
-              (v) => setState(() => _fx = _fx.copyWith(intensity: v)),
-              enabled: _fx.hasLut),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildFilterStrip() {
-    final ids = _lookIds;
-    return SizedBox(
-      height: 92,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: ids.length,
-        itemBuilder: (context, i) {
-          final id = ids[i];
-          final preset = CameraFx.byId(id);
-          final selected = _fx.lutId == id;
-          return GestureDetector(
-            onTap: () => _selectLook(id),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 5),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    width: selected ? 64 : 58,
-                    height: selected ? 64 : 58,
-                    padding: EdgeInsets.all(selected ? 3 : 1.5),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: selected
-                          ? const SweepGradient(colors: [_pink, _purple, _cyan, _pink])
-                          : null,
-                      color: selected ? null : Colors.white24,
-                      boxShadow: selected
-                          ? [BoxShadow(color: _pink.withValues(alpha: 0.55), blurRadius: 14)]
-                          : null,
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        preset?.thumb ?? 'assets/luts/thumbs/original.jpg',
-                        fit: BoxFit.cover,
-                        cacheWidth: 160,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    preset?.name ?? 'Original',
-                    style: TextStyle(
-                      color: selected ? Colors.white : Colors.white70,
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                      shadows: const [Shadow(color: Colors.black87, blurRadius: 6)],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildStickerStrip() {
-    final items = <FaceSticker?>[null, ...kFaceStickers];
-    return SizedBox(
-      height: 80,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: items.length,
-        itemBuilder: (context, i) {
-          final st = items[i];
-          final selected = _stickerId == st?.id;
-          return GestureDetector(
-            onTap: () => _selectSticker(st?.id),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 56,
-              height: 56,
-              margin: const EdgeInsets.fromLTRB(4, 2, 4, 3),
-              decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.55),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: selected ? _cyan : Colors.white24,
-                  width: selected ? 2 : 1,
-                ),
-                boxShadow: selected
-                    ? [BoxShadow(color: _cyan.withValues(alpha: 0.5), blurRadius: 12)]
-                    : null,
-              ),
-              child: st == null
-                  ? const Icon(Icons.block, color: Colors.white54, size: 22)
-                  : ClipRRect(
-                      borderRadius: BorderRadius.circular(15),
-                      child: CustomPaint(painter: StickerChipPainter(st.id)),
-                    ),
-            ),
-            Text(
-              st?.name ?? 'None',
-              style: TextStyle(
-                color: selected ? Colors.white : Colors.white70,
-                fontSize: 10,
-                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
-                shadows: const [Shadow(color: Colors.black87, blurRadius: 6)],
-              ),
-            ),
-            ]),
-          );
-        },
-      ),
-    );
   }
 
   Widget _buildModeSwitch() {
