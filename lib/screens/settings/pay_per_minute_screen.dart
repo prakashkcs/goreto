@@ -6,6 +6,8 @@ import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
+import 'package:love_vibe_pro/services/user_prefs_cache.dart';
+import 'package:love_vibe_pro/services/profile_service.dart';
 
 // Kept for backward-compat navigation — now routes to ChatPackagesScreen.
 class PayPerMinuteScreen extends StatelessWidget {
@@ -69,7 +71,11 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
       // Load charge-friends pref from profile
       bool cf = false;
       try {
-        final prRes = await dio.get('profile_v19.php');
+        // profile_v19 only answers with a user_id; without it the switch
+        // always looked off even though "charge friends too" was saved.
+        final myId = UserPrefsCache.instance.userId ??
+            await ProfileService.instance.getCurrentUserId() ?? '';
+        final prRes = await dio.get('profile_v19.php', queryParameters: {'user_id': myId});
         final pr = _map(prRes.data);
         final u = (pr['user'] is Map ? pr['user'] : pr) as Map;
         // The API may send 1, "1" or true.

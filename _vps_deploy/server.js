@@ -19,6 +19,14 @@ const db = mysql.createPool({
   waitForConnections: true,
   connectionLimit: 20,
   queueLimit: 0,
+  // Store and read times in UTC like the PHP API (db_connect.php sets
+  // time_zone '+00:00'). The server runs in Europe/Berlin, so NOW() here
+  // used to write local time and chat times drifted by an hour between
+  // messages sent over the socket and over HTTP.
+  timezone: 'Z',
+});
+db.pool.on('connection', (conn) => {
+  conn.query("SET time_zone = '+00:00'");
 });
 
 // ── HTTP server (no Express needed) ──────────────────────────────────────────
@@ -198,6 +206,14 @@ io.on('connection', (socket) => {
         }
       }
 
+      // 4. Paid chat and subscriber-only DMs. Refused here; the app then
+      //    retries through chat.php, which applies the same rules and returns
+      //    the message the chat screen shows ("start a paid chat" /
+      //    "subscribe"). Without this, a connected socket skipped them.
+      if (await _mustPayOrSubscribe(userId, receiver_id, isFriend)) {
+        return ack && ack({ success: false, error: 'gated' });
+      }
+
       // Insert message
       const [result] = await db.query(
         `INSERT INTO messages (sender_id, receiver_id, content, type, status, created_at)
@@ -253,6 +269,23 @@ io.on('connection', (socket) => {
       });
     } catch (err) {
       console.error('[mark_read]', err.message);
+    }
+  });
+
+  // ── message_action ─────────────────────────────────────────────────────────
+  // Edit / unsend / pin / reaction / paid_chat relayed to the other person so
+  // their open chat updates instantly (the app already listens for this; the
+  // server never forwarded it, so peers only saw changes on the next poll).
+  socket.on('message_action', (data) => {
+    try {
+      const d = data || {};
+      const to = String(d.receiver_id || '');
+      if (!to || to === String(userId)) return;
+      const allowed = ['edit', 'unsend', 'pin', 'reaction', 'paid_chat'];
+      if (!allowed.includes(String(d.action || ''))) return;
+      emitToUser(to, 'message_action', { ...d, from_id: String(userId) });
+    } catch (err) {
+      console.error('[message_action]', err.message);
     }
   });
 
@@ -347,6 +380,56 @@ io.on('connection', (socket) => {
 
 // Returns true if others are allowed to see this user's online status.
 // Defaults to true if the column doesn't exist or query fails.
+// Mirrors chat.php send_message: true when this message must not go through.
+//  * "Paid chat only" for this sender (chat_ppm_overrides) or the receiver
+//    sells chat packages: needs an active paid session; without "paid chat
+//    only", friends pass unless "charge friends too" is on, and anyone has
+//    5 free minutes.
+//  * Receiver accepts DMs from subscribers only and the sender isn't one.
+async function _mustPayOrSubscribe(senderId, receiverId, isFriend) {
+  try {
+    const [[pk]] = await db.query(
+      'SELECT COUNT(*) AS n FROM chat_time_packages WHERE creator_id = ? AND is_active = 1', [receiverId]);
+    let force = false;
+    try {
+      const [ov] = await db.query(
+        'SELECT 1 FROM chat_ppm_overrides WHERE owner_id = ? AND target_id = ? LIMIT 1', [receiverId, senderId]);
+      force = ov.length > 0;
+    } catch (_) {}
+    if (Number(pk.n) > 0 || force) {
+      const [act] = await db.query(
+        `SELECT 1 FROM chat_time_sessions WHERE buyer_id = ? AND seller_id = ?
+           AND status = 'active' AND expires_at > NOW() LIMIT 1`, [senderId, receiverId]);
+      if (!act.length) {
+        const [[fr]] = await db.query(
+          `SELECT COALESCE(SUM(minutes_total), 0) AS used FROM chat_time_sessions
+            WHERE buyer_id = ? AND seller_id = ? AND package_id = 0`, [senderId, receiverId]);
+        const freeLeft = force ? 0 : Math.max(0, 5 - Number(fr.used));
+        const [[cf]] = await db.query(
+          'SELECT COALESCE(ppm_charge_friends, 0) AS cf FROM users WHERE id = ? LIMIT 1', [receiverId]);
+        const bypass = !force && ((isFriend && Number(cf.cf) !== 1) || freeLeft > 0);
+        if (!bypass) return true;
+      }
+    }
+    const [[g]] = await db.query(
+      'SELECT COALESCE(subscriber_only_dm, 0) AS gate FROM users WHERE id = ? LIMIT 1', [receiverId]);
+    if (Number(g.gate) === 1) {
+      try {
+        const [sub] = await db.query(
+          `SELECT 1 FROM user_subscriptions us JOIN subscription_plans sp ON sp.id = us.plan_id
+            WHERE us.subscriber_id = ? AND sp.creator_id = ? AND us.status = 'active'
+              AND (us.expires_at IS NULL OR us.expires_at > NOW()) LIMIT 1`, [senderId, receiverId]);
+        if (!sub.length) return true;
+      } catch (_) {}
+    }
+    return false;
+  } catch (err) {
+    // On a database hiccup let chat.php decide (it enforces the same rules).
+    console.error('[gate]', err.message);
+    return true;
+  }
+}
+
 async function _canShowOnline(userId) {
   try {
     const [rows] = await db.query(

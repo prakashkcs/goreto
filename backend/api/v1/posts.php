@@ -724,8 +724,15 @@ try {
     $thumbRaw = trim((string) ($r['thumbnail_url'] ?? ''));
     $effectiveThumb = $thumbRaw !== '' ? norm_url($thumbRaw, $baseUrl) : '';
 
-    // Allowed to send media so the app can apply its own blur effect
+    // Locked (subscriber-only, viewer not subscribed): a locked video's file
+    // is not sent at all (the blurred thumbnail is enough for the lock
+    // screen). Photos keep the image so the app can show it blurred.
     $displayMedia = $media;
+    $isVideoType = in_array(strtolower((string) $r['type']), ['video', 'reel'], true)
+        || preg_match('/\.(mp4|mov|m4v|webm)(\?|$)/i', $media);
+    if ($isLocked && $isVideoType) {
+      $displayMedia = '';
+    }
 
     $posts[] = [
       'id' => $id,

@@ -8,6 +8,7 @@ import 'package:love_vibe_pro/widgets/reels_video_player.dart';
 import 'package:love_vibe_pro/screens/profile/post_detail_screen.dart';
 import 'package:love_vibe_pro/config/app_env.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:love_vibe_pro/widgets/subscriber_lock_overlay.dart';
 
 class UserReelsFeedScreen extends StatefulWidget {
   final List<dynamic> posts;
@@ -180,6 +181,27 @@ class _UserReelsFeedScreenState extends State<UserReelsFeedScreen> {
           final post = widget.posts[index];
           final isVideo = _isVideoPost(post);
           final mediaUrl = _pickMediaUrl(post, isVideo);
+          // Subscriber-only and not subscribed: never play/show the media.
+          final isLocked = post['is_locked'] == 1 ||
+              post['is_locked'] == true ||
+              post['is_locked']?.toString() == '1';
+          if (isLocked) {
+            final thumb = (post['thumbnail_url'] ?? '').toString();
+            return Stack(fit: StackFit.expand, children: [
+              if (thumb.startsWith('http'))
+                CachedNetworkImage(imageUrl: thumb, fit: BoxFit.cover, memCacheWidth: 400)
+              else
+                Container(color: const Color(0xFF120C1C)),
+              SubscriberLockOverlay(
+                creatorId: int.tryParse((post['user_id'] ?? post['uid'] ?? '0').toString()) ?? 0,
+                creatorName: (post['author_name'] ?? widget.userName).toString(),
+                creatorSubscriptionStatus: (post['author_subscription_status'] ?? 'active').toString(),
+                onSubscribed: () {
+                  if (mounted) setState(() => post['is_locked'] = 0);
+                },
+              ),
+            ]);
+          }
           final caption = (post['caption'] ?? '').toString();
           final isLiked = _isReelLiked(post);
           final likesCount = _formatCount(post['likes_count'] ?? post['likes']);

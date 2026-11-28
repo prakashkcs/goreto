@@ -1468,6 +1468,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             (int.tryParse((raw['repost_of'] ?? '0').toString()) ?? 0) > 0 ||
                 raw['is_repost'] == 1 ||
                 raw['is_repost'] == true,
+        isLocked: raw['is_locked'] == 1 ||
+            raw['is_locked'] == true ||
+            raw['is_locked']?.toString() == '1',
       );
     }).toList();
 

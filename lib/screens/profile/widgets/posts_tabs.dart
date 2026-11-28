@@ -1,3 +1,4 @@
+import 'dart:ui' as ui;
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -166,8 +167,43 @@ class _PostsTabsState extends State<PostsTabs>
         mainAxisSpacing: 4,
       ),
       itemCount: posts.length,
-      itemBuilder: (context, index) => _buildPhotoItem(posts[index]),
+      itemBuilder: (context, index) => _lockable(posts[index], _buildPhotoItem(posts[index])),
     );
+  }
+
+  /// Subscriber-only post the viewer hasn't paid for: heavy blur + lock.
+  /// Taps still open it (the viewer shows the Subscribe screen).
+  Widget _lockable(UserPost post, Widget tile) {
+    if (!post.isLocked) return tile;
+    return Stack(fit: StackFit.expand, children: [
+      tile,
+      IgnorePointer(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: BackdropFilter(
+            filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+            child: Container(
+              color: Colors.black.withValues(alpha: 0.35),
+              alignment: Alignment.center,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [Color(0xFFFF007F), Color(0xFFD946EF)]),
+                  ),
+                  child: const Icon(Icons.lock_rounded, color: Colors.white, size: 18),
+                ),
+                const SizedBox(height: 4),
+                const Text('Subscribers',
+                    style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    ]);
   }
 
   Widget _buildPhotoItem(UserPost post) {
@@ -227,7 +263,7 @@ class _PostsTabsState extends State<PostsTabs>
         childAspectRatio: 9 / 16,
       ),
       itemCount: posts.length,
-      itemBuilder: (context, index) => _buildVideoItem(posts[index]),
+      itemBuilder: (context, index) => _lockable(posts[index], _buildVideoItem(posts[index])),
     );
   }
 

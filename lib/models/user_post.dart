@@ -16,6 +16,8 @@ class UserPost {
   final bool isLiked;
   final int? duration;
   final bool isRepost; // True if this post is a reshare
+  /// Subscriber-only and the viewer isn't subscribed (server's is_locked).
+  final bool isLocked;
 
   UserPost({
     required this.id,
@@ -31,6 +33,7 @@ class UserPost {
     this.isLiked = false,
     this.duration,
     this.isRepost = false,
+    this.isLocked = false,
   });
 
   factory UserPost.fromJson(Map<String, dynamic> json) {
