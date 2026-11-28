@@ -1493,7 +1493,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 if (_collections.isNotEmpty || profile.isOwnProfile) ...[
                   const SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                       child: Divider(color: Colors.white12, height: 1),
                     ),
                   ),
@@ -1518,7 +1518,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                      padding: EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                       child: Divider(color: Colors.white12, height: 1),
                     ),
                   ),

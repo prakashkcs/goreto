@@ -24,8 +24,8 @@ class CollectionsStrip extends StatelessWidget {
   static const _pink = Color(0xFFFF007F);
   static const _purple = Color(0xFFD946EF);
   static const _cyan = Color(0xFF06B6D4);
-  static const _cardW = 124.0;
-  static const _cardH = 164.0;
+  static const _cardW = 100.0;
+  static const _cardH = 132.0;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +44,7 @@ class CollectionsStrip extends StatelessWidget {
                   'Collections',
                   style: TextStyle(
                       color: Colors.white,
-                      fontSize: 18,
+                      fontSize: 15.5,
                       fontWeight: FontWeight.w900),
                 ),
               ),
@@ -95,7 +95,7 @@ class CollectionsStrip extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
 
         if (collections.isEmpty && canAddCollection)
           _buildEmptyCta()
@@ -210,7 +210,7 @@ class CollectionsStrip extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 13,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
                                 height: 1.15,
                               ),
@@ -287,7 +287,7 @@ class CollectionsStrip extends StatelessWidget {
         ),
         child: const Center(
           child: Icon(Icons.collections_bookmark_rounded,
-              color: _purple, size: 34),
+              color: _purple, size: 28),
         ),
       );
 
@@ -306,8 +306,8 @@ class CollectionsStrip extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              width: 46,
-              height: 46,
+              width: 36,
+              height: 36,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: const LinearGradient(colors: [_pink, _purple]),
@@ -315,13 +315,13 @@ class CollectionsStrip extends StatelessWidget {
                   BoxShadow(color: _pink.withValues(alpha: 0.4), blurRadius: 12),
                 ],
               ),
-              child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
+              child: const Icon(Icons.add_rounded, color: Colors.white, size: 21),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             const Text('New collection',
                 style: TextStyle(
                     color: Colors.white,
-                    fontSize: 12,
+                    fontSize: 10.5,
                     fontWeight: FontWeight.w700)),
           ],
         ),
@@ -337,9 +337,9 @@ class CollectionsStrip extends StatelessWidget {
       child: GestureDetector(
         onTap: onAddCollection,
         child: Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: BorderRadius.circular(14),
             gradient: LinearGradient(colors: [
               _pink.withValues(alpha: 0.14),
               _purple.withValues(alpha: 0.10),
@@ -350,16 +350,16 @@ class CollectionsStrip extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 48,
-                height: 48,
+                width: 34,
+                height: 34,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(10),
                   gradient: const LinearGradient(colors: [_pink, _purple]),
                 ),
                 child: const Icon(Icons.collections_bookmark_rounded,
-                    color: Colors.white, size: 24),
+                    color: Colors.white, size: 18),
               ),
-              const SizedBox(width: 14),
+              const SizedBox(width: 10),
               const Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -367,15 +367,15 @@ class CollectionsStrip extends StatelessWidget {
                     Text('Create your first collection',
                         style: TextStyle(
                             color: Colors.white,
-                            fontSize: 14,
+                            fontSize: 12.5,
                             fontWeight: FontWeight.w800)),
-                    SizedBox(height: 3),
+                    SizedBox(height: 1),
                     Text('Group your favourite posts into albums',
-                        style: TextStyle(color: Colors.white60, fontSize: 12)),
+                        style: TextStyle(color: Colors.white60, fontSize: 11)),
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+              const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 20),
             ],
           ),
         ),
