@@ -17,6 +17,7 @@ import 'package:love_vibe_pro/services/fcm_service.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:love_vibe_pro/services/video_call/beauty_filter.dart';
 
 String _giftEmojiFor(String name) {
   final n = name.toLowerCase();
@@ -2568,6 +2569,7 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
                 const SizedBox(height: 5),
                 _buildGiftBar(),
                 const SizedBox(height: 8),
+                if (VideoCallManager().activeProvider is ZegoProvider) _buildGuestFilterToggle(),
                 _buildChatInput(),
               ] else ...[
                 const SizedBox(height: 8),
@@ -3376,6 +3378,8 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
                 onTap: () => ZegoUIKit().useFrontFacingCamera(!isFront),
               ),
             ),
+            const SizedBox(width: 14),
+            _filterToggleBtn(),
           ],
         ),
       );
@@ -3418,8 +3422,61 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
               provider?.switchCamera();
             }),
           ),
+          const SizedBox(width: 14),
+          _filterToggleBtn(),
         ],
       ),
+    );
+  }
+
+  /// Fixed natural beauty filter: one ON/OFF switch (no sliders).
+  Widget _filterToggleBtn() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: BeautyFilter.enabled,
+      builder: (_, on, __) => _hostControlBtn(
+        icon: on ? Icons.face_retouching_natural : Icons.face_retouching_off,
+        label: on ? 'Filter on' : 'Filter off',
+        active: on,
+        onTap: BeautyFilter.toggle,
+      ),
+    );
+  }
+
+  /// Guests live with their camera on get the same switch.
+  Widget _buildGuestFilterToggle() {
+    final id = ZegoUIKit().getLocalUser().id;
+    if (id.isEmpty) return const SizedBox.shrink();
+    return ValueListenableBuilder<bool>(
+      valueListenable: ZegoUIKit().getCameraStateNotifier(id),
+      builder: (_, camOn, __) {
+        if (!camOn) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(left: 12, bottom: 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: BeautyFilter.enabled,
+              builder: (_, on, __) => GestureDetector(
+                onTap: BeautyFilter.toggle,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: on ? const Color(0xFFD946EF).withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFD946EF).withValues(alpha: 0.6)),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(on ? Icons.face_retouching_natural : Icons.face_retouching_off, color: Colors.white, size: 16),
+                    const SizedBox(width: 6),
+                    Text(on ? 'Filter on' : 'Filter off',
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

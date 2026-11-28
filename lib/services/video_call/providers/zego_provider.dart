@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
 import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
+import '../beauty_filter.dart';
 import 'video_call_provider.dart';
 import '../video_call_manager.dart';
 
@@ -66,6 +67,11 @@ class ZegoProvider implements VideoCallProvider {
     _callId = callId;
     _streamEverStarted = false;
     _errorFired = false;
+    // Fixed beauty filter: Zego's effects engine must start before the
+    // camera does (screens await this before building the call/live view).
+    if (_isInitialized) {
+      await BeautyFilter.startZegoEnv(appID: _appIdInt, appSign: _appSign);
+    }
   }
 
   @override
@@ -155,6 +161,29 @@ class ZegoProvider implements VideoCallProvider {
             ZegoCallMenuBarButtonName.switchAudioOutputButton,
           ];
 
+    // Beauty filter ON/OFF (one fixed natural look, no sliders).
+    if (isVideoCall) {
+      config.bottomMenuBar.extendButtons = [
+        ValueListenableBuilder<bool>(
+          valueListenable: BeautyFilter.enabled,
+          builder: (_, on, __) => GestureDetector(
+            onTap: BeautyFilter.toggle,
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: on ? const Color(0xFFD946EF).withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.35),
+                border: Border.all(color: Colors.white.withValues(alpha: on ? 0.0 : 0.5)),
+              ),
+              child: Icon(on ? Icons.face_retouching_natural : Icons.face_retouching_off,
+                  color: Colors.white, size: 24),
+            ),
+          ),
+        ),
+      ];
+    }
+
     return ZegoUIKitPrebuiltCall(
       appID: _appIdInt,
       appSign: _appSign,
@@ -163,6 +192,11 @@ class ZegoProvider implements VideoCallProvider {
       callID: _callId,
       config: config,
       events: ZegoUIKitPrebuiltCallEvents(
+        room: ZegoCallRoomEvents(onStateChanged: (state) {
+          if (isVideoCall && state.reason == ZegoRoomStateChangedReason.Logined) {
+            BeautyFilter.applyZego();
+          }
+        }),
         onCallEnd: (event, defaultAction) {
           onCallEnded?.call();
         },
@@ -372,6 +406,9 @@ class ZegoProvider implements VideoCallProvider {
       userName: _currentUserName,
       liveID: _callId,
       events: ZegoUIKitPrebuiltLiveStreamingEvents(
+        room: ZegoLiveStreamingRoomEvents(onStateChanged: (state) {
+          if (state.reason == ZegoRoomStateChangedReason.Logined) BeautyFilter.applyZego();
+        }),
         onError: (error) {
           // Room-login failures (wrong app_id / app_sign, expired account)
           // fire here immediately — trigger provider fallback right away.

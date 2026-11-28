@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
+import '../beauty_filter.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'video_call_provider.dart';
@@ -289,7 +290,14 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
 
       if (widget.isVideoCall) {
         await engine.enableVideo();
-        if (!widget.isAudience) await engine.startPreview();
+        if (!widget.isAudience) {
+          // Fixed natural beauty filter (ON/OFF only), before the preview.
+          await BeautyFilter.load();
+          if (!mounted || _engine == null) return;
+          await BeautyFilter.applyAgora(engine);
+          BeautyFilter.enabled.addListener(_onBeautyToggled);
+          await engine.startPreview();
+        }
       } else {
         await engine.enableAudio();
       }
@@ -316,16 +324,25 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     }
   }
 
+  void _onBeautyToggled() {
+    final e = _engine;
+    if (mounted && e != null) BeautyFilter.applyAgora(e);
+  }
+
   @override
   void dispose() {
+    // Detach before release() so a toggle can never reach a released engine.
+    BeautyFilter.enabled.removeListener(_onBeautyToggled);
     // Unregister so the provider never calls back into a disposed State.
     if (identical(widget.owner._micHandler, _setMic)) widget.owner._micHandler = null;
     if (identical(widget.owner._videoHandler, _setVideo)) widget.owner._videoHandler = null;
     if (identical(widget.owner._switchCameraHandler, _switchCamera)) {
       widget.owner._switchCameraHandler = null;
     }
-    _engine?.leaveChannel();
-    _engine?.release();
+    final engine = _engine;
+    _engine = null;
+    engine?.leaveChannel();
+    engine?.release();
     super.dispose();
   }
 
@@ -483,6 +500,16 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
                     icon: Icons.flip_camera_ios,
                     color: Colors.white24,
                     onTap: _switchCamera,
+                  ),
+                  const SizedBox(width: 20),
+                  // Fixed natural beauty filter: ON/OFF only.
+                  ValueListenableBuilder<bool>(
+                    valueListenable: BeautyFilter.enabled,
+                    builder: (_, on, __) => _ControlBtn(
+                      icon: on ? Icons.face_retouching_natural : Icons.face_retouching_off,
+                      color: on ? const Color(0xFFD946EF) : Colors.white24,
+                      onTap: BeautyFilter.toggle,
+                    ),
                   ),
                 ],
               ],
