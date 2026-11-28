@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/screens/auth/forgot_password_screen.dart';
+import 'package:love_vibe_pro/utils/date_util.dart';
 
 class AccountSecurityScreen extends StatefulWidget {
   const AccountSecurityScreen({super.key});
@@ -514,6 +515,13 @@ class _SessionsScreenState extends State<_SessionsScreen> {
                       final lastActive = (s['last_active'] ?? s['created_at'] ?? '').toString();
                       final sessionId = s['id'] ?? s['session_id'];
                       final isCurrent = s['is_current'] == true;
+                      final appVersion = (s['app_version'] ?? '').toString();
+                      final isApple = RegExp(r'iphone|ipad|ios', caseSensitive: false).hasMatch(device);
+                      final activeText = isCurrent
+                          ? 'Active now'
+                          : lastActive.isEmpty
+                              ? ''
+                              : 'Active ${DateUtil.formatTimeAgo(DateUtil.parseServerTime(lastActive)).replaceFirst('Just now', 'just now')}';
 
                       return Container(
                         padding: const EdgeInsets.all(14),
@@ -530,7 +538,7 @@ class _SessionsScreenState extends State<_SessionsScreen> {
                         ),
                         child: Row(children: [
                           Icon(
-                            isCurrent ? Icons.phone_android : Icons.devices,
+                            isApple ? Icons.phone_iphone : Icons.phone_android,
                             color: isCurrent ? const Color(0xFF22C55E) : Colors.white54,
                             size: 28,
                           ),
@@ -544,11 +552,17 @@ class _SessionsScreenState extends State<_SessionsScreen> {
                                           color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis),
-                                  if (ip.isNotEmpty)
-                                    Text('IP: $ip',
-                                        style: const TextStyle(color: Colors.white38, fontSize: 11)),
-                                  if (lastActive.isNotEmpty)
-                                    Text('Last active: $lastActive',
+                                  if (activeText.isNotEmpty)
+                                    Text(activeText,
+                                        style: TextStyle(
+                                            color: isCurrent ? const Color(0xFF22C55E) : Colors.white54,
+                                            fontSize: 11.5)),
+                                  if (ip.isNotEmpty || appVersion.isNotEmpty)
+                                    Text(
+                                        [
+                                          if (appVersion.isNotEmpty) 'App $appVersion',
+                                          if (ip.isNotEmpty) 'IP $ip',
+                                        ].join('  ·  '),
                                         style: const TextStyle(color: Colors.white38, fontSize: 11)),
                                   if (isCurrent)
                                     const Text('✓ This device',

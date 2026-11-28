@@ -194,7 +194,11 @@ function requireUser(PDO $pdo): array
 
     // Legacy fallback (users.api_token)
     if (!$user) {
-        $sql = 'SELECT ' . implode(', ', $select) . ' FROM users u WHERE u.api_token = :t LIMIT 1';
+        $sql = 'SELECT ' . implode(', ', $select) . ' FROM users u WHERE u.api_token = :t'
+            . (table_exists($pdo, 'user_auth_tokens')
+                ? ' AND NOT EXISTS (SELECT 1 FROM user_auth_tokens rt WHERE rt.token = u.api_token AND rt.revoked_at IS NOT NULL)'
+                : '')
+            . ' LIMIT 1';
         $stmt = $pdo->prepare($sql);
         $stmt->execute([':t' => $token]);
         $user = $stmt->fetch(PDO::FETCH_ASSOC) ?: null;

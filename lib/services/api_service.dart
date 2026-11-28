@@ -18,6 +18,7 @@ import 'package:love_vibe_pro/providers/auth_provider.dart';
 import 'package:love_vibe_pro/screens/auth/ban_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/services/device_identity.dart';
 
 /// Single constant API base URL for all endpoints
 /// Use AppEnv.baseUrl for synchronous access, or AppEnv.getBaseUrlAsync() for custom URL
@@ -77,6 +78,8 @@ class ApiService {
 
     // Cache token at init time
     await _refreshCachedToken();
+    // Device name / OS / app version for Active Sessions.
+    await DeviceIdentity.load();
 
     // Interceptor to add token to every request (uses cached token, no disk I/O)
     _dio.interceptors.add(
@@ -115,6 +118,7 @@ class ApiService {
           final sig = Hmac(sha256, utf8.encode(appSecret))
               .convert(utf8.encode(base))
               .toString();
+          options.headers.addAll(DeviceIdentity.headers);
           options.headers['X-App-ID'] = appId;
           options.headers['X-App-Timestamp'] = ts;
           options.headers['X-App-Signature'] = sig;
@@ -3702,6 +3706,22 @@ class ApiService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Ends this device's session on the server (Active Sessions drops it).
+  Future<void> logoutThisSession() async {
+    final dio = await _ensureInitializedDio();
+    try {
+      await dio.post(
+        'api_auth.php',
+        queryParameters: {'action': 'logout'},
+        options: Options(
+          responseType: ResponseType.plain,
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<bool> logoutAllOtherSessions() async {

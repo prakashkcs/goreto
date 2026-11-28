@@ -34,6 +34,7 @@ import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/screens/profile/profile_viewers_screen.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
+import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 /// Production-ready Profile Screen with real data, local persistence, and no UI overflow
 class ProfileScreen extends StatefulWidget {
@@ -121,9 +122,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Signed out / guest: show the sign-in page, load nothing.
+  bool _guest = false;
+
   @override
   void initState() {
     super.initState();
+    _guest = !isSignedIn(context);
+    if (_guest) {
+      _profileFuture = Completer<UserProfile>().future;
+      return;
+    }
     final rawUserId = widget.userId;
     final isViewingOwnProfile =
         rawUserId == null || rawUserId.isEmpty || rawUserId == '0';
@@ -1097,6 +1106,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_guest) return const GuestGate(feature: 'view profiles', icon: Icons.person_rounded);
     final canPop = Navigator.of(context).canPop();
     return Scaffold(
       backgroundColor: Colors.black, // Darken background to match the blobs

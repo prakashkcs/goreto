@@ -96,6 +96,10 @@ class SignalingService {
     if (_isPollingIncoming) return;
     _isPollingIncoming = true;
     try {
+      // Signed out / guest: nobody can call us, don't hit the server.
+      final prefs = await SharedPreferences.getInstance();
+      final tok = prefs.getString('app_token') ?? prefs.getString('auth_token');
+      if (tok == null || tok.isEmpty) return;
       final dio = await _getDio();
       final response = await dio.get(
         'signaling.php',

@@ -36,6 +36,7 @@ import 'package:video_player/video_player.dart';
 import 'package:chewie/chewie.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 class ChatScreen extends StatefulWidget {
   final String userId;
@@ -85,6 +86,8 @@ String _friendlyError(Object e) {
 }
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
+  /// Signed out / guest: sign-in page instead of the chat.
+  bool _guest = false;
   final ChatService _chatService = ChatService.instance;
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
@@ -145,6 +148,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _guest = !isSignedIn(context);
+    if (_guest) return;
     _loadMessages();
     _startLiveSync();
     _initSocket();
@@ -1098,6 +1103,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_guest) return const GuestGate(feature: 'chat', icon: Icons.chat_bubble_rounded);
     final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
     final isKeyboardOpen = keyboardHeight > 0;
     return Scaffold(

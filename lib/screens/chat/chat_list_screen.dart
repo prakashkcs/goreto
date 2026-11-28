@@ -14,6 +14,7 @@ import 'package:love_vibe_pro/screens/chat/group_chat_list_tab.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
@@ -43,9 +44,17 @@ class _ChatListScreenState extends State<ChatListScreen> {
   final Map<String, DateTime?> _lastSeenMap = {};
   final List<String> _subscribedIds = [];
 
+  /// Signed out / guest: sign-in page, and no polling with a dead token.
+  bool _guest = false;
+
   @override
   void initState() {
     super.initState();
+    _guest = !isSignedIn(context);
+    if (_guest) {
+      _isLoading = false;
+      return;
+    }
     final cached = _chatService.cachedConversations;
     if (cached.isNotEmpty) {
       _direct   = cached.where((c) => !c.showInRequests).toList();
@@ -239,6 +248,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_guest) return const GuestGate(feature: 'chat', icon: Icons.chat_bubble_rounded);
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A0A),
       body: DefaultTabController(

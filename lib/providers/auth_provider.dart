@@ -14,6 +14,7 @@ import 'package:love_vibe_pro/services/chat_service.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/wallet_service.dart';
 import 'package:love_vibe_pro/providers/match_provider.dart';
+import 'package:love_vibe_pro/services/signaling_service.dart';
 
 /// Result of an email/password login attempt.
 enum LoginOutcome { success, twoFactorRequired, cancelled }
@@ -613,6 +614,14 @@ class AuthProvider with ChangeNotifier {
     if (tokenNow != null && tokenNow != tokenAtEntry) {
       return;
     }
+
+    // End this device's session on the server (last call with the token).
+    if (tokenAtEntry != null) {
+      try {
+        await _apiService.logoutThisSession();
+      } catch (_) {}
+    }
+    SignalingService.instance.stopIncomingCallPolling();
 
     final prefs = await SharedPreferences.getInstance();
     await _clearSession(prefs);

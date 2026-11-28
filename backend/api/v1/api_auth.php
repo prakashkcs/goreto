@@ -433,89 +433,150 @@ try {
   }
 
 
+// ── Session helpers ───────────────────────────────────────────────────────
+// The bearer token of this request (Apache can hide the header from
+// getallheaders(), so the $_SERVER copies are checked too).
+function goreto_request_token(): string
+{
+    $h = function_exists('getallheaders') ? getallheaders() : [];
+    $a = $h['Authorization'] ?? $h['authorization'] ?? $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+    $a = trim((string) $a);
+    if (stripos($a, 'Bearer ') === 0) $a = trim(substr($a, 7));
+    return $a;
+}
+
+// Who is calling, and make sure this login is a row in user_auth_tokens.
+// Logins that only exist in users.api_token (older code paths) are adopted
+// as a session so the current device always shows up in the list. Device
+// name / platform / version come from the app's X-Device-* headers.
+// Returns [userId, token] or [0, ''] when the token is not valid.
+function goreto_session_user(PDO $db): array
+{
+    $tok = goreto_request_token();
+    if ($tok === '' || strlen($tok) > 64) return [0, ''];
+    $device = substr((string) ($_SERVER['HTTP_X_DEVICE_NAME'] ?? ''), 0, 100) ?: null;
+    $platform = substr((string) ($_SERVER['HTTP_X_PLATFORM'] ?? ''), 0, 20) ?: null;
+    $ver = substr((string) ($_SERVER['HTTP_X_APP_VERSION'] ?? ''), 0, 30) ?: null;
+
+    $st = $db->prepare('SELECT user_id, revoked_at FROM user_auth_tokens WHERE token = ? LIMIT 1');
+    $st->execute([$tok]);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    if ($row) {
+        if ($row['revoked_at'] !== null) return [0, ''];
+        $db->prepare('UPDATE user_auth_tokens SET last_used_at = NOW(),
+                        device_name = COALESCE(?, device_name),
+                        platform = COALESCE(?, platform),
+                        app_version = COALESCE(?, app_version),
+                        ip_address = ?
+                      WHERE token = ?')
+           ->execute([$device, $platform, $ver, $_SERVER['REMOTE_ADDR'] ?? null, $tok]);
+        return [(int) $row['user_id'], $tok];
+    }
+
+    $st = $db->prepare('SELECT id FROM users WHERE api_token = ? LIMIT 1');
+    $st->execute([$tok]);
+    $uid = (int) ($st->fetchColumn() ?: 0);
+    if (!$uid) return [0, ''];
+    try {
+        $db->prepare('INSERT INTO user_auth_tokens (user_id, token, device_name, platform, app_version, user_agent, ip_address, created_at, last_used_at)
+                      VALUES (?,?,?,?,?,?,?,NOW(),NOW())')
+           ->execute([$uid, $tok, $device, $platform, $ver,
+                      substr((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 0, 255) ?: null,
+                      $_SERVER['REMOTE_ADDR'] ?? null]);
+    } catch (Throwable $e) {
+    }
+    return [$uid, $tok];
+}
+
+function goreto_session_label(array $r): string
+{
+    $device = trim((string) ($r['device_name'] ?? ''));
+    $platform = trim((string) ($r['platform'] ?? ''));
+    if ($device === '') {
+        $ua = (string) ($r['user_agent'] ?? '');
+        if (stripos($ua, 'dart') !== false || $ua === '') $device = 'Goreto app';
+        elseif (stripos($ua, 'iphone') !== false) $device = 'iPhone';
+        elseif (stripos($ua, 'android') !== false) $device = 'Android phone';
+        else $device = 'Web browser';
+    }
+    if ($platform !== '' && stripos($device, $platform) === false) $device .= ' · ' . $platform;
+    return $device;
+}
+
 // ── ACTIVE SESSIONS ───────────────────────────────────────────────────────
 if ($action === 'sessions') {
-    $hdrs = function_exists('getallheaders') ? getallheaders() : [];
-    $tok  = trim(str_replace('Bearer ', '', $hdrs['Authorization'] ?? $hdrs['authorization'] ?? ''));
-    $meSt = $db->prepare('SELECT user_id FROM user_auth_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1');
-    $meSt->execute([$tok]);
-    $me = (int)($meSt->fetchColumn() ?: 0);
-    if (!$me) { http_response_code(401); echo json_encode(['status' => false, 'message' => 'Unauthorized']); exit;; }
-
-    $currentToken = '';
-    $headers = function_exists('getallheaders') ? getallheaders() : [];
-    $auth = $headers['Authorization'] ?? $headers['authorization'] ?? '';
-    if (stripos($auth, 'Bearer ') === 0) $currentToken = trim(substr($auth, 7));
+    [$me, $currentToken] = goreto_session_user($db);
+    if (!$me) { http_response_code(401); echo json_encode(['status' => false, 'message' => 'Unauthorized']); exit; }
 
     $st = $db->prepare("
         SELECT id, device_name, platform, app_version, user_agent, ip_address,
                created_at, last_used_at, token
         FROM user_auth_tokens
         WHERE user_id = ? AND revoked_at IS NULL
-        ORDER BY last_used_at DESC
+        ORDER BY (token = ?) DESC, COALESCE(last_used_at, created_at) DESC
         LIMIT 20
     ");
-    $st->execute([$me]);
+    $st->execute([$me, $currentToken]);
     $rows = $st->fetchAll(PDO::FETCH_ASSOC);
 
     $sessions = array_map(function($r) use ($currentToken) {
-        $device = $r['device_name'] ?: ($r['platform'] ?: 'Unknown device');
-        if (!empty($r['platform']) && !str_contains($device, $r['platform'])) {
-            $device .= ' · ' . $r['platform'];
-        }
+        $ts = $r['last_used_at'] ?? $r['created_at'] ?? '';
         return [
             'id'          => $r['id'],
-            'device'      => $device,
+            'device'      => goreto_session_label($r),
+            'app_version' => $r['app_version'] ?? '',
             'ip'          => $r['ip_address'] ?? '',
-            'last_active' => $r['last_used_at'] ?? $r['created_at'] ?? '',
-            'is_current'  => ($r['token'] === $currentToken),
+            // UTC with a Z so the app shows the right local time.
+            'last_active' => $ts ? str_replace(' ', 'T', $ts) . 'Z' : '',
+            'created_at'  => $r['created_at'] ? str_replace(' ', 'T', $r['created_at']) . 'Z' : '',
+            'is_current'  => hash_equals((string) $r['token'], $currentToken),
         ];
     }, $rows);
 
-    http_response_code(200); echo json_encode(['status' => true, 'sessions' => $sessions]); exit;;
+    http_response_code(200); echo json_encode(['status' => true, 'sessions' => $sessions]); exit;
 }
 
 // ── TERMINATE SESSION ──────────────────────────────────────────────────────
 if ($action === 'terminate_session') {
-    $hdrs = function_exists('getallheaders') ? getallheaders() : [];
-    $tok  = trim(str_replace('Bearer ', '', $hdrs['Authorization'] ?? $hdrs['authorization'] ?? ''));
-    $meSt = $db->prepare('SELECT user_id FROM user_auth_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1');
-    $meSt->execute([$tok]);
-    $me = (int)($meSt->fetchColumn() ?: 0);
-    if (!$me) { http_response_code(401); echo json_encode(['status' => false, 'message' => 'Unauthorized']); exit;; }
+    [$me, $currentToken] = goreto_session_user($db);
+    if (!$me) { http_response_code(401); echo json_encode(['status' => false, 'message' => 'Unauthorized']); exit; }
 
     $body = json_decode(file_get_contents('php://input'), true) ?? $_POST;
     $sessionId = (int)($body['session_id'] ?? 0);
-    if ($sessionId <= 0) { http_response_code(400); echo json_encode(['status' => false, 'message' => 'session_id required']); exit;; }
+    if ($sessionId <= 0) { http_response_code(400); echo json_encode(['status' => false, 'message' => 'session_id required']); exit; }
 
-    $st = $db->prepare("UPDATE user_auth_tokens SET revoked_at = NOW() WHERE id = ? AND user_id = ?");
-    $st->execute([$sessionId, $me]);
+    $st = $db->prepare("UPDATE user_auth_tokens SET revoked_at = NOW(), revoke_reason = 'terminated' WHERE id = ? AND user_id = ? AND token != ? AND revoked_at IS NULL");
+    $st->execute([$sessionId, $me, $currentToken]);
     if ($st->rowCount() > 0) {
-        http_response_code(200); echo json_encode(['status' => true, 'message' => 'Session terminated']); exit;;
+        http_response_code(200); echo json_encode(['status' => true, 'message' => 'Session terminated']); exit;
     } else {
-        http_response_code(404); echo json_encode(['status' => false, 'message' => 'Session not found']); exit;;
+        http_response_code(404); echo json_encode(['status' => false, 'message' => 'Session not found']); exit;
     }
+}
+
+// ── LOGOUT (this device) ───────────────────────────────────────────────────
+// Ends only the session making the request, so it leaves Active Sessions.
+if ($action === 'logout') {
+    $tok = goreto_request_token();
+    if ($tok !== '') {
+        $db->prepare("UPDATE user_auth_tokens SET revoked_at = NOW(), revoke_reason = 'logout' WHERE token = ? AND revoked_at IS NULL")
+           ->execute([$tok]);
+        $db->prepare('UPDATE users SET api_token = NULL WHERE api_token = ?')->execute([$tok]);
+    }
+    http_response_code(200); echo json_encode(['status' => true]); exit;
 }
 
 // ── LOGOUT ALL OTHER SESSIONS ──────────────────────────────────────────────
 if ($action === 'logout_all') {
-    $hdrs = function_exists('getallheaders') ? getallheaders() : [];
-    $tok  = trim(str_replace('Bearer ', '', $hdrs['Authorization'] ?? $hdrs['authorization'] ?? ''));
-    $meSt = $db->prepare('SELECT user_id FROM user_auth_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1');
-    $meSt->execute([$tok]);
-    $me = (int)($meSt->fetchColumn() ?: 0);
-    if (!$me) { http_response_code(401); echo json_encode(['status' => false, 'message' => 'Unauthorized']); exit;; }
+    [$me, $currentToken] = goreto_session_user($db);
+    if (!$me) { http_response_code(401); echo json_encode(['status' => false, 'message' => 'Unauthorized']); exit; }
 
-    $currentToken = '';
-    $headers = function_exists('getallheaders') ? getallheaders() : [];
-    $auth = $headers['Authorization'] ?? $headers['authorization'] ?? '';
-    if (stripos($auth, 'Bearer ') === 0) $currentToken = trim(substr($auth, 7));
-
-    $st = $db->prepare("UPDATE user_auth_tokens SET revoked_at = NOW() WHERE user_id = ? AND token != ? AND revoked_at IS NULL");
+    $st = $db->prepare("UPDATE user_auth_tokens SET revoked_at = NOW(), revoke_reason = 'logout_all' WHERE user_id = ? AND token != ? AND revoked_at IS NULL");
     $st->execute([$me, $currentToken]);
+    $revoked = $st->rowCount();
     // Clear stale location so this account no longer appears in nearby results
     $db->prepare('UPDATE users SET latitude = NULL, longitude = NULL, location_updated_at = NULL WHERE id = ?')->execute([$me]);
-    http_response_code(200); echo json_encode(['status' => true, 'revoked' => $st->rowCount()]); exit;;
+    http_response_code(200); echo json_encode(['status' => true, 'revoked' => $revoked]); exit;
 }
 
   http_response_code(400);
