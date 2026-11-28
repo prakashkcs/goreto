@@ -924,6 +924,19 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
           emoji: emoji.isNotEmpty ? emoji : null,
         );
         _updateTopGifter(gSenderId, parts[3], avatar, coins);
+        // Keep the sender's "coins sent" current in the profile preview
+        // (it was fetched once, before the gift, and never refreshed).
+        final cachedSender = _userProfileCache[gSenderId];
+        if (cachedSender != null && cachedSender.isNotEmpty) {
+          final prev = int.tryParse(
+                  (cachedSender['total_coins_sent'] ?? 0).toString()) ?? 0;
+          _userProfileCache[gSenderId] = {
+            ...cachedSender,
+            'total_coins_sent': prev + coins,
+          };
+        } else if (gSenderId.isNotEmpty) {
+          _fetchUserProfile(gSenderId); // fresh total from the server
+        }
         SoundService().playGiftSound(coins);
         _enqueueNotif(g);
         if (coins >= 100) _enqueueGift(g);
