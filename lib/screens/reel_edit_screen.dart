@@ -66,7 +66,7 @@ class _Layer {
   });
 }
 
-class _ReelEditScreenState extends State<ReelEditScreen> {
+class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObserver {
   static const _pink = Color(0xFFFF007F);
   static const _purple = Color(0xFFD946EF);
   static const _cyan = Color(0xFF06B6D4);
@@ -102,11 +102,12 @@ class _ReelEditScreenState extends State<ReelEditScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (_hasSound) {
       FastAudio.source(widget.soundUrl!).then((src) async {
         try {
           await _music.setReleaseMode(ReleaseMode.stop);
-          await _music.setSource(src);
+          await _music.setSource(src).timeout(const Duration(seconds: 8));
           _restartMusic();
         } catch (_) {}
       });
@@ -115,9 +116,18 @@ class _ReelEditScreenState extends State<ReelEditScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _music.dispose();
     _textCtrl.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Nearby alert / call / app switch: the song must not keep playing.
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      _music.pause();
+    }
   }
 
   /// Preview the song in sync with the clips (each loop starts clip 1).
@@ -125,9 +135,13 @@ class _ReelEditScreenState extends State<ReelEditScreen> {
     if (!_hasSound) return;
     final from = widget.clips.first.musicFromMs;
     try {
-      await _music.seek(Duration(milliseconds: math.max(0, from)));
+      // Bounded: audioplayers can wait 30 s for a seek some phones never confirm.
+      await _music.seek(Duration(milliseconds: math.max(0, from))).timeout(const Duration(milliseconds: 700));
+    } catch (_) {}
+    try {
       if (from < 0) await Future.delayed(Duration(milliseconds: -from));
-      await _music.resume();
+      if (!mounted || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      await _music.resume().timeout(const Duration(seconds: 2));
     } catch (_) {}
   }
 

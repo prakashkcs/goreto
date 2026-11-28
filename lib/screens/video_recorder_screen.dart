@@ -105,6 +105,15 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   int get _doneMs => _clips.fold<int>(0, (a, c) => a + c.durMs);
   int get _totalMs => _doneMs + (_isRecording ? _clipElapsedMs : 0);
 
+  /// audioplayers waits up to 30 s for Android to confirm a seek, and some
+  /// phones never confirm a seek on a freshly loaded/stopped track — that was
+  /// the "hang" when recording with a sound. Never wait more than a moment.
+  Future<void> _seekSound(int ms) async {
+    try {
+      await _bgSoundPlayer.seek(Duration(milliseconds: ms)).timeout(const Duration(milliseconds: 700));
+    } catch (_) {}
+  }
+
   /// Loads the chosen sound so playback starts with no delay.
   Future<void> _prepareSound() {
     final url = _selectedSoundUrl;
@@ -116,10 +125,12 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     if (_preparedUrl == url) return _preparing ?? Future.value();
     final job = () async {
       try {
-        await _bgSoundPlayer.stop();
+        await _bgSoundPlayer.stop().timeout(const Duration(seconds: 2));
         await _bgSoundPlayer.setReleaseMode(ReleaseMode.stop);
-        await _bgSoundPlayer.setSource(await FastAudio.source(url));
-        final d = await _bgSoundPlayer.getDuration();
+        await _bgSoundPlayer
+            .setSource(await FastAudio.source(url))
+            .timeout(const Duration(seconds: 8));
+        final d = await _bgSoundPlayer.getDuration().timeout(const Duration(seconds: 2));
         if (_selectedSoundUrl != url) return;
         _preparedUrl = url;
         _soundLengthMs = d?.inMilliseconds ?? 0;
@@ -160,23 +171,50 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     super.dispose();
   }
 
+  bool _suspending = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
+      _suspend();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_controller == null && !_suspending) {
+        _initCamera(cameraIndex: _frontCamera ? 1 : 0);
+      }
+    }
+  }
+
+  /// Something covered the camera (nearby alert, incoming call, app switch):
+  /// keep the clip recorded so far, stop the song, then release the camera.
+  Future<void> _suspend() async {
+    if (_suspending) return;
+    _suspending = true;
+    try {
+      if (_isCountingDown) _cancelCountdown();
+      if (_isRecording) await _stopRecording();
+      try { await _bgSoundPlayer.pause().timeout(const Duration(seconds: 2)); } catch (_) {}
+      try { await _previewPlayer.stop().timeout(const Duration(seconds: 2)); } catch (_) {}
+      if (mounted && _previewingName != null) setState(() => _previewingName = null);
       // Null out _controller BEFORE disposing so _initCamera won't try to
       // dispose it a second time on resume.
       final ctrl = _controller;
       if (ctrl != null) {
-        _faceTracker.stop();
-        setState(() {
-          _controller = null;
-          _cameraReady = false;
-          _face = null;
-        });
-        ctrl.dispose();
+        await _faceTracker.stop();
+        if (mounted) {
+          setState(() {
+            _controller = null;
+            _cameraReady = false;
+            _face = null;
+          });
+        }
+        await ctrl.dispose();
       }
-    } else if (state == AppLifecycleState.resumed) {
+    } finally {
+      _suspending = false;
+    }
+    // Came back while we were still shutting down.
+    if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed && _controller == null) {
       _initCamera(cameraIndex: _frontCamera ? 1 : 0);
     }
   }
@@ -332,15 +370,18 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     try {
       final hasSound = _selectedSoundUrl != null && _selectedSoundUrl!.startsWith('http');
       if (hasSound) {
-        await _prepareSound(); // normally already done
-        await _bgSoundPlayer.seek(Duration(milliseconds: _musicCursorMs));
+        try {
+          await _prepareSound().timeout(const Duration(seconds: 8)); // normally already done
+        } catch (_) {}
+        // A freshly loaded track is already at 0; only move it for later clips.
+        if (_musicCursorMs > 0) await _seekSound(_musicCursorMs);
       }
       _soundOffsetMs = null;
       await ctrl.startVideoRecording();
       final videoStart = DateTime.now();
       if (hasSound) {
         try {
-          await _bgSoundPlayer.resume();
+          await _bgSoundPlayer.resume().timeout(const Duration(seconds: 2));
           // + ~audio output latency; the server lays the song from here.
           _soundOffsetMs = DateTime.now().difference(videoStart).inMilliseconds + 60;
         } catch (_) {}
@@ -370,7 +411,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     if (ctrl == null || !_isRecording || _busy) return;
     _busy = true;
     _recordingTimer?.cancel();
-    try { await _bgSoundPlayer.pause(); } catch (_) {}
+    try { await _bgSoundPlayer.pause().timeout(const Duration(seconds: 2)); } catch (_) {}
     HapticFeedback.mediumImpact();
     try {
       final file = await ctrl.stopVideoRecording();
@@ -540,7 +581,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       canPop: _clips.isEmpty && !_isRecording,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop || _isRecording) return;
-        if (await _confirmDiscard() && context.mounted) Navigator.pop(context);
+        if (await _confirmDiscard() && mounted) Navigator.pop(context);
       },
       child: _buildScaffold(context),
     );
@@ -655,7 +696,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       child: Row(
         children: [
           _iconBtn(Icons.close, onTap: () async {
-            if (await _confirmDiscard() && context.mounted) Navigator.pop(context);
+            if (await _confirmDiscard() && mounted) Navigator.pop(context);
           }),
           const Spacer(),
 

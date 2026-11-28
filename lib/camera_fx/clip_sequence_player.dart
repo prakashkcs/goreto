@@ -24,7 +24,7 @@ class ClipSequencePlayer extends StatefulWidget {
   State<ClipSequencePlayer> createState() => _ClipSequencePlayerState();
 }
 
-class _ClipSequencePlayerState extends State<ClipSequencePlayer> {
+class _ClipSequencePlayerState extends State<ClipSequencePlayer> with WidgetsBindingObserver {
   final List<VideoPlayerController> _ctrls = [];
   int _index = 0;
   bool _ready = false;
@@ -33,7 +33,19 @@ class _ClipSequencePlayerState extends State<ClipSequencePlayer> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _init();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_ready || _ctrls.isEmpty) return;
+    final c = _ctrls[_index];
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+      c.pause();
+    } else if (state == AppLifecycleState.resumed) {
+      c.play();
+    }
   }
 
   Future<void> _init() async {
@@ -89,6 +101,7 @@ class _ClipSequencePlayerState extends State<ClipSequencePlayer> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     for (final c in _ctrls) {
       c.dispose();
     }
