@@ -52,6 +52,16 @@ String _giftEmojiFor(String name) {
 /// Join and leave notices used to be built as ordinary [_ChatMsg]s, so they
 /// rendered with the same 26px avatar and dark bubble as somebody speaking --
 /// which read as "Ram said: joined the live!" rather than as an event.
+// Live chat replies travel as plain text so older app versions still show
+// something readable: "↪ @Name: “quote”\nreply text".
+String _encodeLiveReply(String name, String quoted, String text) {
+  var q = quoted.replaceAll('\n', ' ').trim();
+  if (q.length > 60) q = '${q.substring(0, 57)}...';
+  return '↪ @$name: “$q”\n$text';
+}
+
+final RegExp _liveReplyRe = RegExp(r'^↪ @([^:\n]+): “([^”]*)”\n([\s\S]*)$');
+
 enum _ChatKind { chat, join, leave }
 
 class _ChatMsg {
@@ -60,12 +70,16 @@ class _ChatMsg {
   final String text;
   final Color color;
   final _ChatKind kind;
+  final String? replyTo; // name of the person being answered
+  final String? replyText; // short quote of their message
   _ChatMsg({
     required this.sender,
     this.senderUserId = '',
     required this.text,
     required this.color,
     this.kind = _ChatKind.chat,
+    this.replyTo,
+    this.replyText,
   });
 }
 
@@ -926,10 +940,13 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
       _fetchUserProfile(senderId);
       if (mounted) {
         setState(() {
+          final rm = _liveReplyRe.firstMatch(text);
           _chatMessages.add(_ChatMsg(
               sender: sender,
               senderUserId: senderId,
-              text: text,
+              text: rm != null ? rm.group(3)! : text,
+              replyTo: rm?.group(1),
+              replyText: rm?.group(2),
               color: _userColors[sender]!));
           if (_chatMessages.length > 15) _chatMessages.removeAt(0);
         });
@@ -1159,10 +1176,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     );
   }
 
+  _ChatMsg? _replyingTo; // set by swiping a chat message
+
   void _sendChat() {
     final text = _chatController.text.trim();
     if (text.isEmpty) return;
-    _sendRoomText(text);
+    final reply = _replyingTo;
+    _sendRoomText(reply == null
+        ? text
+        : _encodeLiveReply(reply.sender, reply.text, text));
     if (!_userColors.containsKey(_currentUserName)) {
       _userColors[_currentUserName] = const Color(0xFFFF6B9D);
     }
@@ -1171,8 +1193,11 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
           sender: _currentUserName,
           senderUserId: _currentUserId,
           text: text,
+          replyTo: reply?.sender,
+          replyText: reply?.text,
           color: _userColors[_currentUserName]!));
       if (_chatMessages.length > 15) _chatMessages.removeAt(0);
+      _replyingTo = null;
     });
     _chatController.clear();
     _scrollChat();
@@ -1470,6 +1495,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
             isHost: _isHost,
             chatController: _chatController,
             onSendChat: _sendChat,
+            replyingTo: _replyingTo,
+            onReply: (m) => setState(() => _replyingTo = m),
+            onCancelReply: () => setState(() => _replyingTo = null),
             onQuickGiftTap: _onQuickGiftTap,
             onOpenFullGiftsSheet: _openFullGiftsSheet,
             quickGifts: _categoryGifts,
@@ -2250,6 +2278,9 @@ class _LiveViewerOverlay extends StatefulWidget {
   final bool isHost;
   final TextEditingController chatController;
   final VoidCallback onSendChat;
+  final _ChatMsg? replyingTo;
+  final void Function(_ChatMsg)? onReply;
+  final VoidCallback? onCancelReply;
   final Function(Map<String, dynamic>) onQuickGiftTap;
   final VoidCallback onOpenFullGiftsSheet;
   final List<Map<String, dynamic>> quickGifts;
@@ -2282,6 +2313,9 @@ class _LiveViewerOverlay extends StatefulWidget {
     required this.isHost,
     required this.chatController,
     required this.onSendChat,
+    this.replyingTo,
+    this.onReply,
+    this.onCancelReply,
     required this.onQuickGiftTap,
     required this.onOpenFullGiftsSheet,
     required this.quickGifts,
@@ -2636,7 +2670,9 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
           final rating = (cached?['rating'] ?? 0.0) as double;
           final gifterLevel = GifterBadge.levelFromCoins(
               int.tryParse((cached?['total_coins_sent'] ?? '0').toString()) ?? 0);
-          return GestureDetector(
+          return _SwipeToReply(
+            onReply: widget.onReply == null ? null : () => widget.onReply!(m),
+            child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             // Tap a chat message to open the sender's small profile preview.
             onTap: m.senderUserId.isEmpty
@@ -2718,6 +2754,28 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
                             ],
                           ],
                         ),
+                        if (m.replyTo != null) ...[
+                          const SizedBox(height: 3),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(7, 3, 7, 3),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(8),
+                              border: const Border(
+                                  left: BorderSide(
+                                      color: Color(0xFFD946EF), width: 2)),
+                            ),
+                            child: Text(
+                              '@${m.replyTo}: ${m.replyText ?? ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.6),
+                                  fontSize: 10.5),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                        ],
                         Text(
                           m.text,
                           style: const TextStyle(
@@ -2732,6 +2790,7 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
               ],
             ),
             ),
+          ),
           );
         },
       ),
@@ -2925,6 +2984,53 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
   }
 
   Widget _buildChatInput() {
+    final r = widget.replyingTo;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (r != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 6, 4, 6),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                    color: const Color(0xFFD946EF).withValues(alpha: 0.6)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.reply_rounded,
+                      color: Color(0xFFD946EF), size: 16),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Replying to ${r.sender}: ${r.text}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 12),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: widget.onCancelReply,
+                    child: const Padding(
+                      padding: EdgeInsets.all(4),
+                      child: Icon(Icons.close_rounded,
+                          color: Colors.white54, size: 16),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        _buildChatInputRow(),
+      ],
+    );
+  }
+
+  Widget _buildChatInputRow() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Row(
@@ -3589,6 +3695,66 @@ class _LiveRewardBoxState extends State<_LiveRewardBox>
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Drag a live chat message to the right to reply to it (like WhatsApp).
+class _SwipeToReply extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onReply;
+  const _SwipeToReply({required this.child, this.onReply});
+
+  @override
+  State<_SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<_SwipeToReply> {
+  double _dx = 0;
+  bool _fired = false;
+  static const _trigger = 56.0;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.onReply == null) return widget.child;
+    return GestureDetector(
+      onHorizontalDragUpdate: (d) {
+        final next = (_dx + d.delta.dx).clamp(0.0, 80.0);
+        if (!_fired && next >= _trigger) {
+          _fired = true;
+          HapticFeedback.selectionClick();
+        }
+        setState(() => _dx = next);
+      },
+      onHorizontalDragEnd: (_) {
+        if (_fired) widget.onReply!();
+        setState(() {
+          _dx = 0;
+          _fired = false;
+        });
+      },
+      onHorizontalDragCancel: () => setState(() {
+        _dx = 0;
+        _fired = false;
+      }),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          Opacity(
+            opacity: (_dx / _trigger).clamp(0.0, 1.0),
+            child: const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: Icon(Icons.reply_rounded,
+                  color: Color(0xFFD946EF), size: 18),
+            ),
+          ),
+          AnimatedContainer(
+            duration: Duration(milliseconds: _dx == 0 ? 180 : 0),
+            transform: Matrix4.translationValues(_dx, 0, 0),
+            child: widget.child,
+          ),
+        ],
       ),
     );
   }
