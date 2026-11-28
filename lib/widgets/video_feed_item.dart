@@ -29,6 +29,7 @@ import 'package:love_vibe_pro/screens/report/audio_report_sheet.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/analytics_service.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
 class VideoFeedItem extends StatefulWidget {
   final Map<String, dynamic> post;
@@ -1403,9 +1404,9 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                         ),
                         const SizedBox(width: 6),
                         Builder(builder: (_) {
-                          final bool hasPlan =
-                              widget.post['author_has_plan'] == 1 ||
-                                  widget.post['author_has_plan'] == true;
+                          // Subscribe only if the creator has a plan AND
+                          // chose to show the button on posts.
+                          final bool hasPlan = feedShowsSubscribe(widget.post);
                           return NeonSubscribeButton(
                             // Subscribe-mode "done" state must mean an actual
                             // subscription, not merely following.
@@ -1414,7 +1415,14 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                             showSubscribeMode: hasPlan,
                             followsYou: widget.post['follows_me'] == 1 ||
                                 widget.post['follows_me'] == true,
-                            onTap: _handleFollow,
+                            // Subscribe opens the plans, it doesn't follow.
+                            onTap: !hasPlan
+                                ? _handleFollow
+                                : (isSubscribed
+                                    ? null
+                                    : () => openSubscribePlans(context, widget.post, onSubscribed: () {
+                                          if (mounted) setState(() => widget.post['is_subscribed'] = 1);
+                                        })),
                           );
                         }),
                       ],

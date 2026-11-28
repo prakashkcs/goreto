@@ -30,6 +30,7 @@ import 'package:love_vibe_pro/widgets/login_required_sheet.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
 class PhotoFeedItem extends StatefulWidget {
   final Map<String, dynamic> post;
@@ -1169,9 +1170,9 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Builder(builder: (_) {
-                                final bool hasPlan =
-                                    widget.post['author_has_plan'] == 1 ||
-                                        widget.post['author_has_plan'] == true;
+                                // Subscribe only if the creator has a plan AND
+                                // chose to show the button on posts.
+                                final bool hasPlan = feedShowsSubscribe(widget.post);
                                 return Transform.scale(
                                   scale: 0.82,
                                   alignment: Alignment.centerRight,
@@ -1185,7 +1186,14 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                                     showSubscribeMode: hasPlan,
                                     followsYou: widget.post['follows_me'] == 1 ||
                                         widget.post['follows_me'] == true,
-                                    onTap: _handleFollow,
+                                    // Subscribe opens the plans, it doesn't follow.
+                                    onTap: !hasPlan
+                                        ? _handleFollow
+                                        : (isSubscribed
+                                            ? null
+                                            : () => openSubscribePlans(context, widget.post, onSubscribed: () {
+                                                  if (mounted) setState(() => widget.post['is_subscribed'] = 1);
+                                                })),
                                   ),
                                 );
                               }),

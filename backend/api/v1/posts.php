@@ -610,6 +610,11 @@ try {
   // Feed cards switch Follow -> Subscribe only for creators with a plan; the
   // app read author_has_plan but it was never sent.
   $select[] = "EXISTS(SELECT 1 FROM subscription_plans sp WHERE sp.creator_id = p.$pUserId AND sp.is_active = 1) AS author_has_plan";
+  // The creator's "Show subscribe button on posts" setting: without it the
+  // feed showed Subscribe for every creator with a plan.
+  if ($uId) {
+    $select[] = "COALESCE(u.privacy_feed_action_subscribe, 0) AS author_feed_action_subscribe";
+  }
   if ($viewerId > 0) {
     $select[] = "CASE WHEN fl.follower_id IS NOT NULL THEN 1 ELSE 0 END AS is_following";
     // Author follows the viewer back -> the app labels mutual follows "Friends".
@@ -757,6 +762,7 @@ try {
       'likes_count' => intval($r['likes_count']),
       'is_liked' => intval($r['is_liked']),
       'author_has_plan' => intval($r['author_has_plan'] ?? 0),
+      'author_feed_action_subscribe' => intval($r['author_feed_action_subscribe'] ?? 0),
       'comments_count' => intval($r['comments_count']),
       'views_total' => intval($r['views_total']),
       'views_unique' => intval($r['views_unique']),
