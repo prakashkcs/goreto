@@ -172,11 +172,81 @@ def vivid(c):
     return saturate(c, 1.18)
 
 
+# ── bold looks ──────────────────────────────────────────────────────────────
+def duotone_map(c, dark, light, mid=None):
+    y = np.clip(luma(c), 0, 1)[..., None]
+    dark, light = np.array(dark), np.array(light)
+    if mid is None:
+        return dark + (light - dark) * y
+    mid = np.array(mid)
+    lo = dark + (mid - dark) * np.clip(y * 2, 0, 1)
+    hi = mid + (light - mid) * np.clip(y * 2 - 1, 0, 1)
+    return np.where(y < 0.5, lo, hi)
+
+
+def cyberpunk(c):
+    c = curve(c, S_STRONG)
+    c = split_tone(c, (0.2, 0.55, 0.85), (0.85, 0.35, 0.7), 0.32)
+    return saturate(c, 1.25)
+
+
+def neon_pink(c):
+    c = curve(c, S_MED)
+    c = split_tone(c, (0.55, 0.3, 0.8), (0.95, 0.45, 0.75), 0.3)
+    c = balance(c, 1.06, 0.94, 1.04)
+    return saturate(c, 1.2)
+
+
+def duotone(c):
+    d = duotone_map(curve(c, S_MED), (0.16, 0.03, 0.36), (1.0, 0.82, 0.68), (0.93, 0.25, 0.55))
+    return c * 0.12 + d * 0.88
+
+
+def sunset_pop(c):
+    c = curve(c, S_STRONG)
+    c = balance(c, 1.12, 0.98, 0.82)
+    c = split_tone(c, (0.62, 0.35, 0.55), (0.75, 0.55, 0.3), 0.26)
+    return saturate(c, 1.3)
+
+
+def matrix(c):
+    c = curve(c, S_STRONG)
+    y = luma(c)[..., None]
+    g = np.concatenate([y * 0.45, np.clip(y * 1.15 + 0.03, 0, 1), y * 0.5], -1)
+    return c * 0.25 + g * 0.75
+
+
+def infrared(c):
+    r, g, b = c[..., 0], c[..., 1], c[..., 2]
+    out = np.stack([np.clip(g * 0.9 + r * 0.35, 0, 1),        # foliage turns pink-white
+                    np.clip(r * 0.55 + g * 0.25, 0, 1),
+                    np.clip(b * 0.9 + g * 0.2, 0, 1)], -1)
+    out = curve(out, S_MED)
+    return saturate(out, 1.15)
+
+
+def drama(c):
+    c = saturate(c, 0.45)
+    c = curve(c, [(0, 0.0), (0.2, 0.1), (0.5, 0.5), (0.8, 0.9), (1, 1)])
+    return split_tone(c, (0.42, 0.5, 0.58), (0.55, 0.52, 0.48), 0.1)
+
+
+def sepia(c):
+    y = luma(fade(c, 0.06, 0.96))[..., None]
+    s = np.concatenate([y * 1.07 + 0.04, y * 0.87 + 0.03, y * 0.66 + 0.02], -1)
+    return curve(np.clip(s, 0, 1), S_SOFT)
+
+
 LOOKS = [
     ('natural', 'Natural', natural), ('glow', 'Glow', glow), ('peach', 'Peach', peach),
     ('golden', 'Golden', golden), ('teal_orange', 'Cinema', teal_orange), ('moody', 'Moody', moody),
     ('film', 'Film', film), ('vintage', 'Vintage', vintage), ('cool', 'Cool', cool),
     ('rose', 'Rose', rose), ('noir', 'Noir', noir), ('vivid', 'Vivid', vivid),
+    # bold
+    ('cyberpunk', 'Cyberpunk', cyberpunk), ('neon_pink', 'Neon Pink', neon_pink),
+    ('duotone', 'Duotone', duotone), ('sunset_pop', 'Sunset Pop', sunset_pop),
+    ('matrix', 'Matrix', matrix), ('infrared', 'Infrared', infrared),
+    ('drama', 'Drama', drama), ('sepia', 'Sepia', sepia),
 ]
 
 

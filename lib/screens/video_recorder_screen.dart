@@ -944,7 +944,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   Widget _buildStickerStrip() {
     final items = <FaceSticker?>[null, ...kFaceStickers];
     return SizedBox(
-      height: 62,
+      height: 80,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -954,10 +954,11 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           final selected = _stickerId == st?.id;
           return GestureDetector(
             onTap: () => _selectSticker(st?.id),
-            child: Container(
-              width: 54,
-              height: 54,
-              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 56,
+              height: 56,
+              margin: const EdgeInsets.fromLTRB(4, 2, 4, 3),
               decoration: BoxDecoration(
                 color: Colors.black.withValues(alpha: 0.55),
                 borderRadius: BorderRadius.circular(16),
@@ -976,6 +977,16 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
                       child: CustomPaint(painter: StickerChipPainter(st.id)),
                     ),
             ),
+            Text(
+              st?.name ?? 'None',
+              style: TextStyle(
+                color: selected ? Colors.white : Colors.white70,
+                fontSize: 10,
+                fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                shadows: const [Shadow(color: Colors.black87, blurRadius: 6)],
+              ),
+            ),
+            ]),
           );
         },
       ),
