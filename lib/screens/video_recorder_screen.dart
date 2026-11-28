@@ -9,6 +9,9 @@ import 'package:love_vibe_pro/screens/publish_post_screen.dart';
 import 'package:love_vibe_pro/screens/reel_edit_screen.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
+import 'package:love_vibe_pro/camera_fx/fx_view.dart';
+import 'package:love_vibe_pro/camera_fx/photo_composer.dart';
+import 'package:love_vibe_pro/services/video_call/beauty_filter.dart';
 
 /// Camera for reels (video, in clips) and photo posts, with sound selection.
 class VideoRecorderScreen extends StatefulWidget {
@@ -138,6 +141,9 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     // Start with front (selfie) camera for reels creation
     _initCamera(cameraIndex: 1);
     _loadTrendingSounds();
+    BeautyFilter.load().then((_) {
+      if (mounted) setState(() {});
+    });
     _prepareSound();
   }
 
@@ -428,6 +434,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       MaterialPageRoute(
         builder: (_) => ReelEditScreen(
           clips: List.of(_clips),
+          fx: BeautyFilter.cameraFx.isIdentity ? null : BeautyFilter.cameraFx,
           soundName: _selectedSoundName,
           soundId: _selectedSoundId,
           soundUrl: _selectedSoundUrl,
@@ -525,7 +532,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   /// StackFit.expand gets stretched to the screen's aspect ratio.
   Widget _buildCoverPreview(CameraController ctrl) {
     final size = ctrl.value.previewSize; // landscape: width > height
-    final Widget preview = CameraPreview(ctrl);
+    // Beauty filter (Settings): previewed here, baked into the post.
+    final Widget preview = FxView(fx: BeautyFilter.cameraFx, child: CameraPreview(ctrl));
     if (size == null) return preview;
     return ClipRect(
       child: SizedBox.expand(
@@ -819,12 +827,16 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     setState(() => _capturing = true);
     try {
       final shot = await ctrl.takePicture();
+      final fx = BeautyFilter.cameraFx;
+      final path = fx.isIdentity
+          ? shot.path
+          : await PhotoComposer.compose(inputPath: shot.path, fx: fx, mirror: _frontCamera);
       if (!mounted) return;
       setState(() => _capturing = false);
       await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => PublishPostScreen(mediaType: 'photo', mediaPath: shot.path),
+          builder: (_) => PublishPostScreen(mediaType: 'photo', mediaPath: path),
         ),
       );
     } catch (_) {

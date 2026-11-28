@@ -501,16 +501,6 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
                     color: Colors.white24,
                     onTap: _switchCamera,
                   ),
-                  const SizedBox(width: 20),
-                  // Fixed natural beauty filter: ON/OFF only.
-                  ValueListenableBuilder<bool>(
-                    valueListenable: BeautyFilter.enabled,
-                    builder: (_, on, __) => _ControlBtn(
-                      icon: on ? Icons.face_retouching_natural : Icons.face_retouching_off,
-                      color: on ? const Color(0xFFD946EF) : Colors.white24,
-                      onTap: BeautyFilter.toggle,
-                    ),
-                  ),
                 ],
               ],
             ),

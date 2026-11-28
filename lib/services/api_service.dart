@@ -1498,6 +1498,7 @@ class ApiService {
     bool muteAudio = false,
     bool subscriberOnly = false,
     String? thumbnailPath,
+    Map<String, String>? fx, // beauty filter the server bakes in (filter_id, smooth)
     int? soundOffsetMs, // lip-sync: where the server places the original track
     List<String>? extraClips, // reel clips 2..n (the server joins them)
     String? clipsMeta, // JSON [{from, dur}]: song position per clip
@@ -1508,6 +1509,7 @@ class ApiService {
       final fileName = mediaFile.path.split('/').last.split('\\').last;
       final formData = FormData.fromMap({
         'action': 'create',
+        ...?fx,
         if (soundOffsetMs != null) 'sound_offset_ms': soundOffsetMs.toString(),
         if (clipsMeta != null) 'clips_meta': clipsMeta,
         if (overlayPath != null)

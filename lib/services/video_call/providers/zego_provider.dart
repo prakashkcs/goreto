@@ -161,29 +161,6 @@ class ZegoProvider implements VideoCallProvider {
             ZegoCallMenuBarButtonName.switchAudioOutputButton,
           ];
 
-    // Beauty filter ON/OFF (one fixed natural look, no sliders).
-    if (isVideoCall) {
-      config.bottomMenuBar.extendButtons = [
-        ValueListenableBuilder<bool>(
-          valueListenable: BeautyFilter.enabled,
-          builder: (_, on, __) => GestureDetector(
-            onTap: BeautyFilter.toggle,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: on ? const Color(0xFFD946EF).withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.35),
-                border: Border.all(color: Colors.white.withValues(alpha: on ? 0.0 : 0.5)),
-              ),
-              child: Icon(on ? Icons.face_retouching_natural : Icons.face_retouching_off,
-                  color: Colors.white, size: 24),
-            ),
-          ),
-        ),
-      ];
-    }
-
     return ZegoUIKitPrebuiltCall(
       appID: _appIdInt,
       appSign: _appSign,

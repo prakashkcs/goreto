@@ -12,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:love_vibe_pro/camera_fx/clip_sequence_player.dart';
 import 'package:love_vibe_pro/screens/publish_post_screen.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
+import 'package:love_vibe_pro/camera_fx/fx_view.dart';
+import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
 
 /// One recorded reel clip. [musicFromMs] = where in the chosen song this clip
 /// starts (negative when the music began after the clip did).
@@ -28,6 +30,7 @@ class ReelClip {
 /// server places over the video.
 class ReelEditScreen extends StatefulWidget {
   final List<ReelClip> clips;
+  final FxSettings? fx; // beauty filter (previewed, baked by the server)
   final String? soundName;
   final int? soundId;
   final String? soundUrl;
@@ -35,6 +38,7 @@ class ReelEditScreen extends StatefulWidget {
   const ReelEditScreen({
     super.key,
     required this.clips,
+    this.fx,
     this.soundName,
     this.soundId,
     this.soundUrl,
@@ -287,6 +291,7 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
           overlayPath: overlayPath,
           soundName: widget.soundName,
           soundId: widget.soundId,
+          fx: widget.fx,
           soundOffsetMs: widget.soundId != null ? math.max(0, -clips.first.musicFromMs) : null,
         ),
       ),
@@ -317,7 +322,7 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
                     return Stack(
                       fit: StackFit.expand,
                       children: [
-                        video,
+                        FxView(fx: widget.fx ?? FxSettings.none, child: video),
                         // Only the layers go into the exported PNG.
                         RepaintBoundary(
                           key: _layerKey,

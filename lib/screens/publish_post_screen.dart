@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/camera_fx/fx_view.dart';
+import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
 
 class PublishPostScreen extends StatefulWidget {
   final String mediaType;
@@ -19,6 +21,9 @@ class PublishPostScreen extends StatefulWidget {
   /// When provided, this image is uploaded as the reel cover instead of
   /// letting the server pick a random frame.
   final String? thumbnailPath;
+
+  /// Beauty filter from the camera: previewed here, baked in by the server.
+  final FxSettings? fx;
 
   /// When the chosen sound started after recording began (ms). The server
   /// puts the original track exactly there, so lip-sync matches.
@@ -39,6 +44,7 @@ class PublishPostScreen extends StatefulWidget {
     this.soundName,
     this.soundId,
     this.thumbnailPath,
+    this.fx,
     this.soundOffsetMs,
     this.extraClips,
     this.clipsMeta,
@@ -430,6 +436,7 @@ class _PublishPostScreenState extends State<PublishPostScreen>
           muteAudio: soundTitle.isNotEmpty,
           subscriberOnly: _subscriberOnly,
           thumbnailPath: thumbPath,
+          fx: widget.fx?.toUploadFields(),
           // Only valid for the sound the clip was recorded with.
           soundOffsetMs: (soundId > 0 && soundId == widget.soundId) ? widget.soundOffsetMs : null,
           extraClips: widget.extraClips,
@@ -606,7 +613,10 @@ class _PublishPostScreenState extends State<PublishPostScreen>
                             width: _videoController!.value.size.width,
                             height: _videoController!.value.size.height,
                             child: Stack(fit: StackFit.expand, children: [
-                              VideoPlayer(_videoController!),
+                              FxView(
+                                fx: widget.fx ?? FxSettings.none,
+                                child: VideoPlayer(_videoController!),
+                              ),
                               if (widget.overlayPath != null)
                                 Image.file(File(widget.overlayPath!), fit: BoxFit.fill),
                             ]),

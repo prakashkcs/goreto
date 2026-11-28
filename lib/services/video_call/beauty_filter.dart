@@ -1,12 +1,14 @@
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
 // zego_uikit, re-exported by the live-streaming package (a direct dependency).
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 
-/// One fixed, natural beauty look for live streams and video calls, with a
-/// single ON/OFF switch (no sliders, no presets). On by default; the choice
-/// is remembered on this phone.
+/// One fixed, natural beauty look for the camera (reels, photos), live
+/// streams and video calls, with a single ON/OFF switch in Settings (no
+/// sliders, no presets). On by default; the choice is remembered on this
+/// phone.
 ///
 /// Applied by whichever video provider is active:
 ///  * Agora: [applyAgora] with [agoraOptions] (setBeautyEffectOptions).
@@ -49,6 +51,13 @@ class BeautyFilter {
   }
 
   static void toggle() => enabled.value = !enabled.value;
+
+  /// The same look for the reels camera: a LUT for lightening/redness
+  /// (assets/luts/beauty.png, made by tools/luts/make_luts.py) plus skin
+  /// smoothing, previewed by the shader and baked into posts.
+  static FxSettings get cameraFx => enabled.value
+      ? const FxSettings(lutId: 'beauty', intensity: 1.0, smooth: 0.55)
+      : FxSettings.none;
 
   static void _onChanged() {
     SharedPreferences.getInstance()

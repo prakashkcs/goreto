@@ -26,6 +26,7 @@ import 'package:love_vibe_pro/screens/settings/delete_account_screen.dart';
 import 'package:love_vibe_pro/screens/settings/deactivate_account_screen.dart';
 import 'package:love_vibe_pro/screens/settings/legal_screen.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
+import 'package:love_vibe_pro/services/video_call/beauty_filter.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -79,6 +80,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSettings() async {
     _settingsStore = await SettingsStore.getInstance();
+    BeautyFilter.load();
 
     // Show screen immediately using locally-stored values — no network needed.
     final local = await Future.wait([
@@ -439,6 +441,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
 
                   // â”€â”€ Wallet Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+                  // Camera & video: one switch for the beauty filter everywhere
+                  SliverToBoxAdapter(
+                    child: _buildSection(
+                      title: 'Camera & Video',
+                      icon: Icons.videocam_outlined,
+                      children: [_buildBeautyFilterTile()],
+                    ),
+                  ),
+
                   SliverToBoxAdapter(
                     child: _buildSection(
                       title: 'Wallet',
@@ -663,6 +674,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // Children
           ...children,
         ],
+      ),
+    );
+  }
+
+  /// One switch for the natural beauty filter in the camera (reels,
+  /// photos), live streams and video calls.
+  Widget _buildBeautyFilterTile() {
+    const color = Color(0xFFD946EF);
+    return ValueListenableBuilder<bool>(
+      valueListenable: BeautyFilter.enabled,
+      builder: (_, on, __) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.15)),
+        ),
+        child: SwitchListTile(
+          value: on,
+          onChanged: (_) {
+            _hapticFeedback();
+            BeautyFilter.toggle();
+          },
+          activeThumbColor: Colors.white,
+          activeTrackColor: color,
+          secondary: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withValues(alpha: 0.3)),
+            ),
+            child: Icon(on ? Icons.face_retouching_natural : Icons.face_retouching_off, color: color, size: 20),
+          ),
+          title: const Text('Beauty filter',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+          subtitle: const Text('Natural look in camera, reels, live and video calls',
+              style: TextStyle(color: Colors.white54, fontSize: 12)),
+        ),
       ),
     );
   }
