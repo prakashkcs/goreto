@@ -20,6 +20,8 @@ class _KycScreenState extends State<KycScreen> {
   SettingsStore? _settingsStore;
   String _kycStatus = 'not_submitted';
   bool _isLoading = true;
+  double? _uploadProgress; // 0..1 while submitting; null otherwise
+  int _uploadTotalBytes = 0;
 
   File? _idFrontImage;
   File? _idBackImage;
@@ -225,7 +227,10 @@ class _KycScreenState extends State<KycScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _uploadProgress = 0;
+    });
     try {
       final success = await ApiService().submitKyc(
         firstName: _firstNameController.text.trim(),
@@ -234,10 +239,24 @@ class _KycScreenState extends State<KycScreen> {
         idBack: _idBackImage!,
         selfie: _selfieImage!,
         livenessVideo: _livenessVideo!,
+        onProgress: (sent, total) {
+          if (!mounted || total <= 0) return;
+          final v = sent / total;
+          // Throttle rebuilds to whole-percent steps.
+          if ((v * 100).floor() != ((_uploadProgress ?? 0) * 100).floor()) {
+            setState(() {
+              _uploadProgress = v;
+              _uploadTotalBytes = total;
+            });
+          }
+        },
       );
 
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+          _uploadProgress = null;
+        });
       }
 
       if (success) {
@@ -251,10 +270,68 @@ class _KycScreenState extends State<KycScreen> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() {
+          _isLoading = false;
+          _uploadProgress = null;
+        });
       }
       _showError(e.toString().replaceAll('Exception: ', ''));
     }
+  }
+
+  /// Upload screen with real progress (bytes sent / total).
+  Widget _buildUploadProgress() {
+    final p = (_uploadProgress ?? 0).clamp(0.0, 1.0);
+    final mb = _uploadTotalBytes / (1024 * 1024);
+    final done = p >= 0.999;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 120,
+              height: 120,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: done ? null : p,
+                    strokeWidth: 7,
+                    backgroundColor: Colors.white12,
+                    color: GalacticTheme.laserPink,
+                  ),
+                  Center(
+                    child: Text(
+                      done ? '✓' : '${(p * 100).round()}%',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              done ? 'Finishing up…' : 'Uploading your documents…',
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              mb > 0
+                  ? '${(mb * p).toStringAsFixed(1)} of ${mb.toStringAsFixed(1)} MB · keep the app open'
+                  : 'Keep the app open',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white54, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _showError(String message) {
@@ -326,9 +403,11 @@ class _KycScreenState extends State<KycScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0A0A0A),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: GalacticTheme.laserPink),
-            )
+          ? (_uploadProgress != null
+              ? _buildUploadProgress()
+              : const Center(
+                  child: CircularProgressIndicator(color: GalacticTheme.laserPink),
+                ))
           : SafeArea(
               child: CustomScrollView(
                 physics: const BouncingScrollPhysics(),

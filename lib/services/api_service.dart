@@ -1023,6 +1023,7 @@ class ApiService {
     required File idBack,
     required File selfie,
     required File livenessVideo,
+    void Function(int sent, int total)? onProgress,
   }) async {
     const String endpoint = 'user_actions.php?action=submit_kyc';
     final dio = await _ensureInitializedDio();
@@ -1056,7 +1057,13 @@ class ApiService {
       final response = await dio.post(
         endpoint,
         data: formData,
+        // Report upload progress so the KYC screen can show "Uploading 42%"
+        // (a 50 MB iPhone .MOV took minutes behind a bare spinner).
+        onSendProgress: onProgress,
         options: Options(
+          // Large selfie videos on mobile data need longer than the default.
+          sendTimeout: const Duration(minutes: 10),
+          receiveTimeout: const Duration(minutes: 2),
           headers: {
             if (appToken != null) 'Authorization': 'Bearer $appToken',
             'Content-Type': 'multipart/form-data',
