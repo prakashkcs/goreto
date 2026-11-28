@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:love_vibe_pro/camera_fx/clip_sequence_player.dart';
+import 'package:love_vibe_pro/camera_fx/face_tracker.dart';
+import 'package:love_vibe_pro/camera_fx/stickers.dart';
 import 'package:love_vibe_pro/camera_fx/fx_view.dart';
 import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
 import 'package:love_vibe_pro/screens/publish_post_screen.dart';
@@ -34,6 +36,8 @@ class ReelEditScreen extends StatefulWidget {
   final String? soundName;
   final int? soundId;
   final String? soundUrl;
+  final String? stickerId; // face sticker, baked in by the server
+  final FaceProfile? faceProfile;
 
   const ReelEditScreen({
     super.key,
@@ -42,6 +46,8 @@ class ReelEditScreen extends StatefulWidget {
     this.soundName,
     this.soundId,
     this.soundUrl,
+    this.stickerId,
+    this.faceProfile,
   });
 
   @override
@@ -83,6 +89,9 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
   ];
 
   final GlobalKey _layerKey = GlobalKey();
+  final GlobalKey _videoKey = GlobalKey();
+  final FaceTracker _tracker = FaceTracker();
+  FaceAnchors? _face;
   final List<_Layer> _layers = [];
   final AudioPlayer _music = AudioPlayer();
 
@@ -103,6 +112,12 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.stickerId != null) {
+      // Follow the face in the playback so the effect shows here too.
+      _tracker.startSnapshots(_videoKey, (f) {
+        if (mounted) setState(() => _face = f);
+      });
+    }
     if (_hasSound) {
       FastAudio.source(widget.soundUrl!).then((src) async {
         try {
@@ -117,6 +132,7 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _tracker.close();
     _music.dispose();
     _textCtrl.dispose();
     super.dispose();
@@ -274,6 +290,14 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
         }
       }
     } catch (_) {}
+    String? stickerPath, stickerMeta;
+    if (widget.stickerId != null) {
+      try {
+        final r = await renderStickerSprite(widget.stickerId!, widget.faceProfile ?? FaceProfile());
+        stickerPath = r.$1;
+        stickerMeta = r.$2;
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() => _exporting = false);
     await _music.pause();
@@ -289,6 +313,8 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
           extraClips: [for (final c in clips.skip(1)) c.path],
           clipsMeta: meta,
           overlayPath: overlayPath,
+          stickerPath: stickerPath,
+          stickerMeta: stickerMeta,
           soundName: widget.soundName,
           soundId: widget.soundId,
           fx: widget.fx,
@@ -322,7 +348,12 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
                     return Stack(
                       fit: StackFit.expand,
                       children: [
-                        FxView(fx: widget.fx ?? FxSettings.none, child: video),
+                        RepaintBoundary(
+                          key: _videoKey,
+                          child: FxView(fx: widget.fx ?? FxSettings.none, child: video),
+                        ),
+                        if (widget.stickerId != null)
+                          IgnorePointer(child: CustomPaint(painter: FaceStickerPainter(widget.stickerId, _face))),
                         // Only the layers go into the exported PNG.
                         RepaintBoundary(
                           key: _layerKey,

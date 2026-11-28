@@ -729,7 +729,25 @@ try {
         $ovl = $savedFilePath . '.ovl.png';
         if (!move_uploaded_file($_FILES['overlay']['tmp_name'], $ovl)) $ovl = '';
       }
-      if ($useLut || $useSmooth || $ovl !== '') {
+      // Face sticker recorded in the reels camera: the app sends the sticker
+      // drawn in a fixed face frame + where its eyes are; fx/sticker_bake.py
+      // tracks the face in every frame and draws it (and applies the look /
+      // text layer in the same encode).
+      $stk = '';
+      $stkMeta = json_decode((string) ($_POST['sticker_meta'] ?? ''), true);
+      if (isset($_FILES['sticker']) && is_uploaded_file($_FILES['sticker']['tmp_name'] ?? '')
+          && is_array($stkMeta) && is_numeric($stkMeta['ax'] ?? null) && is_numeric($stkMeta['ay'] ?? null)
+          && is_numeric($stkMeta['bx'] ?? null) && is_numeric($stkMeta['by'] ?? null)) {
+        $stk = $savedFilePath . '.stk.png';
+        if (!move_uploaded_file($_FILES['sticker']['tmp_name'], $stk)) $stk = '';
+      }
+      $stkScript = realpath(__DIR__ . '/../../fx/sticker_bake.py');
+      if ($stk !== '' && (!$stkScript || !is_executable('/opt/goreto-fx/bin/python'))) {
+        error_log('api_posts: sticker baking unavailable');
+        @unlink($stk);
+        $stk = '';
+      }
+      if ($useLut || $useSmooth || $ovl !== '' || $stk !== '') {
         $vf = "scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)'";
         if ($useSmooth) {
           // Matches shaders/camera_fx.frag smoothSkin() at 1280 px long side.
@@ -747,6 +765,23 @@ try {
         }
         $fxTmp = $savedFilePath . '.fx.mp4';
         $fxOut = [];
+        $fxRc = 1;
+        if ($stk !== '') {
+          $meta = json_encode(['ax' => (float) $stkMeta['ax'], 'ay' => (float) $stkMeta['ay'],
+                               'bx' => (float) $stkMeta['bx'], 'by' => (float) $stkMeta['by']]);
+          exec('HOME=/tmp /opt/goreto-fx/bin/python ' . escapeshellarg($stkScript)
+             . ' --in ' . escapeshellarg($savedFilePath) . ' --out ' . escapeshellarg($fxTmp)
+             . ' --sprite ' . escapeshellarg($stk) . ' --meta ' . escapeshellarg($meta)
+             . ' --vf ' . escapeshellarg($vf)
+             . ($ovl !== '' ? ' --overlay ' . escapeshellarg($ovl) : '') . ' 2>&1', $fxOut, $fxRc);
+          @unlink($stk);
+          if ($fxRc !== 0) {
+            error_log('api_posts sticker bake failed: ' . implode(' | ', array_slice($fxOut, -3)));
+            $fxOut = [];
+          }
+        }
+        // Plain look/text encode (also the fallback if the sticker bake failed).
+        if ($fxRc !== 0)
         exec('ffmpeg -y -v error -filter_threads 4' . $fxIn
            . ' -filter_complex ' . escapeshellarg($graph) . ' -map "[v]" -map "0:a?"'
            . ' -c:v libx264 -preset veryfast -crf 24 -maxrate 2500k -bufsize 5000k'

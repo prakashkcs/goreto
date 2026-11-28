@@ -1503,6 +1503,8 @@ class ApiService {
     List<String>? extraClips, // reel clips 2..n (the server joins them)
     String? clipsMeta, // JSON [{from, dur}]: song position per clip
     String? overlayPath, // transparent PNG with text / stickers
+    String? stickerPath, // face sticker sprite (server tracks the face)
+    String? stickerMeta, // JSON eye positions in the sprite
   }) async {
     final dio = await _ensureInitializedDio();
     try {
@@ -1514,6 +1516,10 @@ class ApiService {
         if (clipsMeta != null) 'clips_meta': clipsMeta,
         if (overlayPath != null)
           'overlay': await MultipartFile.fromFile(overlayPath, filename: 'overlay.png'),
+        if (stickerPath != null && stickerMeta != null) ...{
+          'sticker': await MultipartFile.fromFile(stickerPath, filename: 'sticker.png'),
+          'sticker_meta': stickerMeta,
+        },
         'caption': caption,
         'type': type,
         if (hashtags != null && hashtags.isNotEmpty) 'hashtags': hashtags,
@@ -1544,7 +1550,8 @@ class ApiService {
           responseType: ResponseType.plain,
           // Large files need more time
           sendTimeout: const Duration(minutes: 5),
-          receiveTimeout: const Duration(minutes: 5),
+          // The server may track the face and re-encode before answering.
+          receiveTimeout: const Duration(minutes: 8),
         ),
       );
 

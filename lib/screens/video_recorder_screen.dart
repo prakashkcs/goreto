@@ -60,6 +60,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   bool _photoMode = false; // Video | Photo
   String? _stickerId; // photo mode only
   final FaceTracker _faceTracker = FaceTracker();
+  final GlobalKey _previewKey = GlobalKey(); // snapshot source while recording
   FaceAnchors? _face;
   bool _capturing = false;
   String? _flashName; // look name shown briefly after a change
@@ -377,8 +378,14 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
         if (_musicCursorMs > 0) await _seekSound(_musicCursorMs);
       }
       _soundOffsetMs = null;
+      if (_faceTracker.running) await _faceTracker.stop();
       await ctrl.startVideoRecording();
       final videoStart = DateTime.now();
+      if (_stickerId != null) {
+        _faceTracker.startSnapshots(_previewKey, (f) {
+          if (mounted) setState(() => _face = f);
+        });
+      }
       if (hasSound) {
         try {
           await _bgSoundPlayer.resume().timeout(const Duration(seconds: 2));
@@ -411,6 +418,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     if (ctrl == null || !_isRecording || _busy) return;
     _busy = true;
     _recordingTimer?.cancel();
+    _faceTracker.stopSnapshots();
     try { await _bgSoundPlayer.pause().timeout(const Duration(seconds: 2)); } catch (_) {}
     HapticFeedback.mediumImpact();
     try {
@@ -428,7 +436,11 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       _isRecording = false;
       _clipElapsedMs = 0;
     });
-    if (goNext || _doneMs >= _maxRec * 1000 - 300) _openEditor();
+    if (goNext || _doneMs >= _maxRec * 1000 - 300) {
+      _openEditor();
+    } else {
+      _syncTracking(); // back to live tracking between clips
+    }
   }
 
   /// Deletes the last clip and rewinds the song to where it started.
@@ -451,6 +463,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
         builder: (_) => ReelEditScreen(
           clips: List.of(_clips),
           fx: _fx.isIdentity ? null : _fx,
+          stickerId: _stickerId,
+          faceProfile: _faceTracker.profile,
           soundName: _selectedSoundName,
           soundId: _selectedSoundId,
           soundUrl: _selectedSoundUrl,
@@ -548,8 +562,11 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   /// StackFit.expand gets stretched to the screen's aspect ratio.
   Widget _buildCoverPreview(CameraController ctrl) {
     final size = ctrl.value.previewSize; // landscape: width > height
-    Widget preview = FxView(fx: _fx, child: CameraPreview(ctrl));
-    if (_photoMode && _stickerId != null) {
+    Widget preview = RepaintBoundary(
+      key: _previewKey,
+      child: FxView(fx: _fx, child: CameraPreview(ctrl)),
+    );
+    if (_stickerId != null) {
       preview = Stack(fit: StackFit.expand, children: [
         preview,
         CustomPaint(painter: FaceStickerPainter(_stickerId, _face)),
@@ -581,7 +598,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       canPop: _clips.isEmpty && !_isRecording,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop || _isRecording) return;
-        if (await _confirmDiscard() && mounted) Navigator.pop(context);
+        if (await _confirmDiscard() && context.mounted) Navigator.pop(context);
       },
       child: _buildScaffold(context),
     );
@@ -666,7 +683,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   if (_showAdjust && !_isRecording) _buildAdjustPanel(),
-                  if (_photoMode && !_isRecording) ...[
+                  if (!_isRecording) ...[
                     _buildStickerStrip(),
                     const SizedBox(height: 10),
                   ],
@@ -900,7 +917,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   /// Face tracking only runs in photo mode with a sticker picked.
   Future<void> _syncTracking() async {
     final ctrl = _controller;
-    final want = _photoMode && _stickerId != null && ctrl != null && _cameraReady && !_isRecording;
+    final want = _stickerId != null && ctrl != null && _cameraReady && !_isRecording && !_suspending;
     if (want && !_faceTracker.running) {
       await _faceTracker.start(ctrl, (f) {
         if (mounted) setState(() => _face = f);

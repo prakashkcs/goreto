@@ -37,6 +37,11 @@ class PublishPostScreen extends StatefulWidget {
   final String? clipsMeta;
   final String? overlayPath;
 
+  /// Face sticker sprite + eye positions; the server tracks the face and
+  /// draws it into every frame.
+  final String? stickerPath;
+  final String? stickerMeta;
+
   const PublishPostScreen({
     super.key,
     required this.mediaType,
@@ -50,6 +55,8 @@ class PublishPostScreen extends StatefulWidget {
     this.extraClips,
     this.clipsMeta,
     this.overlayPath,
+    this.stickerPath,
+    this.stickerMeta,
   });
 
   @override
@@ -443,6 +450,8 @@ class _PublishPostScreenState extends State<PublishPostScreen>
           extraClips: widget.extraClips,
           clipsMeta: (soundId > 0 && soundId == widget.soundId) ? widget.clipsMeta : null,
           overlayPath: widget.overlayPath,
+          stickerPath: widget.stickerPath,
+          stickerMeta: widget.stickerMeta,
         );
       }
 
@@ -1405,9 +1414,12 @@ class _PublishPostScreenState extends State<PublishPostScreen>
                         ),
                       ),
                       // The server bakes the camera look in while we wait.
-                      if (widget.fx != null && !widget.fx!.isIdentity) ...[
+                      if ((widget.fx != null && !widget.fx!.isIdentity) ||
+                          widget.stickerPath != null ||
+                          widget.overlayPath != null ||
+                          (widget.extraClips?.isNotEmpty ?? false)) ...[
                         const SizedBox(width: 12),
-                        const Text('Uploading & applying filter…',
+                        Text(widget.stickerPath != null ? 'Posting & adding effects…' : 'Uploading & applying filter…',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,

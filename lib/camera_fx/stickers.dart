@@ -1,7 +1,10 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart' show Colors, CustomPainter;
+import 'package:path_provider/path_provider.dart';
 
 import 'face_tracker.dart';
 
@@ -108,6 +111,33 @@ void paintFaceSticker(Canvas canvas, String id, FaceGeom g) {
       _sparkles(canvas, f.top);
   }
   canvas.restore();
+}
+
+/// The sticker drawn once into a fixed face frame (PNG) for the server, which
+/// tracks the face in every frame of the reel and places this image by the
+/// eyes (backend/fx/sticker_bake.py). Returns the file and the eye positions.
+Future<(String path, String metaJson)> renderStickerSprite(String id, FaceProfile p) async {
+  const w = 1200.0, h = 1800.0, cx = 600.0, cy = 1000.0, d = 300.0;
+  Offset at(double x, double y) => Offset(cx + x * d, cy + y * d);
+  final g = FaceGeom(
+    eyeA: at(-0.5, 0),
+    eyeB: at(0.5, 0),
+    nose: at(0, p.noseY),
+    mouth: at(0, p.mouthY),
+    cheekA: at(p.cheekA.dx, p.cheekA.dy),
+    cheekB: at(p.cheekB.dx, p.cheekB.dy),
+    box: Rect.fromLTRB(cx - d, cy + p.top * d, cx + d, cy + 1.7 * d),
+  );
+  final rec = PictureRecorder();
+  paintFaceSticker(Canvas(rec, const Rect.fromLTWH(0, 0, w, h)), id, g);
+  final img = await rec.endRecording().toImage(w.toInt(), h.toInt());
+  final png = await img.toByteData(format: ImageByteFormat.png);
+  img.dispose();
+  final dir = await getTemporaryDirectory();
+  final f = File('${dir.path}/sticker_${id}_${DateTime.now().millisecondsSinceEpoch}.png');
+  await f.writeAsBytes(png!.buffer.asUint8List(), flush: true);
+  final meta = jsonEncode({'ax': g.eyeA.dx, 'ay': g.eyeA.dy, 'bx': g.eyeB.dx, 'by': g.eyeB.dy});
+  return (f.path, meta);
 }
 
 /// Live overlay on the camera preview.
