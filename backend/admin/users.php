@@ -55,6 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header("Location: users.php?edit=$id");
     exit;
   }
+  // Monetization switch (subscription plans, subscribers, chat packages).
+  // KYC approval turns it on automatically; 'disabled' is an admin override
+  // that KYC approval never changes.
+  if ($id > 0 && $action === 'monetization') {
+    $to = ($_POST['to'] ?? '') === 'on' ? 'active' : 'disabled';
+    $pdo->prepare("UPDATE users SET subscription_status=? WHERE id=?")->execute([$to, $id]);
+    header('Location: ' . (($_POST['back'] ?? '') === 'list' ? 'users.php' : "users.php?edit=$id"));
+    exit;
+  }
   if ($id > 0 && $action === 'unban') {
     $pdo->prepare("UPDATE users SET is_banned=0, ban_reason=NULL, banned_at=NULL WHERE id=?")->execute([$id]);
     header("Location: users.php?edit=$id");
@@ -294,12 +303,12 @@ require __DIR__ . '/_layout_header.php';
                 style="width:100%;padding:9px;border-radius:8px;border:1px solid #233a66;background:#0a0a14;color:#fff">
             <?php endif; ?>
           <?php endforeach; ?>
-          <label style="display:block;margin:8px 0 5px">Subscription</label>
+          <label style="display:block;margin:8px 0 5px">Monetization (subscription plans, subscribers, chat packages)</label>
           <select name="subscription_status"
             style="width:100%;padding:9px;border-radius:8px;border:1px solid #233a66;background:#0a0a14;color:#fff">
-            <?php foreach (['inactive', 'active', 'disabled'] as $s): ?>
-              <option value="<?= $s ?>" <?= ($editUser['subscription_status'] ?? '') === $s ? 'selected' : '' ?>>
-                <?= ucfirst($s) ?>
+            <?php foreach (['inactive' => 'Inactive — waiting for KYC approval', 'active' => 'On', 'disabled' => 'Off — turned off by admin (KYC approval will not turn it back on)'] as $s => $lbl): ?>
+              <option value="<?= $s ?>" <?= ($editUser['subscription_status'] ?? 'inactive') === $s ? 'selected' : '' ?>>
+                <?= h($lbl) ?>
               </option>
             <?php endforeach; ?>
           </select>
@@ -482,6 +491,12 @@ require __DIR__ . '/_layout_header.php';
               <td><small style="color:#a0b4cc"><?= !empty($u['last_seen']) ? h(substr($u['last_seen'], 0, 16)) : '<span style="color:#f87171">never</span>' ?></small></td>
               <td style="display:flex;gap:6px;flex-wrap:wrap">
                 <a class="btn ok" href="?edit=<?= (int) $u['id'] ?>">Edit</a>
+                <?php $monOn = ($u['subscription_status'] ?? '') === 'active'; ?>
+                <form method="post" style="display:inline"><input type="hidden" name="action" value="monetization"><input
+                    type="hidden" name="user_id" value="<?= (int) $u['id'] ?>"><input type="hidden" name="back" value="list"><input
+                    type="hidden" name="to" value="<?= $monOn ? 'off' : 'on' ?>"><button class="btn <?= $monOn ? 'danger' : '' ?>"
+                    type="submit" title="Monetization (subscription plans, chat packages)"
+                    <?= $monOn ? 'onclick="return confirm(&quot;Turn off monetization for this user?&quot;)"' : '' ?>><?= $monOn ? 'Monetization off' : 'Monetization on' ?></button></form>
                 <?php if ($banned): ?>
                   <form method="post" style="display:inline"><input type="hidden" name="action" value="unban"><input
                       type="hidden" name="user_id" value="<?= (int) $u['id'] ?>"><button class="btn"

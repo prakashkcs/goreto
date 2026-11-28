@@ -148,6 +148,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     HapticFeedback.mediumImpact();
   }
 
+  // Monetization (subscription plans, subscribers, chat packages) needs KYC
+  // plus an active status. An admin "disabled" wins over everything, so the
+  // user is told that instead of being sent to KYC.
+  bool get _monetizationDisabled => _subscriptionStatus == 'disabled';
+  bool get _monetizationOpen =>
+      !_monetizationDisabled && _kycVerified && _subscriptionStatus == 'active';
+
+  String _lockedSubtitle(String whenOpen) {
+    if (_monetizationDisabled) return 'Turned off by admin';
+    if (!_kycVerified) return 'KYC verification required';
+    if (_subscriptionStatus != 'active') return 'Not activated yet';
+    return whenOpen;
+  }
+
+  void _openMonetization(String feature, VoidCallback open) {
+    if (_monetizationDisabled) {
+      _showStatusInactiveDialog(feature);
+    } else if (!_kycVerified) {
+      _showKycRequiredDialog();
+    } else if (_subscriptionStatus != 'active') {
+      _showStatusInactiveDialog(feature);
+    } else {
+      open();
+    }
+  }
+
   void _showStatusInactiveDialog(String feature) {
     showDialog(
       context: context,
@@ -157,14 +183,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           borderRadius: BorderRadius.circular(16),
           side: const BorderSide(color: Color(0xFFFF0055), width: 1.2),
         ),
-        title: const Text(
-          'Monetization Locked',
-          style: TextStyle(color: Colors.white),
+        title: Text(
+          _monetizationDisabled ? 'Monetization turned off' : 'Monetization Locked',
+          style: const TextStyle(color: Colors.white),
         ),
         content: Text(
-          _subscriptionStatus == 'disabled'
-              ? 'Your monetization features have been disabled by admin.'
-              : 'Your subscription status is inactive. Please contact admin to activate monetization.',
+          _monetizationDisabled
+              ? 'An admin has turned off monetization for your account, so $feature is not available. Contact support if you think this is a mistake.'
+              : 'Monetization turns on automatically once your KYC is approved. If it still shows inactive, pull to refresh or contact support.',
           style: const TextStyle(color: Colors.white70),
         ),
         actions: [
@@ -317,82 +343,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         // Subscription status card
                         _buildStatusCard(
                           title: 'Subscription Status',
-                          status: _subscriptionStatus == 'active' && !_kycVerified
-                              ? 'KYC Required'
-                              : _subscriptionStatus == 'active'
-                                  ? 'Active'
-                                  : _subscriptionStatus == 'disabled'
-                                      ? 'Disabled'
+                          status: _monetizationDisabled
+                              ? 'Disabled by admin'
+                              : !_kycVerified
+                                  ? 'KYC Required'
+                                  : _subscriptionStatus == 'active'
+                                      ? 'Active'
                                       : 'Inactive',
-                          isActive: _subscriptionStatus == 'active' && _kycVerified,
-                          isWarning: _subscriptionStatus == 'active' && !_kycVerified,
+                          isActive: _monetizationOpen,
+                          isWarning: !_monetizationOpen,
                           icon: Icons.workspace_premium,
                         ),
                         _buildNavigationTile(
                           icon: Icons.manage_accounts,
                           label: 'Manage Subscription Plans',
-                          subtitle: _kycVerified
-                              ? 'Create plans for subscriber-only content'
-                              : 'KYC verification required',
+                          subtitle: _lockedSubtitle(
+                              'Create plans for subscriber-only content'),
                           color: const Color(0xFFD946EF),
-                          isLocked:
-                              !_kycVerified || _subscriptionStatus != 'active',
-                          onTap: () {
-                            if (!_kycVerified) {
-                              _showKycRequiredDialog();
-                            } else if (_subscriptionStatus != 'active') {
-                              _showStatusInactiveDialog('Subscription Plans');
-                            } else {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => const ManagePlansScreen(),
-                                ),
-                              );
-                            }
-                          },
+                          isLocked: !_monetizationOpen,
+                          onTap: () => _openMonetization(
+                            'Subscription Plans',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ManagePlansScreen(),
+                              ),
+                            ),
+                          ),
                         ),
                         _buildNavigationTile(
                           icon: Icons.star,
                           label: 'Active Subscriber',
-                          subtitle: _kycVerified
-                              ? 'View your current subscribers'
-                              : 'KYC verification required',
+                          subtitle:
+                              _lockedSubtitle('View your current subscribers'),
                           color: const Color(0xFFFFD700),
-                          isLocked:
-                              !_kycVerified || _subscriptionStatus != 'active',
-                          onTap: () {
-                            if (!_kycVerified) {
-                              _showKycRequiredDialog();
-                            } else if (_subscriptionStatus != 'active') {
-                              _showStatusInactiveDialog('Active Subscriber');
-                            } else {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) =>
-                                      const ActiveSubscribersScreen(),
-                                ),
-                              );
-                            }
-                          },
+                          isLocked: !_monetizationOpen,
+                          onTap: () => _openMonetization(
+                            'Active Subscriber',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ActiveSubscribersScreen(),
+                              ),
+                            ),
+                          ),
                         ),
                         _buildNavigationTile(
                           icon:
                               null, // Signals _buildNavigationTile to use CoinIcon or similar
                           label: 'Chat Time Packages',
-                          subtitle: _kycVerified
-                              ? 'Manage your time packages'
-                              : 'KYC verification required',
+                          subtitle: _lockedSubtitle('Manage your time packages'),
                           color: const Color(0xFF22C55E),
-                          isLocked:
-                              !_kycVerified || _subscriptionStatus != 'active',
-                          onTap: () async {
-                            if (!_kycVerified) {
-                              _showKycRequiredDialog();
-                            } else if (_subscriptionStatus != 'active') {
-                              _showStatusInactiveDialog('Chat Time Packages');
-                            } else {
+                          isLocked: !_monetizationOpen,
+                          onTap: () => _openMonetization(
+                            'Chat Time Packages',
+                            () async {
                               await Navigator.push(
                                 context,
                                 MaterialPageRoute(
@@ -400,8 +405,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 ),
                               );
                               _loadSettings();
-                            }
-                          },
+                            },
+                          ),
                         ),
                       ],
                     ),

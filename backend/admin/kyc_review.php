@@ -51,7 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submission_id'], $_PO
         throw new Exception("Only pending submissions can be approved.");
       $pdo->prepare("UPDATE kyc_submissions SET status='approved', admin_note=?, decided_at=NOW() WHERE id=?")
         ->execute([$note ?: null, $sid]);
-      $pdo->prepare("UPDATE users SET kyc_status='verified' WHERE id=?")->execute([$uid]);
+      // Approved KYC switches monetization on, unless an admin turned it off.
+      $pdo->prepare("UPDATE users SET kyc_status='verified',
+                       subscription_status = IF(subscription_status = 'disabled', 'disabled', 'active')
+                     WHERE id=?")->execute([$uid]);
       try {
         // user_kyc statuses are an ENUM without 'verified': 'approved' is the
         // value the app maps to Verified (writing 'verified' failed silently
