@@ -16,6 +16,8 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.atomic.AtomicBoolean
+import com.nex.ekloapp.fx.GoretoVideoFx
+import im.zego.zego_express_engine.ZegoCustomVideoProcessManager
 
 class MainActivity : FlutterActivity() {
 
@@ -31,6 +33,30 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        // Face stickers in live streams / calls: Zego hands every camera frame
+        // to GoretoVideoFx before encoding (enabled from Dart via
+        // ZegoUIKit().enableCustomVideoProcessing). Flutter sets the sticker.
+        ZegoCustomVideoProcessManager.getInstance().setCustomVideoProcessHandler(GoretoVideoFx)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.nex.ekloapp/fx")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setSticker" -> {
+                        val path = call.argument<String>("path")
+                        if (path == null) { result.error("args", "path missing", null); return@setMethodCallHandler }
+                        GoretoVideoFx.setSticker(
+                            path,
+                            (call.argument<Double>("ax") ?: 0.0).toFloat(),
+                            (call.argument<Double>("ay") ?: 0.0).toFloat(),
+                            (call.argument<Double>("bx") ?: 0.0).toFloat(),
+                            (call.argument<Double>("by") ?: 0.0).toFloat(),
+                        )
+                        result.success(true)
+                    }
+                    "clearSticker" -> { GoretoVideoFx.clearSticker(); result.success(true) }
+                    else -> result.notImplemented()
+                }
+            }
 
         // Dart calls this channel after its first painted frame so we know
         // Flutter's splash is actually on screen before releasing the native splash.

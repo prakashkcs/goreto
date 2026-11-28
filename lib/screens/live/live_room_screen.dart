@@ -18,6 +18,8 @@ import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:love_vibe_pro/widgets/beauty_sheet.dart';
+import 'package:love_vibe_pro/widgets/effects_sheet.dart';
+import 'package:love_vibe_pro/camera_fx/live_fx.dart';
 
 String _giftEmojiFor(String name) {
   final n = name.toLowerCase();
@@ -410,6 +412,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
 
   @override
   void dispose() {
+    LiveFx.setSticker(null); // the next live / call starts without an effect
     // An overlay entry outlives the widget unless it is taken down here.
     _toastTimer?.cancel();
     _toastEntry?.remove();
@@ -3386,6 +3389,14 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
               active: true,
               onTap: () => BeautySheet.show(context),
             ),
+            const SizedBox(width: 14),
+            // Face stickers drawn into the stream (viewers see them).
+            _hostControlBtn(
+              icon: Icons.auto_awesome_rounded,
+              label: 'Effects',
+              active: true,
+              onTap: () => EffectsSheet.show(context),
+            ),
           ],
         ),
       );
@@ -3445,26 +3456,33 @@ class _LiveViewerOverlayState extends State<_LiveViewerOverlay>
           padding: const EdgeInsets.only(left: 12, bottom: 6),
           child: Align(
             alignment: Alignment.centerLeft,
-            child: GestureDetector(
-              onTap: () => BeautySheet.show(context),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFD946EF).withValues(alpha: 0.6)),
-                ),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.face_retouching_natural, color: Color(0xFFD946EF), size: 16),
-                  SizedBox(width: 6),
-                  Text('Beauty',
-                      style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-                ]),
-              ),
-            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              _guestChip(Icons.face_retouching_natural, 'Beauty', () => BeautySheet.show(context)),
+              const SizedBox(width: 8),
+              _guestChip(Icons.auto_awesome_rounded, 'Effects', () => EffectsSheet.show(context)),
+            ]),
           ),
         );
       },
+    );
+  }
+
+  Widget _guestChip(IconData icon, String label, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFD946EF).withValues(alpha: 0.6)),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, color: const Color(0xFFD946EF), size: 16),
+          const SizedBox(width: 6),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      ),
     );
   }
 

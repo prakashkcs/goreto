@@ -4,6 +4,8 @@ import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_stre
 import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
 import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
 import 'package:love_vibe_pro/services/beauty_settings.dart';
+import 'package:love_vibe_pro/camera_fx/live_fx.dart';
+import 'package:love_vibe_pro/widgets/effects_sheet.dart';
 import 'video_call_provider.dart';
 import '../video_call_manager.dart';
 
@@ -67,6 +69,12 @@ class ZegoProvider implements VideoCallProvider {
     _callId = callId;
     _streamEverStarted = false;
     _errorFired = false;
+    // Face stickers: Zego only accepts custom video processing before the
+    // camera starts, so switch it on here (screens await this before they
+    // build the call / live view).
+    if (_isInitialized) {
+      await LiveFx.prepare(appID: _appIdInt, appSign: _appSign);
+    }
   }
 
   @override
@@ -159,6 +167,27 @@ class ZegoProvider implements VideoCallProvider {
             ZegoCallMenuBarButtonName.switchAudioOutputButton,
           ];
 
+    // Face effects button (drawn into the video the other person receives).
+    if (isVideoCall && LiveFx.supported) {
+      config.bottomMenuBar.extendButtons = [
+        Builder(
+          builder: (ctx) => GestureDetector(
+            onTap: () => EffectsSheet.show(ctx),
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.black.withValues(alpha: 0.35),
+                border: Border.all(color: const Color(0xFFD946EF).withValues(alpha: 0.7)),
+              ),
+              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 24),
+            ),
+          ),
+        ),
+      ];
+    }
+
     return ZegoUIKitPrebuiltCall(
       appID: _appIdInt,
       appSign: _appSign,
@@ -177,6 +206,7 @@ class ZegoProvider implements VideoCallProvider {
         }),
         onCallEnd: (event, defaultAction) {
           if (isVideoCall) BeautySettings.saveFromZego();
+          LiveFx.setSticker(null);
           onCallEnded?.call();
         },
         onError: (error) {

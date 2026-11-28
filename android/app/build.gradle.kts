@@ -80,4 +80,6 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("com.google.firebase:firebase-messaging:24.0.0")
     implementation("androidx.core:core:1.13.1")
+    // Face landmarks for live/call stickers (GoretoVideoFx); same version as google_mlkit_face_detection.
+    implementation("com.google.mlkit:face-detection:16.1.7")
 }
