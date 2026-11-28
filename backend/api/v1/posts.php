@@ -691,6 +691,23 @@ try {
       $where[] = "1=0"; // sound_name column doesn't exist, return nothing
     }
   }
+  // Search (search screen, Posts tab): caption, #hashtag or author. Before,
+  // action=search was ignored and the normal feed came back as "results".
+  if ($action === 'search') {
+    $q = trim((string) ($_GET['q'] ?? $_POST['q'] ?? ''));
+    if ($q === '') {
+      out_json(200, ['status' => 'success', 'posts' => []]);
+    }
+    $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_substr(ltrim($q, '#@'), 0, 60)) . '%';
+    $parts = [$pCaption ? "p.$pCaption LIKE ?" : "0"];
+    $sp = $pCaption ? [$like] : [];
+    if ($uId) {
+      if ($uName) { $parts[] = "u.$uName LIKE ?"; $sp[] = $like; }
+      if ($uUsername) { $parts[] = "u.$uUsername LIKE ?"; $sp[] = $like; }
+    }
+    $where[] = '(' . implode(' OR ', $parts) . ')';
+    array_push($params, ...$sp);
+  }
   if ($type !== '' && $pType) {
     $t = strtolower($type);
     if ($t === 'photos' || $t === 'images')

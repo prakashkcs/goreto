@@ -516,84 +516,10 @@ class ProfileHeader extends StatelessWidget {
         // Action Buttons - Using Wrap to prevent overflow
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
+          // Own profile: Edit / Logout / profile viewers are small icons at the
+          // top of the screen (profile_screen.dart), not big buttons here.
           child: profile.isOwnProfile
-              ? Column(
-                  children: [
-                    GestureDetector(
-                      onTap: onEditBio,
-                      child: Container(
-                        width: 240,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF00E5FF),
-                          borderRadius: BorderRadius.circular(25),
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFF00E5FF)
-                                  .withValues(alpha: 0.4),
-                              blurRadius: 20,
-                              spreadRadius: 5,
-                            ),
-                            BoxShadow(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              blurRadius: 5,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.edit, color: Colors.white, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Edit Profile',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    GestureDetector(
-                      onTap: onLogout,
-                      child: Container(
-                        width: 240,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: Colors.red.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(25),
-                          border: Border.all(
-                            color: Colors.red.withValues(alpha: 0.4),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.logout_rounded,
-                                color: Colors.red, size: 20),
-                            SizedBox(width: 8),
-                            Text(
-                              'Logout',
-                              style: TextStyle(
-                                color: Colors.red,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                )
+              ? const SizedBox.shrink()
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [

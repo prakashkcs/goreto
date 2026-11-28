@@ -31,6 +31,7 @@ import 'package:love_vibe_pro/screens/profile/widgets/profile_plans_sheet.dart';
 import 'package:love_vibe_pro/widgets/manage_user_sheet.dart';
 import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/screens/profile/profile_viewers_screen.dart';
 
 /// Production-ready Profile Screen with real data, local persistence, and no UI overflow
 class ProfileScreen extends StatefulWidget {
@@ -1056,12 +1057,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     icon: const Icon(Icons.share_rounded, color: Colors.white),
                     onPressed: _shareProfile,
                   ),
-                if (_profile != null && _isOwnProfileView)
-                  IconButton(
-                    tooltip: 'Logout',
-                    icon: const Icon(Icons.logout_rounded, color: Colors.white),
-                    onPressed: _handleLogout,
-                  ),
+                if (_profile != null && _isOwnProfileView) ..._ownProfileActions(),
                 if (_profile != null && !_isOwnProfileView)
                   IconButton(
                     tooltip: 'Manage User',
@@ -1137,10 +1133,47 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             // Main Content
             Positioned.fill(child: _buildBody()),
+            // Own profile on the Profile tab (no app bar): small icons on top.
+            if (!canPop && _profile != null && _isOwnProfileView)
+              Positioned(
+                top: MediaQuery.of(context).padding.top + 8,
+                right: 12,
+                child: Row(mainAxisSize: MainAxisSize.min, children: _ownProfileActions()),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  /// Viewers (eye), Edit and Logout as small glass icons.
+  List<Widget> _ownProfileActions() {
+    Widget btn(IconData icon, String tip, VoidCallback onTap, {Color color = Colors.white}) => Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Tooltip(
+            message: tip,
+            child: GestureDetector(
+              onTap: onTap,
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.black.withValues(alpha: 0.45),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+                ),
+                child: Icon(icon, color: color, size: 19),
+              ),
+            ),
+          ),
+        );
+    return [
+      btn(Icons.visibility_rounded, 'Who viewed your profile', () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileViewersScreen()));
+      }, color: const Color(0xFF00E5FF)),
+      btn(Icons.edit_rounded, 'Edit profile', _openEditScreen),
+      btn(Icons.logout_rounded, 'Logout', _handleLogout, color: const Color(0xFFFF5A5F)),
+    ];
   }
 
   void _joinLive() {

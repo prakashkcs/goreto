@@ -689,12 +689,14 @@ class ApiService {
   Future<bool> blockUser({required String blockedId}) async {
     final dio = await _ensureInitializedDio();
     try {
-      await dio.post(
+      final res = await dio.post(
         'user_actions.php?action=block_user',
         data: {'blocked_id': blockedId},
         options: Options(responseType: ResponseType.plain),
       );
-      return true;
+      // Only a real success counts (it used to return true for any reply).
+      final body = res.data is String ? jsonDecode(res.data as String) : res.data;
+      return body is Map && body['status'] == 'success';
     } catch (e) {
       if (kDebugMode) print('blockUser error: $e');
       return false;
@@ -776,12 +778,14 @@ class ApiService {
   Future<bool> unblockUser({required String blockedId}) async {
     final dio = await _ensureInitializedDio();
     try {
-      await dio.post(
+      final res = await dio.post(
         'user_actions.php?action=unblock_user',
         data: {'blocked_id': blockedId},
         options: Options(responseType: ResponseType.plain),
       );
-      return true;
+      // Only a real success counts (it used to return true for any reply).
+      final body = res.data is String ? jsonDecode(res.data as String) : res.data;
+      return body is Map && body['status'] == 'success';
     } catch (e) {
       if (kDebugMode) print('unblockUser error: $e');
       return false;

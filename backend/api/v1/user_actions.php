@@ -367,17 +367,22 @@ try {
     }
 
     // ── GET USER ACTION STATUS ──
-    elseif ($action === 'get_user_action_status') {
+    // The app asks for 'get_user_status' (Manage user sheet); it never
+    // matched, so the sheet never knew who was blocked or muted.
+    elseif ($action === 'get_user_action_status' || $action === 'get_user_status') {
         $targetId = (int) ($_POST['target_user_id'] ?? $_GET['target_user_id'] ?? 0);
         if ($targetId <= 0) {
             echo json_encode(['status' => 'error', 'message' => 'Invalid target']);
             exit;
         }
 
-        // Check block
-        $blockStmt = $pdo->prepare("SELECT id FROM user_blocks WHERE (blocker_id=? AND blocked_id=?) OR (blocker_id=? AND blocked_id=?) LIMIT 1");
-        $blockStmt->execute([$userId, $targetId, $targetId, $userId]);
+        // Check block: is_blocked = I blocked them (so "Unblock" works);
+        // blocked_me = they blocked me.
+        $blockStmt = $pdo->prepare("SELECT id FROM user_blocks WHERE blocker_id=? AND blocked_id=? LIMIT 1");
+        $blockStmt->execute([$userId, $targetId]);
         $isBlocked = (bool) $blockStmt->fetch();
+        $blockStmt->execute([$targetId, $userId]);
+        $blockedMe = (bool) $blockStmt->fetch();
 
         // Check mute
         $muteStmt = $pdo->prepare("SELECT id FROM mutes WHERE muter_id=? AND muted_id=? LIMIT 1");
@@ -397,6 +402,7 @@ try {
         echo json_encode([
             'status' => 'success',
             'is_blocked' => $isBlocked,
+            'blocked_me' => $blockedMe,
             'is_muted' => $isMuted,
             'is_proposal_connected' => $isConnected,
             'target_name' => $nameRow['full_name'] ?? $nameRow['name'] ?? '',
@@ -416,6 +422,70 @@ try {
         } catch (Throwable $e) {
         }
         echo json_encode(['status' => 'success']);
+    }
+
+    // ── UNMUTE USER ── (was missing, so "Unmute" did nothing)
+    elseif ($action === 'unmute_user') {
+        $targetId = (int) ($_POST['target_user_id'] ?? 0);
+        if ($targetId <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Invalid target']);
+            exit;
+        }
+        try {
+            $pdo->prepare("DELETE FROM mutes WHERE muter_id=? AND muted_id=?")->execute([$userId, $targetId]);
+        } catch (Throwable $e) {
+        }
+        echo json_encode(['status' => 'success']);
+    }
+
+    // ── BLOCK / UNBLOCK USER ──
+    // The app has always called these here, but they only existed in
+    // blocks.php, so "Block" answered "Invalid action" (HTTP 200) and nothing
+    // was saved. Same behaviour as blocks.php.
+    elseif ($action === 'block_user' || $action === 'unblock_user') {
+        $targetId = (int) ($_POST['blocked_id'] ?? $_POST['target_user_id'] ?? $_POST['user_id'] ?? 0);
+        if ($targetId <= 0 || $targetId === $userId) {
+            echo json_encode(['status' => 'error', 'message' => 'Invalid user']);
+            exit;
+        }
+        if ($action === 'block_user') {
+            $pdo->prepare('INSERT IGNORE INTO user_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, NOW())')
+                ->execute([$userId, $targetId]);
+            // Blocking also ends following both ways.
+            try {
+                $pdo->prepare('DELETE FROM follows WHERE (follower_id = ? AND following_id = ?) OR (follower_id = ? AND following_id = ?)')
+                    ->execute([$userId, $targetId, $targetId, $userId]);
+            } catch (Throwable $e) {
+            }
+            echo json_encode(['status' => 'success', 'message' => 'User blocked']);
+        } else {
+            $pdo->prepare('DELETE FROM user_blocks WHERE blocker_id = ? AND blocked_id = ?')->execute([$userId, $targetId]);
+            echo json_encode(['status' => 'success', 'message' => 'User unblocked']);
+        }
+    }
+
+    // ── REPORT USER ──
+    // Same as api_reports.php submit_report (report_type 'user'): it shows up
+    // in the admin panel's User Reports. Was missing here, so reports vanished.
+    elseif ($action === 'report_user') {
+        $targetId = (int) ($_POST['target_user_id'] ?? $_POST['reported_id'] ?? 0);
+        $reason = trim((string) ($_POST['reason'] ?? ''));
+        $details = trim((string) ($_POST['details'] ?? ''));
+        if ($targetId <= 0 || $targetId === $userId || $reason === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Please choose a reason.']);
+            exit;
+        }
+        $dup = $pdo->prepare("SELECT COUNT(*) FROM user_reports WHERE reporter_id = ? AND reported_id = ? AND report_type = 'user' AND created_at >= NOW() - INTERVAL 24 HOUR");
+        $dup->execute([$userId, $targetId]);
+        if ((int) $dup->fetchColumn() > 0) {
+            echo json_encode(['status' => 'error', 'message' => 'You already reported this user recently. Our team is reviewing it.']);
+            exit;
+        }
+        $isCsae = preg_match('/csae|child sexual|child abuse|exploitation/i', $reason . ' ' . $details) ? 1 : 0;
+        $pdo->prepare("INSERT INTO user_reports (reporter_id, reported_id, report_type, reason, details, is_csae, status, created_at, updated_at)
+                       VALUES (?, ?, 'user', ?, ?, ?, 'pending', NOW(), NOW())")
+            ->execute([$userId, $targetId, mb_substr($reason, 0, 255), $details !== '' ? $details : null, $isCsae]);
+        echo json_encode(['status' => 'success', 'message' => 'Report submitted. Thank you, our team will review it.']);
     }
 
     // ── LEGACY DISCONNECT (kept for backward compat) ──
