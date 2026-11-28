@@ -7,6 +7,25 @@ ob_start();
 
 require_once 'db_connect.php';
 
+function goreto_v19_viewer(PDO $pdo): int
+{
+    $headers = function_exists('getallheaders') ? getallheaders() : [];
+    $auth = $headers['Authorization'] ?? $headers['authorization'] ?? $_SERVER['HTTP_AUTHORIZATION'] ?? '';
+    $token = trim((string) $auth);
+    if (stripos($token, 'Bearer ') === 0) $token = trim(substr($token, 7));
+    if ($token === '') return 0;
+    try {
+        $st = $pdo->prepare("SELECT user_id FROM user_auth_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1");
+        $st->execute([$token]);
+        $id = (int) $st->fetchColumn();
+        if ($id) return $id;
+    } catch (Throwable $e) {
+    }
+    $st = $pdo->prepare("SELECT id FROM users WHERE api_token = ? LIMIT 1");
+    $st->execute([$token]);
+    return (int) $st->fetchColumn();
+}
+
 function getProfile($userId)
 {
     global $pdo;
@@ -17,7 +36,7 @@ function getProfile($userId)
         $pick = fn(array $c) => array_values(array_filter($c, fn($f) => in_array($f, $cols, true)))[0] ?? null;
 
         $selectParts = ['id', 'name', 'username'];
-        foreach (['bio', 'location', 'profile_pic', 'cover_pic', 'total_proposals', 'rating', 'kyc_status', 'subscription_status', 'subscriber_only_dm', 'pay_per_min_enabled', 'pay_per_min_rate', 'ppm_charge_friends', 'privacy_show_name_random_call', 'privacy_direct_random_call', 'privacy_share_distance', 'cross_gender_proposal', 'total_coins_sent'] as $col) {
+        foreach (['bio', 'location', 'profile_pic', 'cover_pic', 'total_proposals', 'rating', 'kyc_status', 'subscription_status', 'subscriber_only_dm', 'pay_per_min_enabled', 'pay_per_min_rate', 'ppm_charge_friends', 'privacy_show_name_random_call', 'privacy_direct_random_call', 'privacy_share_distance', 'cross_gender_proposal', 'total_coins_sent', 'gender'] as $col) {
             if (in_array($col, $cols, true))
                 $selectParts[] = $col;
         }
@@ -56,12 +75,9 @@ function getProfile($userId)
             $token = trim(substr($token, 7));
         }
 
-        $meId = 0;
-        if (!empty($token)) {
-            $stToken = $pdo->prepare("SELECT id FROM users WHERE api_token = ? LIMIT 1");
-            $stToken->execute([$token]);
-            $meId = (int) $stToken->fetchColumn();
-        }
+        // Any signed-in device (users.api_token only holds the latest login,
+        // so on other phones the block check below was skipped).
+        $meId = goreto_v19_viewer($pdo);
 
         if ($meId > 0 && $meId !== (int) $userId) {
             $bSt = $pdo->prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1");
@@ -73,6 +89,19 @@ function getProfile($userId)
         // Map profile_pic/cover_pic to avatar/cover/url for frontend compatibility
         $user['avatar'] = $user['profile_pic'] ?? '';
         $user['profile_pic_url'] = $user['profile_pic'] ?? '';
+        // Gender: users.gender, else the match profile's (it was never sent,
+        // so the app treated everyone as male: no Propose button).
+        $g = strtolower(trim((string) ($user['gender'] ?? '')));
+        if (!in_array($g, ['male', 'female'], true)) {
+            try {
+                $gs = $pdo->prepare("SELECT gender FROM match_profiles WHERE user_id = ? LIMIT 1");
+                $gs->execute([(int) $userId]);
+                $g = strtolower(trim((string) $gs->fetchColumn()));
+            } catch (Throwable $e) {
+                $g = '';
+            }
+        }
+        $user['gender'] = in_array($g, ['male', 'female'], true) ? $g : '';
         $user['cover'] = $user['cover_pic'] ?? '';
         $user['cover_pic_url'] = $user['cover_pic'] ?? '';
 

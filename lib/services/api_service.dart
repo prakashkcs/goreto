@@ -403,14 +403,33 @@ class ApiService {
     }
   }
 
-  /// Enable email-based 2FA (requires current password).
-  Future<Map<String, dynamic>> enable2FA(String password) async {
+  /// Emails a 6-digit code that confirms turning 2FA on or off.
+  /// Returns the masked address it went to.
+  Future<String> send2FACode({required bool disable}) async {
+    final dio = await _ensureInitializedDio();
+    try {
+      final response = await dio.post(
+        '/account.php',
+        queryParameters: {'action': 'send_2fa_code'},
+        data: {'purpose': disable ? 'disable' : 'enable'},
+        options: Options(responseType: ResponseType.plain, validateStatus: (_) => true),
+      );
+      final payload = _asJsonMap(response.data);
+      if (_isSuccessPayload(payload)) return (payload!['email'] ?? '').toString();
+      throw Exception(payload?['message'] ?? 'Could not send the code');
+    } on DioException catch (e) {
+      throw Exception(_handleError(e));
+    }
+  }
+
+  /// Enable email-based 2FA, confirmed by the emailed 6-digit code.
+  Future<Map<String, dynamic>> enable2FA(String code) async {
     final dio = await _ensureInitializedDio();
     try {
       final response = await dio.post(
         '/account.php',
         queryParameters: {'action': 'enable_2fa'},
-        data: {'password': password},
+        data: {'code': code},
         options: Options(responseType: ResponseType.plain),
       );
       final payload = _asJsonMap(response.data);
@@ -421,14 +440,14 @@ class ApiService {
     }
   }
 
-  /// Disable 2FA (requires current password).
-  Future<Map<String, dynamic>> disable2FA(String password) async {
+  /// Disable 2FA, confirmed by the emailed 6-digit code.
+  Future<Map<String, dynamic>> disable2FA(String code) async {
     final dio = await _ensureInitializedDio();
     try {
       final response = await dio.post(
         '/account.php',
         queryParameters: {'action': 'disable_2fa'},
-        data: {'password': password},
+        data: {'code': code},
         options: Options(responseType: ResponseType.plain),
       );
       final payload = _asJsonMap(response.data);

@@ -276,37 +276,91 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'deactivation_status') {
   out_json(200, ['status' => true, 'deactivated_until' => $row['deactivated_until'], 'deactivated_type' => $row['deactivated_type']]);
 }
 
-// POST: enable 2FA (email OTP)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'enable_2fa') {
+// 2FA is switched on/off with a 6-digit code emailed to the account (a
+// password alone left Google/Apple accounts, which have none they know,
+// unable to turn it on). A correct password is still accepted.
+function goreto_2fa_table(PDO $pdo): void
+{
+  $pdo->exec("CREATE TABLE IF NOT EXISTS twofa_otps (id INT AUTO_INCREMENT PRIMARY KEY, user_id INT NOT NULL, email VARCHAR(255) NOT NULL, code VARCHAR(10) NOT NULL, expires_at DATETIME NOT NULL, used_at DATETIME DEFAULT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP, INDEX idx_user (user_id), INDEX idx_email (email)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+// true when $data carries a valid unused code (consumed) or the password.
+function goreto_2fa_confirm(PDO $pdo, int $meId, array $data): bool
+{
+  $code = preg_replace('/\D/', '', (string) ($data['code'] ?? ''));
+  if (strlen($code) === 6) {
+    goreto_2fa_table($pdo);
+    $st = $pdo->prepare('SELECT id FROM twofa_otps WHERE user_id = ? AND code = ? AND used_at IS NULL AND expires_at > UTC_TIMESTAMP() ORDER BY id DESC LIMIT 1');
+    $st->execute([$meId, $code]);
+    $id = (int) $st->fetchColumn();
+    if ($id) {
+      $pdo->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE id = ?')->execute([$id]);
+      return true;
+    }
+    return false;
+  }
   $password = (string) ($data['password'] ?? '');
-  if ($password === '')
-    out_json(400, ['status' => false, 'message' => 'Password is required']);
-  $st = $pdo->prepare('SELECT password_hash, email, name FROM users WHERE id = ? LIMIT 1');
+  if ($password === '') return false;
+  $st = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
+  $st->execute([$meId]);
+  $hash = (string) ($st->fetchColumn() ?: '');
+  return $hash !== '' && password_verify($password, $hash);
+}
+
+// POST: email a code to confirm turning 2FA on/off
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'send_2fa_code') {
+  $st = $pdo->prepare('SELECT email, name FROM users WHERE id = ? LIMIT 1');
   $st->execute([$meId]);
   $row = $st->fetch(PDO::FETCH_ASSOC);
-  if (!$row) out_json(404, ['status' => false, 'message' => 'User not found']);
-  if (!password_verify($password, (string) $row['password_hash']))
-    out_json(403, ['status' => false, 'message' => 'Wrong password']);
+  if (!$row || trim((string) $row['email']) === '')
+    out_json(400, ['status' => false, 'message' => 'Add an email address to your account first']);
+  goreto_2fa_table($pdo);
+  // At most one code a minute.
+  $rl = $pdo->prepare('SELECT COUNT(*) FROM twofa_otps WHERE user_id = ? AND created_at > NOW() - INTERVAL 60 SECOND');
+  $rl->execute([$meId]);
+  if ((int) $rl->fetchColumn() > 0)
+    out_json(429, ['status' => false, 'message' => 'A code was just sent. Please wait a minute.']);
+  $pdo->prepare('UPDATE twofa_otps SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL')->execute([$meId]);
+  $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+  $pdo->prepare('INSERT INTO twofa_otps (user_id, email, code, expires_at) VALUES (?,?,?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL 10 MINUTE))')
+      ->execute([$meId, $row['email'], $code]);
+  $purpose = (($data['purpose'] ?? '') === 'disable') ? 'turn off two-factor authentication' : 'turn on two-factor authentication';
+  $sent = false;
+  try {
+    require_once __DIR__ . '/email_helper.php';
+    $sent = (new EmailHelper())->sendOtp((string) $row['email'], $code, (string) ($row['name'] ?? ''), $purpose);
+  } catch (Throwable $e) {
+    error_log('2FA setup code error: ' . $e->getMessage());
+  }
+  if (!$sent) out_json(500, ['status' => false, 'message' => 'Could not send the email. Please try again.']);
+  // Masked so the screen can say where the code went.
+  $em = (string) $row['email'];
+  $at = strpos($em, '@');
+  $masked = $at > 1 ? substr($em, 0, 2) . str_repeat('*', max(1, $at - 2)) . substr($em, $at) : $em;
+  out_json(200, ['status' => true, 'message' => 'Code sent', 'email' => $masked]);
+}
+
+// POST: enable 2FA (email OTP) - needs the emailed code (or the password)
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'enable_2fa') {
+  if (!goreto_2fa_confirm($pdo, (int) $meId, (array) $data))
+    out_json(403, ['status' => false, 'message' => 'Wrong or expired code']);
+  $st = $pdo->prepare('SELECT email FROM users WHERE id = ? LIMIT 1');
+  $st->execute([$meId]);
+  $email = (string) ($st->fetchColumn() ?: '');
   $pdo->prepare("UPDATE users SET twofa_enabled = 1, twofa_method = 'email' WHERE id = ?")->execute([$meId]);
   try {
     require_once __DIR__ . '/email_helper.php';
-    (new EmailHelper())->send((string) $row['email'], 'Two-factor authentication enabled',
-      '<p>Two-factor authentication (email codes) is now enabled on your Goreto account. You will be asked for a code from this email each time you sign in.</p>');
+    if ($email !== '')
+      (new EmailHelper())->send($email, 'Two-factor authentication enabled',
+        '<p>Two-factor authentication (email codes) is now enabled on your Goreto account. You will be asked for a code from this email each time you sign in.</p>');
   } catch (Throwable $e) {}
   out_json(200, ['status' => true, 'message' => '2FA enabled', 'enabled' => true, 'method' => 'email']);
 }
 
-// POST: disable 2FA
+// POST: disable 2FA - needs the emailed code (or the password)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'disable_2fa') {
-  $password = (string) ($data['password'] ?? '');
-  if ($password === '')
-    out_json(400, ['status' => false, 'message' => 'Password is required']);
-  $st = $pdo->prepare('SELECT password_hash FROM users WHERE id = ? LIMIT 1');
-  $st->execute([$meId]);
-  $hash = (string) ($st->fetchColumn() ?? '');
-  if ($hash === '') out_json(404, ['status' => false, 'message' => 'User not found']);
-  if (!password_verify($password, $hash))
-    out_json(403, ['status' => false, 'message' => 'Wrong password']);
+  if (!goreto_2fa_confirm($pdo, (int) $meId, (array) $data))
+    out_json(403, ['status' => false, 'message' => 'Wrong or expired code']);
   $pdo->prepare('UPDATE users SET twofa_enabled = 0, twofa_method = NULL WHERE id = ?')->execute([$meId]);
   out_json(200, ['status' => true, 'message' => '2FA disabled', 'enabled' => false]);
 }

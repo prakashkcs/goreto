@@ -276,6 +276,13 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $values = array_values($data);
     $stmt->execute($values);
 
+    if (in_array(strtolower((string) $gender), ['male', 'female'], true)) {
+        try {
+            $pdo->prepare('UPDATE users SET gender = ? WHERE id = ?')->execute([strtolower($gender), $userId]);
+        } catch (Throwable $e) {
+        }
+    }
+
     // Save income proofs
     $proofs = array_filter([$proof1, $proof2, $proof3]);
     if (!empty($proofs)) {

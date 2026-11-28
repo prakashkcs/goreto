@@ -46,68 +46,121 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
     }
   }
 
-  void _show2FADialog() {
+  /// Emails a code, then asks for it (works for Google/Apple accounts too:
+  /// the old password prompt silently did nothing for them).
+  Future<void> _show2FADialog() async {
     final enabling = !_twoFAEnabled;
-    final pwCtrl = TextEditingController();
-    showDialog(
+    setState(() => _twoFALoading = true);
+    String sentTo;
+    try {
+      sentTo = await _api.send2FACode(disable: !enabling);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _twoFALoading = false);
+        NeonToast.error(context, e.toString().replaceAll('Exception: ', ''));
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _twoFALoading = false);
+
+    final codeCtrl = TextEditingController();
+    String? error;
+    bool busy = false;
+    final done = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF10B981), width: 1.2),
-        ),
-        title: Text(enabling ? 'Enable 2FA' : 'Disable 2FA',
-            style: const TextStyle(color: Colors.white)),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(
-            enabling
-                ? 'You\'ll receive a 6-digit code by email each time you sign in. Enter your password to confirm.'
-                : 'Two-factor authentication will be turned off. Enter your password to confirm.',
-            style: const TextStyle(color: Colors.white70, fontSize: 13),
-          ),
-          const SizedBox(height: 14),
-          _input(pwCtrl, 'Current password', TextInputType.text, obscure: true),
-        ]),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: () async {
-              final pw = pwCtrl.text;
-              if (pw.isEmpty) return;
-              Navigator.pop(ctx);
-              try {
-                if (enabling) {
-                  await _api.enable2FA(pw);
-                } else {
-                  await _api.disable2FA(pw);
-                }
-                if (mounted) {
-                  setState(() => _twoFAEnabled = enabling);
-                  NeonToast.success(context,
-                      enabling ? 'Two-factor authentication enabled' : '2FA disabled');
-                }
-              } catch (e) {
-                if (mounted) {
-                  NeonToast.error(
-                      context, e.toString().replaceAll('Exception: ', ''));
-                }
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialog) {
+          Future<void> submit() async {
+            final code = codeCtrl.text.trim();
+            if (code.length != 6) {
+              setDialog(() => error = 'Enter the 6-digit code');
+              return;
+            }
+            setDialog(() {
+              busy = true;
+              error = null;
+            });
+            try {
+              if (enabling) {
+                await _api.enable2FA(code);
+              } else {
+                await _api.disable2FA(code);
               }
-            },
-            child: Text(enabling ? 'Enable' : 'Disable'),
-          ),
-        ],
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            } catch (e) {
+              setDialog(() {
+                busy = false;
+                error = e.toString().replaceAll('Exception: ', '');
+              });
+            }
+          }
+
+          return AlertDialog(
+            backgroundColor: const Color(0xFF1A1A1A),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: const BorderSide(color: Color(0xFF10B981), width: 1.2),
+            ),
+            title: Text(enabling ? 'Turn on 2FA' : 'Turn off 2FA',
+                style: const TextStyle(color: Colors.white)),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(
+                'We emailed a 6-digit code to ${sentTo.isNotEmpty ? sentTo : 'your email'}. '
+                '${enabling ? 'After this, every sign-in will ask for a code from your email.' : 'Enter it to turn two-factor authentication off.'}',
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                controller: codeCtrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white, fontSize: 22, letterSpacing: 8, fontWeight: FontWeight.w700),
+                decoration: InputDecoration(
+                  counterText: '',
+                  hintText: '••••••',
+                  hintStyle: const TextStyle(color: Colors.white24, letterSpacing: 8),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.06),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+                ),
+                onSubmitted: (_) => submit(),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(error!, style: const TextStyle(color: Color(0xFFFF5A5F), fontSize: 12.5)),
+              ],
+            ]),
+            actions: [
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(ctx, false),
+                child: const Text('Cancel', style: TextStyle(color: Colors.white54)),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF10B981),
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: busy ? null : submit,
+                child: busy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : Text(enabling ? 'Turn on' : 'Turn off'),
+              ),
+            ],
+          );
+        },
       ),
     );
+    codeCtrl.dispose();
+    if (done == true && mounted) {
+      setState(() => _twoFAEnabled = enabling);
+      NeonToast.success(context,
+          enabling ? 'Two-factor authentication is on' : 'Two-factor authentication is off');
+    }
   }
 
   @override

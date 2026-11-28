@@ -153,20 +153,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     // otherwise the "Send Proposal" button never appears for them.
     SharedPreferences.getInstance().then((p) async {
       var g = (p.getString('user_gender') ?? '').toLowerCase();
-      if (g.isEmpty) {
-        try {
-          final me = await _profileService.getCachedProfile();
-          g = (me?.gender ?? '').toLowerCase();
-        } catch (_) {}
-        if (g.isEmpty) {
-          try {
-            final me = await _profileService.getMyProfile();
-            g = me.gender.toLowerCase();
-          } catch (_) {}
-        }
-        if (g.isNotEmpty) await p.setString('user_gender', g);
-      }
       if (g.isNotEmpty && mounted) setState(() => _viewerGender = g);
+      try {
+        final me = await _profileService.getMyProfile();
+        final sg = me.gender.toLowerCase();
+        if ((sg == 'male' || sg == 'female') && sg != g) {
+          await p.setString('user_gender', sg);
+          if (mounted) setState(() => _viewerGender = sg);
+        }
+      } catch (_) {}
     });
     // Listen for cache clears (e.g. from ProposalsScreen) to trigger a refresh
     _profileService.currentProfileNotifier.addListener(_onProfileChanged);
@@ -1152,6 +1147,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onSendProposal: () => _handleSendProposal(_profile!),
                       onActionTaken: () {
                         _refreshProfileData();
+                      },
+                      // Blocked: their profile is hidden now, so leave it.
+                      onBlocked: () {
+                        if (mounted) Navigator.of(context).maybePop();
                       },
                     ),
                   ),

@@ -18,6 +18,8 @@ class ManageUserSheet extends StatefulWidget {
   /// Callback when a destructive action is taken (block, disconnect) —
   /// parent may want to pop or refresh.
   final VoidCallback? onActionTaken;
+  /// Called after a successful block (e.g. to close that user's profile).
+  final VoidCallback? onBlocked;
 
   /// When viewing a cross-gender profile the primary button is "Send Proposal",
   /// so the Follow action moves here into the 3-dot menu.
@@ -36,6 +38,7 @@ class ManageUserSheet extends StatefulWidget {
     required this.userName,
     this.userAvatar,
     this.onActionTaken,
+    this.onBlocked,
     this.showFollow = false,
     this.isFollowing = false,
     this.onFollow,
@@ -50,6 +53,7 @@ class ManageUserSheet extends StatefulWidget {
     required String userName,
     String? userAvatar,
     VoidCallback? onActionTaken,
+    VoidCallback? onBlocked,
     bool showFollow = false,
     bool isFollowing = false,
     VoidCallback? onFollow,
@@ -65,6 +69,7 @@ class ManageUserSheet extends StatefulWidget {
         userName: userName,
         userAvatar: userAvatar,
         onActionTaken: onActionTaken,
+        onBlocked: onBlocked,
         showFollow: showFollow,
         isFollowing: isFollowing,
         onFollow: onFollow,
@@ -207,11 +212,11 @@ class _ManageUserSheetState extends State<ManageUserSheet> {
 
     setState(() => _isActionLoading = true);
     try {
-      if (willBlock) {
-        await _api.blockUser(blockedId: widget.userId);
-      } else {
-        await _api.unblockUser(blockedId: widget.userId);
-      }
+      final ok = willBlock
+          ? await _api.blockUser(blockedId: widget.userId)
+          : await _api.unblockUser(blockedId: widget.userId);
+      // It used to say "blocked" even when the server refused.
+      if (!ok) throw Exception('server refused');
       if (mounted) {
         setState(() {
           _isBlocked = willBlock;
@@ -231,7 +236,12 @@ class _ManageUserSheetState extends State<ManageUserSheet> {
           Provider.of<MatchProvider>(context, listen: false).loadNearbyUsers();
         } catch (_) {}
 
-        widget.onActionTaken?.call();
+        if (willBlock && widget.onBlocked != null) {
+          Navigator.of(context).pop(); // close this sheet
+          widget.onBlocked!.call();
+        } else {
+          widget.onActionTaken?.call();
+        }
       }
     } catch (_) {
       if (mounted) {

@@ -394,6 +394,11 @@ class ProfileHeader extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
+              // Gender on other people's profiles.
+              if (!profile.isOwnProfile && profile.gender.toLowerCase() == 'female')
+                _buildCompactBadge(Icons.female_rounded, 'Female', const Color(0xFFFF4FA3))
+              else if (!profile.isOwnProfile && profile.gender.toLowerCase() == 'male')
+                _buildCompactBadge(Icons.male_rounded, 'Male', const Color(0xFF3B9BFF)),
               if (profile.location.isNotEmpty)
                 _buildCompactBadge(
                   Icons.location_on,

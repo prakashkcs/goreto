@@ -161,7 +161,9 @@ class UserProfile {
       isFollowedBy: _asBool(json["is_followed_by"] ?? json["follows_me"]),
       isSubscribed: _asBool(json["is_subscribed"]),
       isOwnProfile: _asBool(json["is_own_profile"], fallback: true),
-      gender: json["gender"]?.toString() ?? 'male',
+      // Empty when unknown: guessing "male" hid the cross-gender Propose
+      // button and showed the wrong gender.
+      gender: (json["gender"] ?? '').toString().toLowerCase(),
       crossGenderProposal: json["cross_gender_proposal"] == null
           ? true
           : (json["cross_gender_proposal"] == 1 ||
