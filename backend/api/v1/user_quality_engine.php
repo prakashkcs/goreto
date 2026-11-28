@@ -215,7 +215,7 @@ try {
     $s_followers   = logScore($followersCount,   2.00, 0.05);  // max 2.00
     $s_proposals   = logScore($proposalsReceived,1.50, 0.30);  // max 1.50
     $s_engagement  = logScore($totalLikes + $totalComments * 1.5 + $totalViews * 0.1, 1.50, 0.008); // max 1.50
-    $s_kyc         = ($user['kyc_status'] === 'approved')    ? 1.00 : 0.00; // max 1.00
+    $s_kyc         = (in_array($user['kyc_status'], ['approved', 'verified'], true)) ? 1.00 : 0.00; // max 1.00
     $s_income      = ($user['income_status'] === 'approved') ? 0.50 : 0.00; // max 0.50
     $s_activity    = clamp($activityScore * 1.00, 0, 1.00);   // max 1.00
     $s_gifts       = logScore($giftsValue,        0.50, 0.002); // max 0.50 (by value)
@@ -267,7 +267,7 @@ try {
         'total_engagement'   => $totalLikes + $totalComments,
         'live_sessions'      => $liveSessions,
         'gifts_received'     => $giftsReceived,
-        'kyc_verified'       => $user['kyc_status'] === 'approved',
+        'kyc_verified'       => in_array($user['kyc_status'], ['approved', 'verified'], true),
         'income_verified'    => $user['income_status'] === 'approved',
         'profile_complete'   => round($profileComplete * 100),
         'score_breakdown'    => [

@@ -53,7 +53,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submission_id'], $_PO
         ->execute([$note ?: null, $sid]);
       $pdo->prepare("UPDATE users SET kyc_status='verified' WHERE id=?")->execute([$uid]);
       try {
-        $pdo->prepare("UPDATE user_kyc SET basic_status='verified', full_status='verified' WHERE user_id=?")
+        // user_kyc statuses are an ENUM without 'verified': 'approved' is the
+        // value the app maps to Verified (writing 'verified' failed silently
+        // and the app kept showing Pending review).
+        $pdo->prepare("UPDATE user_kyc SET basic_status='approved', full_status='approved' WHERE user_id=?")
           ->execute([$uid]);
       } catch (Throwable $_) {
       }
