@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
 import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
+import 'package:love_vibe_pro/services/beauty_settings.dart';
+import 'package:love_vibe_pro/widgets/beauty_sheet.dart';
 
 class LivePreviewScreen extends StatefulWidget {
   final String userId;
@@ -25,34 +27,19 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
   bool _isCameraReady = false;
   bool _isGoingLive = false;
   bool _isFrontCamera = true;
-  bool _showEffects = true;
-
-  // Beauty sliders
-  double _brightness = 0.5;
-  double _warmth = 0.0;
-
-  // Filter preset
-  String _selectedFilter = 'normal';
+  // Real beauty (Zego, applied to the stream when the live starts).
+  BeautyValues _beauty = BeautyValues.off;
 
   late AnimationController _pulseController;
   late Animation<double> _pulseAnim;
-
-  // ── Filter definitions ──────────────────────────────────────────────────
-  static const _filters = [
-    {'id': 'normal',  'name': 'Normal',  'color': Color(0xFFFFFFFF)},
-    {'id': 'bright',  'name': 'Bright',  'color': Color(0xFFFFD700)},
-    {'id': 'beauty',  'name': 'Beauty',  'color': Color(0xFFFF69B4)},
-    {'id': 'warm',    'name': 'Warm',    'color': Color(0xFFFF6B35)},
-    {'id': 'rose',    'name': 'Rose',    'color': Color(0xFFFF4081)},
-    {'id': 'cool',    'name': 'Cool',    'color': Color(0xFF00BFFF)},
-    {'id': 'vintage', 'name': 'Vintage', 'color': Color(0xFFDEB887)},
-    {'id': 'moody',   'name': 'Moody',   'color': Color(0xFF8B008B)},
-  ];
 
   @override
   void initState() {
     super.initState();
     _initCamera();
+    BeautySettings.load().then((v) {
+      if (mounted) setState(() => _beauty = v);
+    });
     _pulseController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
@@ -130,57 +117,6 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
     super.dispose();
   }
 
-  /// Builds color matrix from filter preset + brightness/warmth sliders
-  List<double> _buildColorMatrix() {
-    final bright = (_brightness - 0.5) * 60.0;
-    final warm   = _warmth * 20.0;
-
-    switch (_selectedFilter) {
-      case 'bright':
-        return [1.1, 0,   0,   0, bright + 20 + warm,
-                0,   1.1, 0,   0, bright + 20,
-                0,   0,   1.1, 0, bright + 20 - warm * 0.5,
-                0,   0,   0,   1, 0];
-      case 'beauty':
-        return [1.05, 0,    0,    0, bright + 15 + warm,
-                0,    1.05, 0,    0, bright + 15,
-                0,    0,    1.0,  0, bright + 5 - warm,
-                0,    0,    0,    1, 0];
-      case 'warm':
-        return [1.2,  0,    0,    0, bright + 15 + warm,
-                0,    1.0,  0,    0, bright,
-                0,    0,    0.85, 0, bright - 20 - warm,
-                0,    0,    0,    1, 0];
-      case 'rose':
-        return [1.25, 0,    0,    0, bright + 10 + warm,
-                0,    0.95, 0,    0, bright - 5,
-                0,    0,    0.9,  0, bright - 10,
-                0,    0,    0,    1, 0];
-      case 'cool':
-        return [0.9,  0,    0,    0, bright - 5,
-                0,    1.0,  0,    0, bright,
-                0,    0,    1.25, 0, bright + 20,
-                0,    0,    0,    1, 0];
-      case 'vintage':
-        // Slightly desaturated + warm tones
-        return [0.9,  0.1,  0,    0, bright + 10 + warm,
-                0.05, 0.85, 0.1,  0, bright + 5,
-                0,    0.05, 0.8,  0, bright - 10,
-                0,    0,    0,    1, 0];
-      case 'moody':
-        // Darken + high contrast
-        return [1.1,  0,    0,    0, bright - 15,
-                0,    0.95, 0,    0, bright - 20,
-                0,    0,    1.1,  0, bright - 5,
-                0,    0,    0,    1, 0];
-      default: // normal
-        return [1, 0, 0, 0, bright + warm,
-                0, 1, 0, 0, bright,
-                0, 0, 1, 0, bright - warm * 0.5,
-                0, 0, 0, 1, 0];
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final topPad = MediaQuery.of(context).padding.top;
@@ -193,17 +129,14 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
           if (_isCameraReady && _cameraController != null)
             Positioned.fill(
               child: ClipRect(
-                child: ColorFiltered(
-                  colorFilter: ColorFilter.matrix(_buildColorMatrix()),
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      // Swap previewSize dimensions: sensor reports landscape,
-                      // we want portrait fill
-                      width:  _cameraController!.value.previewSize?.height ?? 1920,
-                      height: _cameraController!.value.previewSize?.width  ?? 1080,
-                      child: CameraPreview(_cameraController!),
-                    ),
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    // Swap previewSize dimensions: sensor reports landscape,
+                    // we want portrait fill
+                    width:  _cameraController!.value.previewSize?.height ?? 1920,
+                    height: _cameraController!.value.previewSize?.width  ?? 1080,
+                    child: CameraPreview(_cameraController!),
                   ),
                 ),
               ),
@@ -269,150 +202,50 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
             ),
           ),
 
-          // ── Filter presets row ──
+          // ── Beauty (real, applied to the stream when you go live) ──
           Positioned(
-            bottom: _showEffects ? 310 : 200,
+            bottom: 170,
             left: 0,
             right: 0,
-            child: SizedBox(
-              height: 72,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                itemCount: _filters.length,
-                itemBuilder: (_, i) {
-                  final f = _filters[i];
-                  final id = f['id'] as String;
-                  final selected = _selectedFilter == id;
-                  final color = f['color'] as Color;
-                  return GestureDetector(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      setState(() => _selectedFilter = id);
-                    },
-                    child: Container(
-                      width: 58,
-                      margin: const EdgeInsets.only(right: 10),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: selected ? Colors.white : color.withValues(alpha: 0.5),
-                                width: selected ? 3 : 1.5,
-                              ),
-                              gradient: LinearGradient(
-                                colors: [color.withValues(alpha: 0.7), color.withValues(alpha: 0.3)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              boxShadow: selected
-                                  ? [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 10, spreadRadius: 2)]
-                                  : null,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            f['name'] as String,
-                            style: TextStyle(
-                              color: selected ? Colors.white : Colors.white54,
-                              fontSize: 10,
-                              fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
+            child: Center(
+              child: GestureDetector(
+                onTap: () async {
+                  HapticFeedback.selectionClick();
+                  await BeautySheet.show(context, live: false);
+                  final v = await BeautySettings.load();
+                  if (mounted) setState(() => _beauty = v);
                 },
-              ),
-            ),
-          ),
-
-          // ── Beauty sliders panel ──
-          if (_showEffects)
-            Positioned(
-              bottom: 155,
-              left: 16,
-              right: 16,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.65),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFFF007F).withValues(alpha: 0.25)),
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.auto_awesome, color: Color(0xFFFF007F), size: 16),
-                        const SizedBox(width: 6),
-                        const Text(
-                          'Beauty',
-                          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
-                        ),
-                        const Spacer(),
-                        GestureDetector(
-                          onTap: () => setState(() => _showEffects = false),
-                          child: const Icon(Icons.keyboard_arrow_down, color: Colors.white54, size: 20),
-                        ),
-                      ],
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: _beauty.isOff
+                          ? Colors.white24
+                          : const Color(0xFFD946EF).withValues(alpha: 0.8),
                     ),
-                    const SizedBox(height: 10),
-                    _buildSlider(
-                      icon: Icons.wb_sunny,
-                      label: 'Brightness',
-                      value: _brightness,
-                      onChanged: (v) => setState(() => _brightness = v),
-                      color: const Color(0xFFFFD700),
-                    ),
-                    const SizedBox(height: 8),
-                    _buildSlider(
-                      icon: Icons.thermostat,
-                      label: 'Warmth',
-                      value: _warmth,
-                      onChanged: (v) => setState(() => _warmth = v),
-                      color: const Color(0xFFFF6B35),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-          // ── Show effects toggle (when hidden) ──
-          if (!_showEffects)
-            Positioned(
-              bottom: 165,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: GestureDetector(
-                  onTap: () => setState(() => _showEffects = true),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.auto_awesome, color: Color(0xFFFF007F), size: 15),
-                        SizedBox(width: 5),
-                        Text('Beauty', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      ],
-                    ),
+                    boxShadow: _beauty.isOff
+                        ? null
+                        : [BoxShadow(color: const Color(0xFFD946EF).withValues(alpha: 0.35), blurRadius: 14)],
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.face_retouching_natural,
+                          color: _beauty.isOff ? Colors.white70 : const Color(0xFFD946EF), size: 18),
+                      const SizedBox(width: 8),
+                      Text('Beauty: ${_beauty.label}',
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700)),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.chevron_right_rounded, color: Colors.white54, size: 18),
+                    ],
                   ),
                 ),
               ),
             ),
+          ),
 
           // ── GO LIVE button ──
           Positioned(
@@ -490,36 +323,4 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
       child: Icon(icon, color: Colors.white, size: 22),
     ),
   );
-
-  Widget _buildSlider({
-    required IconData icon,
-    required String label,
-    required double value,
-    required ValueChanged<double> onChanged,
-    required Color color,
-  }) {
-    return Row(
-      children: [
-        Icon(icon, color: color, size: 17),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 68,
-          child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-        ),
-        Expanded(
-          child: SliderTheme(
-            data: SliderThemeData(
-              activeTrackColor: color,
-              inactiveTrackColor: color.withValues(alpha: 0.2),
-              thumbColor: Colors.white,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
-              trackHeight: 3,
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-            ),
-            child: Slider(value: value, onChanged: onChanged),
-          ),
-        ),
-      ],
-    );
-  }
 }

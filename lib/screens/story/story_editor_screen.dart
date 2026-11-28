@@ -14,11 +14,10 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 
 // ── Enums ──────────────────────────────────────────────────────────────────────
-enum _Tool { none, text, draw, sticker, music, filter }
+enum _Tool { none, text, draw, sticker, music }
 
 enum TextDisplayStyle { plain, shadow, neon, box, outline }
 
-enum StoryFilterType { none, vivid, warm, cool, grayscale, fade }
 
 enum _OverlayKind { text, tag, sticker }
 
@@ -96,7 +95,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   _Overlay? _editingOverlay;
 
   // Filter
-  StoryFilterType _filter = StoryFilterType.none;
 
   // Music — now backed by the user-uploaded trending-audio library.
   String _musicTitle = '';
@@ -161,31 +159,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
 
   // Upload
   bool _isUploading = false;
-
-  // ── Filter matrices ────────────────────────────────────────────────────────
-  static const Map<StoryFilterType, List<double>> _filterMatrix = {
-    StoryFilterType.none: [
-      1, 0, 0, 0, 0,  0, 1, 0, 0, 0,  0, 0, 1, 0, 0,  0, 0, 0, 1, 0,
-    ],
-    StoryFilterType.vivid: [
-      1.3, 0,   0,   0, -15,  0,   1.3, 0,   0, -15,  0,   0,   1.3, 0, -15,  0, 0, 0, 1, 0,
-    ],
-    StoryFilterType.warm: [
-      1.2, 0,   0,   0, 10,  0, 1.0, 0,   0, 0,  0,   0,   0.8, 0, -10,  0, 0, 0, 1, 0,
-    ],
-    StoryFilterType.cool: [
-      0.8, 0,   0,   0, -5,  0, 1.0, 0,   0, 0,  0,   0,   1.3, 0, 10,   0, 0, 0, 1, 0,
-    ],
-    StoryFilterType.grayscale: [
-      0.33, 0.59, 0.11, 0, 0,  0.33, 0.59, 0.11, 0, 0,  0.33, 0.59, 0.11, 0, 0,  0, 0, 0, 1, 0,
-    ],
-    StoryFilterType.fade: [
-      0.8, 0.1, 0.1, 0, 25,  0.1, 0.8, 0.1, 0, 25,  0.1, 0.1, 0.8, 0, 25,  0, 0, 0, 1, 0,
-    ],
-  };
-
-  ColorFilter get _activeColorFilter =>
-      ColorFilter.matrix(_filterMatrix[_filter]!);
 
   @override
   void initState() {
@@ -398,7 +371,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
         musicUrl: _musicUrl.isNotEmpty ? _musicUrl : null,
         soundId: _soundId > 0 ? _soundId : null,
         tags: tags.isNotEmpty ? tags : null,
-        filterName: _filter != StoryFilterType.none ? _filter.name : null,
         textOverlays: textMeta.isNotEmpty ? jsonEncode(textMeta) : null,
       );
 
@@ -555,10 +527,9 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  // Media + filter
+                  // Media
                   if (widget.type == 'image')
-                    ColorFiltered(
-                      colorFilter: _activeColorFilter,
+                    SizedBox.expand(
                       // The sharp photo is shown uncropped/unstretched (contain).
                       // A blurred cover copy fills the letterbox area so there are
                       // no black bars — without cropping or distorting the photo
@@ -584,8 +555,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
                       ),
                     )
                   else if (widget.type == 'video' && _videoReady && _videoCtrl != null)
-                    ColorFiltered(
-                      colorFilter: _activeColorFilter,
+                    SizedBox.expand(
                       child: Center(
                         child: AspectRatio(
                           aspectRatio: _videoCtrl!.value.aspectRatio,
@@ -740,7 +710,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
       _Tool.draw    => _buildDrawPanel(),
       _Tool.sticker => _buildStickerPanel(),
       _Tool.music   => _buildMusicPanel(),
-      _Tool.filter  => _buildFilterPanel(),
       _             => const SizedBox.shrink(),
     };
   }
@@ -1087,75 +1056,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
     );
   }
 
-  // ── Filter panel ───────────────────────────────────────────────────────────
-  Widget _buildFilterPanel() {
-    final filters = [
-      (StoryFilterType.none, 'Normal'),
-      (StoryFilterType.vivid, 'Vivid'),
-      (StoryFilterType.warm, 'Warm'),
-      (StoryFilterType.cool, 'Cool'),
-      (StoryFilterType.grayscale, 'B&W'),
-      (StoryFilterType.fade, 'Fade'),
-    ];
-    return SizedBox(
-      height: 118,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: filters.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
-        itemBuilder: (_, i) {
-          final type = filters[i].$1;
-          final label = filters[i].$2;
-          final selected = _filter == type;
-          return GestureDetector(
-            onTap: () => setState(() => _filter = type),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 72,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: selected ? _cyan : Colors.white24,
-                      width: selected ? 2.5 : 1,
-                    ),
-                    boxShadow: selected
-                        ? [BoxShadow(color: _cyan.withValues(alpha: 0.4), blurRadius: 8)]
-                        : null,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: ColorFiltered(
-                      colorFilter: ColorFilter.matrix(_filterMatrix[type]!),
-                      child: widget.type == 'image'
-                          ? Image.file(widget.mediaFile, fit: BoxFit.cover)
-                          : Container(
-                              color: Colors.grey.shade800,
-                              child: const Center(
-                                  child: Icon(Icons.videocam_rounded,
-                                      color: Colors.white54, size: 28)),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(label,
-                    style: TextStyle(
-                      color: selected ? _cyan : Colors.white60,
-                      fontSize: 11,
-                      fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                    )),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   // ── Text compose overlay ───────────────────────────────────────────────────
   Widget _buildTextComposeOverlay() {
     const styles = [
@@ -1300,7 +1200,6 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
       (_Tool.draw,    Icons.brush_rounded,          'Draw',    _cyan),
       (_Tool.sticker, Icons.emoji_emotions_rounded, 'Sticker', _purple),
       (_Tool.music,   Icons.music_note_rounded,     'Music',   const Color(0xFFFF6B35)),
-      (_Tool.filter,  Icons.auto_awesome_rounded,   'Filter',  const Color(0xFF38EF7D)),
     ];
     return Container(
       padding: EdgeInsets.fromLTRB(

@@ -3,6 +3,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:zego_uikit_prebuilt_live_streaming/zego_uikit_prebuilt_live_streaming.dart';
 import 'package:zego_uikit_prebuilt_call/zego_uikit_prebuilt_call.dart';
 import 'package:zego_uikit_signaling_plugin/zego_uikit_signaling_plugin.dart';
+import 'package:love_vibe_pro/services/beauty_settings.dart';
 import 'video_call_provider.dart';
 import '../video_call_manager.dart';
 
@@ -148,6 +149,9 @@ class ZegoProvider implements VideoCallProvider {
             ZegoCallMenuBarButtonName.hangUpButton,
             ZegoCallMenuBarButtonName.toggleMicrophoneButton,
             ZegoCallMenuBarButtonName.switchCameraButton,
+            // Free built-in Zego beauty (the other caller sees it). Having
+            // the button makes UIKit start the effects engine before preview.
+            ZegoCallMenuBarButtonName.beautyEffectButton,
           ]
         : [
             ZegoCallMenuBarButtonName.toggleMicrophoneButton,
@@ -163,7 +167,16 @@ class ZegoProvider implements VideoCallProvider {
       callID: _callId,
       config: config,
       events: ZegoUIKitPrebuiltCallEvents(
+        // UIKit turns beauty on at Zego's defaults (50) when the effects
+        // engine starts; replace that with the user's own choice (Off unless
+        // they turned it on).
+        room: ZegoCallRoomEvents(onStateChanged: (state) {
+          if (isVideoCall && state.reason == ZegoRoomStateChangedReason.Logined) {
+            BeautySettings.applySaved();
+          }
+        }),
         onCallEnd: (event, defaultAction) {
+          if (isVideoCall) BeautySettings.saveFromZego();
           onCallEnded?.call();
         },
         onError: (error) {
@@ -254,7 +267,11 @@ class ZegoProvider implements VideoCallProvider {
 
     // 3. Hide Zego's default bottom bar and built-in message list entirely
     config.bottomMenuBar.showInRoomMessageButton = false;
-    config.bottomMenuBar.hostButtons = [];
+    // The bar stays hidden (height 0); listing the beauty button only makes
+    // UIKit start Zego's free beauty engine. Our own neon BeautySheet in the
+    // live room controls it.
+    config.bottomMenuBar.hostButtons = [ZegoLiveStreamingMenuBarButtonName.beautyEffectButton];
+    config.bottomMenuBar.coHostButtons = [ZegoLiveStreamingMenuBarButtonName.beautyEffectButton];
     config.bottomMenuBar.height = 0;
     config.inRoomMessage.visible = false;
 
@@ -372,6 +389,13 @@ class ZegoProvider implements VideoCallProvider {
       userName: _currentUserName,
       liveID: _callId,
       events: ZegoUIKitPrebuiltLiveStreamingEvents(
+        // Apply the saved beauty choice once in the room (UIKit starts it at
+        // Zego's default 50).
+        room: ZegoLiveStreamingRoomEvents(onStateChanged: (state) {
+          if (state.reason == ZegoRoomStateChangedReason.Logined) {
+            BeautySettings.applySaved();
+          }
+        }),
         onError: (error) {
           // Room-login failures (wrong app_id / app_sign, expired account)
           // fire here immediately — trigger provider fallback right away.

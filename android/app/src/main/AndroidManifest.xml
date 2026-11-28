@@ -83,9 +83,13 @@
               android:name="io.flutter.embedding.android.SplashScreenDrawable"
               android:resource="@drawable/launch_background"
               />
+            <!-- Impeller is needed for the camera looks preview (ImageFilter.shader,
+                 lib/camera_fx). If a screen breaks on some phone, set this back to
+                 false: the preview then falls back to a color matrix and posts are
+                 still baked exactly by the server. -->
             <meta-data
               android:name="io.flutter.embedding.android.EnableImpeller"
-              android:value="false" />
+              android:value="true" />
             <!-- Flutter's own deep linking (on by default since 3.27) swallows
                  the URL before app_links/DeepLinkService can route it. -->
             <meta-data

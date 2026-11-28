@@ -1498,12 +1498,14 @@ class ApiService {
     bool muteAudio = false,
     bool subscriberOnly = false,
     String? thumbnailPath,
+    Map<String, String>? fx, // camera look the server bakes in (filter_id, ...)
   }) async {
     final dio = await _ensureInitializedDio();
     try {
       final fileName = mediaFile.path.split('/').last.split('\\').last;
       final formData = FormData.fromMap({
         'action': 'create',
+        ...?fx,
         'caption': caption,
         'type': type,
         if (hashtags != null && hashtags.isNotEmpty) 'hashtags': hashtags,

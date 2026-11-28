@@ -10,8 +10,14 @@ import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
+import 'package:love_vibe_pro/camera_fx/face_tracker.dart';
+import 'package:love_vibe_pro/camera_fx/fx_view.dart';
+import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
+import 'package:love_vibe_pro/camera_fx/photo_composer.dart';
+import 'package:love_vibe_pro/camera_fx/stickers.dart';
 
-/// TikTok-style camera recorder with filters and sound selection.
+/// Camera for reels (video) and photo posts: color looks, skin smoothing,
+/// face stickers (photo mode) and sound selection.
 class VideoRecorderScreen extends StatefulWidget {
   /// Sound name pre-selected (e.g. from "Use This Sound" flow).
   final String? initialSoundName;
@@ -40,729 +46,18 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   int _recordingSeconds = 0;
   Timer? _recordingTimer;
   String? _selectedSoundName;
-  int _selectedFilterIndex = 0;
-  int _filterCategory = 0;
-
-  // ── Filter category groups ─────────────────────────────────────────────────
-  static const List<List<int>> _filterGroups = [
-    [0, 8, 12, 17, 18, 24, 27],     // Beauty
-    [1, 2, 3, 20, 26, 16, 10],      // Color
-    [7, 4, 5, 13, 21, 19, 22, 23],  // Cinematic
-    [6, 14, 15, 9, 11, 28, 25],     // FX
-  ];
-  static const List<String> _filterCategoryLabels = ['Beauty', 'Color', 'Cinematic', 'FX'];
-  static const List<String> _filterCategoryEmoji = ['✨', '🎨', '🎬', '⚡'];
-  static const List<List<Color>> _filterCategoryColors = [
-    [Color(0xFFFF007F), Color(0xFFFF69B4)],
-    [Color(0xFF3B82F6), Color(0xFF8B5CF6)],
-    [Color(0xFF1C1C1E), Color(0xFF6B7280)],
-    [Color(0xFF00C6FF), Color(0xFF00FF88)],
-  ];
-
-  // ── Filters (TikTok-style advanced) ───────────────────────────────────────
-  static const List<_FilterDef> _filters = [
-    _FilterDef('None', null),
-    // Vivid – boosted saturation
-    _FilterDef(
-        'Vivid',
-        ColorFilter.matrix([
-          1.4,
-          0,
-          0,
-          0,
-          -20,
-          0,
-          1.4,
-          0,
-          0,
-          -20,
-          0,
-          0,
-          1.4,
-          0,
-          -20,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Warm – golden hour
-    _FilterDef(
-        'Warm',
-        ColorFilter.matrix([
-          1.2,
-          0.1,
-          0,
-          0,
-          10,
-          0,
-          1.0,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0.8,
-          0,
-          -5,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Cool – blue tint
-    _FilterDef(
-        'Cool',
-        ColorFilter.matrix([
-          0.8,
-          0,
-          0.1,
-          0,
-          -5,
-          0,
-          0.9,
-          0.1,
-          0,
-          0,
-          0.1,
-          0,
-          1.2,
-          0,
-          10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // B&W – classic monochrome
-    _FilterDef(
-        'B&W',
-        ColorFilter.matrix([
-          0.33,
-          0.59,
-          0.11,
-          0,
-          0,
-          0.33,
-          0.59,
-          0.11,
-          0,
-          0,
-          0.33,
-          0.59,
-          0.11,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Vintage – faded film look
-    _FilterDef(
-        'Vintage',
-        ColorFilter.matrix([
-          0.9,
-          0.1,
-          0.1,
-          0,
-          15,
-          0.1,
-          0.8,
-          0.1,
-          0,
-          10,
-          0.1,
-          0.1,
-          0.7,
-          0,
-          5,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Neon – cyberpunk glow
-    _FilterDef(
-        'Neon',
-        ColorFilter.matrix([
-          1.0,
-          0,
-          0.3,
-          0,
-          20,
-          0,
-          0.8,
-          0.3,
-          0,
-          -10,
-          0.3,
-          0,
-          1.3,
-          0,
-          10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Drama – high contrast dark
-    _FilterDef(
-        'Drama',
-        ColorFilter.matrix([
-          1.1,
-          0,
-          0,
-          0,
-          -15,
-          0,
-          0.9,
-          0,
-          0,
-          -10,
-          0,
-          0,
-          0.8,
-          0,
-          -20,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Rosy – pink beauty filter (TikTok "Beauty")
-    _FilterDef(
-        'Rosy',
-        ColorFilter.matrix([
-          1.1,
-          0.05,
-          0.05,
-          0,
-          10,
-          0,
-          0.95,
-          0.05,
-          0,
-          5,
-          0,
-          0,
-          0.9,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Fade – matte/faded look (TikTok "Fade")
-    _FilterDef(
-        'Fade',
-        ColorFilter.matrix([
-          0.85,
-          0,
-          0,
-          0,
-          30,
-          0,
-          0.85,
-          0,
-          0,
-          30,
-          0,
-          0,
-          0.85,
-          0,
-          30,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Sunset – orange-red tones
-    _FilterDef(
-        'Sunset',
-        ColorFilter.matrix([
-          1.3,
-          0.1,
-          0,
-          0,
-          20,
-          0,
-          0.9,
-          0,
-          0,
-          -5,
-          0,
-          0,
-          0.7,
-          0,
-          -10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Forest – green nature tones
-    _FilterDef(
-        'Forest',
-        ColorFilter.matrix([
-          0.8,
-          0,
-          0,
-          0,
-          -5,
-          0.1,
-          1.1,
-          0.1,
-          0,
-          10,
-          0,
-          0,
-          0.8,
-          0,
-          -5,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Glam – bright high-key (TikTok "Glam")
-    _FilterDef(
-        'Glam',
-        ColorFilter.matrix([
-          1.15,
-          0,
-          0,
-          0,
-          15,
-          0,
-          1.15,
-          0,
-          0,
-          15,
-          0,
-          0,
-          1.15,
-          0,
-          15,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Moody – desaturated dark (TikTok "Moody")
-    _FilterDef(
-        'Moody',
-        ColorFilter.matrix([
-          0.7,
-          0.1,
-          0.1,
-          0,
-          -10,
-          0.1,
-          0.7,
-          0.1,
-          0,
-          -10,
-          0.1,
-          0.1,
-          0.7,
-          0,
-          -10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Sepia – warm brown tones
-    _FilterDef(
-        'Sepia',
-        ColorFilter.matrix([
-          0.393,
-          0.769,
-          0.189,
-          0,
-          0,
-          0.349,
-          0.686,
-          0.168,
-          0,
-          0,
-          0.272,
-          0.534,
-          0.131,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Invert – negative (TikTok "Invert")
-    _FilterDef(
-        'Invert',
-        ColorFilter.matrix([
-          -1,
-          0,
-          0,
-          0,
-          255,
-          0,
-          -1,
-          0,
-          0,
-          255,
-          0,
-          0,
-          -1,
-          0,
-          255,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Pop – punchy vibrant (TikTok "Pop")
-    _FilterDef(
-        'Pop',
-        ColorFilter.matrix([
-          1.5,
-          0,
-          0,
-          0,
-          -30,
-          0,
-          1.4,
-          0,
-          0,
-          -20,
-          0,
-          0,
-          1.3,
-          0,
-          -10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Soft – gentle beauty glow (TikTok "Soft")
-    _FilterDef(
-        'Soft',
-        ColorFilter.matrix([
-          1.05,
-          0.02,
-          0.02,
-          0,
-          8,
-          0.02,
-          1.05,
-          0.02,
-          0,
-          8,
-          0.02,
-          0.02,
-          1.05,
-          0,
-          8,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Cream – warm creamy skin tone (TikTok "Cream")
-    _FilterDef(
-        'Cream',
-        ColorFilter.matrix([
-          1.1,
-          0.05,
-          0,
-          0,
-          12,
-          0.05,
-          1.05,
-          0,
-          0,
-          8,
-          0,
-          0,
-          0.95,
-          0,
-          5,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Lomo – dark vignette feel (TikTok "Lomo")
-    _FilterDef(
-        'Lomo',
-        ColorFilter.matrix([
-          1.2,
-          0,
-          0,
-          0,
-          -25,
-          0,
-          1.0,
-          0,
-          0,
-          -15,
-          0,
-          0,
-          0.9,
-          0,
-          -10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Aqua – blue-green ocean (TikTok "Aqua")
-    _FilterDef(
-        'Aqua',
-        ColorFilter.matrix([
-          0.85,
-          0,
-          0.15,
-          0,
-          5,
-          0.1,
-          1.0,
-          0.1,
-          0,
-          10,
-          0.15,
-          0,
-          1.1,
-          0,
-          15,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Retro – 90s film look (TikTok "Retro")
-    _FilterDef(
-        'Retro',
-        ColorFilter.matrix([
-          1.0,
-          0.1,
-          0,
-          0,
-          5,
-          0,
-          0.9,
-          0.1,
-          0,
-          0,
-          0,
-          0.1,
-          0.8,
-          0,
-          -5,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // VHS – analog glitch feel (TikTok "VHS")
-    _FilterDef(
-        'VHS',
-        ColorFilter.matrix([
-          1.1,
-          0.05,
-          -0.05,
-          0,
-          0,
-          -0.05,
-          1.0,
-          0.05,
-          0,
-          5,
-          0.05,
-          -0.05,
-          1.1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Noir – high contrast B&W (TikTok "Noir")
-    _FilterDef(
-        'Noir',
-        ColorFilter.matrix([
-          0.5,
-          0.5,
-          0.5,
-          0,
-          -30,
-          0.5,
-          0.5,
-          0.5,
-          0,
-          -30,
-          0.5,
-          0.5,
-          0.5,
-          0,
-          -30,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Peach – warm peachy glow (TikTok "Peach")
-    _FilterDef(
-        'Peach',
-        ColorFilter.matrix([
-          1.2,
-          0.1,
-          0,
-          0,
-          15,
-          0,
-          1.0,
-          0,
-          0,
-          5,
-          0,
-          0,
-          0.85,
-          0,
-          -5,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Cyber – neon green/pink (TikTok "Cyber")
-    _FilterDef(
-        'Cyber',
-        ColorFilter.matrix([
-          1.2,
-          0,
-          0.2,
-          0,
-          10,
-          0,
-          1.0,
-          0.2,
-          0,
-          0,
-          0.2,
-          0,
-          1.2,
-          0,
-          10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Golden – rich golden hour (TikTok "Golden")
-    _FilterDef(
-        'Golden',
-        ColorFilter.matrix([
-          1.3,
-          0.15,
-          0,
-          0,
-          20,
-          0,
-          1.1,
-          0,
-          0,
-          10,
-          0,
-          0,
-          0.7,
-          0,
-          -10,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // Pastel – soft pastel tones (TikTok "Pastel")
-    _FilterDef(
-        'Pastel',
-        ColorFilter.matrix([
-          1.0,
-          0.1,
-          0.1,
-          0,
-          15,
-          0.1,
-          1.0,
-          0.1,
-          0,
-          15,
-          0.1,
-          0.1,
-          1.0,
-          0,
-          15,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-    // HDR – high dynamic range punch (TikTok "HDR")
-    _FilterDef(
-        'HDR',
-        ColorFilter.matrix([
-          1.3,
-          0,
-          0,
-          0,
-          -20,
-          0,
-          1.2,
-          0,
-          0,
-          -10,
-          0,
-          0,
-          1.1,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ])),
-  ];
+  // ── Camera FX (lib/camera_fx) ──────────────────────────────────────────
+  // Look + smoothing are previewed with the shader and baked in for real:
+  // by the server for videos, by PhotoComposer for photos.
+  FxSettings _fx = FxSettings.none;
+  bool _showAdjust = false; // smooth / strength sliders
+  bool _photoMode = false; // Video | Photo
+  String? _stickerId; // photo mode only
+  final FaceTracker _faceTracker = FaceTracker();
+  FaceAnchors? _face;
+  bool _capturing = false;
+  String? _flashName; // look name shown briefly after a change
+  Timer? _flashTimer;
 
   // ── Trending sounds (loaded from reels) ───────────────────────────────────
   List<Map<String, String>> _soundItems = []; // {name, url}
@@ -805,6 +100,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     WidgetsBinding.instance.removeObserver(this);
     _recordingTimer?.cancel();
     _countdownTimer?.cancel();
+    _faceTracker.close();
+    _flashTimer?.cancel();
     _controller?.dispose();
     _bgSoundPlayer.dispose();
     _tickPlayer.dispose();
@@ -820,9 +117,11 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       // dispose it a second time on resume.
       final ctrl = _controller;
       if (ctrl != null) {
+        _faceTracker.stop();
         setState(() {
           _controller = null;
           _cameraReady = false;
+          _face = null;
         });
         ctrl.dispose();
       }
@@ -855,6 +154,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       }
 
       // Dispose old controller BEFORE creating new one to avoid resource conflicts
+      await _faceTracker.stop();
       final old = _controller;
       _controller = null;
       await old?.dispose();
@@ -878,6 +178,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
         _cameraReady = true;
         _frontCamera = _cameras[idx].lensDirection == CameraLensDirection.front;
       });
+      _syncTracking();
     } catch (e) {
       // If front camera fails, try back camera as fallback
       if (cameraIndex == 1 && _cameras.isNotEmpty) {
@@ -1036,6 +337,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
             soundName: _selectedSoundName,
             soundId: _selectedSoundId,
             thumbnailPath: thumbnailPath,
+            fx: _fx.isIdentity ? null : _fx,
           ),
         ),
       );
@@ -1103,12 +405,12 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   /// StackFit.expand gets stretched to the screen's aspect ratio.
   Widget _buildCoverPreview(CameraController ctrl) {
     final size = ctrl.value.previewSize; // landscape: width > height
-    Widget preview = CameraPreview(ctrl);
-    if (_selectedFilterIndex != 0) {
-      preview = ColorFiltered(
-        colorFilter: _filters[_selectedFilterIndex].filter!,
-        child: preview,
-      );
+    Widget preview = FxView(fx: _fx, child: CameraPreview(ctrl));
+    if (_photoMode && _stickerId != null) {
+      preview = Stack(fit: StackFit.expand, children: [
+        preview,
+        CustomPaint(painter: FaceStickerPainter(_stickerId, _face)),
+      ]);
     }
     if (size == null) return preview;
     return ClipRect(
@@ -1137,9 +439,16 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Camera preview with selected filter
+          // Camera preview with the selected look (swipe to change it)
           if (_cameraReady && _controller != null)
-            _buildCoverPreview(_controller!)
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragEnd: (d) {
+                final v = d.primaryVelocity ?? 0;
+                if (v.abs() > 250) _cycleLook(v < 0 ? 1 : -1);
+              },
+              child: _buildCoverPreview(_controller!),
+            )
           else
             const Center(
                 child: CircularProgressIndicator(color: Color(0xFFFF007F))),
@@ -1169,6 +478,35 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           // Countdown overlay
           if (_isCountingDown) _buildCountdownOverlay(),
 
+          // Look name, shown briefly after a change
+          if (_flashName != null)
+            Positioned(
+              top: MediaQuery.of(context).size.height * 0.36,
+              left: 0,
+              right: 0,
+              child: IgnorePointer(
+                child: Text(
+                  _flashName!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 30,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 12)],
+                  ),
+                ),
+              ),
+            ),
+
+          if (_capturing)
+            const Positioned.fill(
+              child: ColoredBox(
+                color: Colors.black54,
+                child: Center(child: CircularProgressIndicator(color: Color(0xFFFF007F))),
+              ),
+            ),
+
           // Filter strip + record button at bottom — hidden when sound picker open
           if (!_showSoundPicker)
             Positioned(
@@ -1178,9 +516,18 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildFilterStrip(),
-                  const SizedBox(height: 24),
+                  if (_showAdjust && !_isRecording) _buildAdjustPanel(),
+                  if (_photoMode && !_isRecording) ...[
+                    _buildStickerStrip(),
+                    const SizedBox(height: 10),
+                  ],
+                  if (!_isRecording) _buildFilterStrip(),
+                  const SizedBox(height: 18),
                   _buildRecordRow(),
+                  if (!_isRecording && !_isCountingDown) ...[
+                    const SizedBox(height: 14),
+                    _buildModeSwitch(),
+                  ],
                 ],
               ),
             ),
@@ -1248,6 +595,8 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
             ),
           ),
 
+          const SizedBox(width: 12),
+          _adjustBtn(),
           const SizedBox(width: 12),
           _timerBtn(),
           const SizedBox(width: 12),
@@ -1360,179 +709,314 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     );
   }
 
-  // ── Filter strip ───────────────────────────────────────────────────────────
+  // ── Camera FX: looks, adjust sliders, stickers, modes ─────────────────────
+
+  static const _pink = Color(0xFFFF007F);
+  static const _purple = Color(0xFFD946EF);
+  static const _cyan = Color(0xFF06B6D4);
+
+  /// Original + every look, in strip order.
+  List<String?> get _lookIds => [null, ...CameraFx.presets.map((p) => p.id)];
+
+  void _selectLook(String? id) {
+    HapticFeedback.selectionClick();
+    setState(() => _fx = _fx.copyWith(lutId: id, clearLut: id == null));
+    _flash(id == null ? 'Original' : (CameraFx.byId(id)?.name ?? ''));
+  }
+
+  void _cycleLook(int dir) {
+    final ids = _lookIds;
+    final i = ids.indexOf(_fx.lutId);
+    final next = (i + dir).clamp(0, ids.length - 1);
+    if (next != i) _selectLook(ids[next]);
+  }
+
+  void _flash(String name) {
+    _flashTimer?.cancel();
+    setState(() => _flashName = name);
+    _flashTimer = Timer(const Duration(milliseconds: 900), () {
+      if (mounted) setState(() => _flashName = null);
+    });
+  }
+
+  /// Face tracking only runs in photo mode with a sticker picked.
+  Future<void> _syncTracking() async {
+    final ctrl = _controller;
+    final want = _photoMode && _stickerId != null && ctrl != null && _cameraReady && !_isRecording;
+    if (want && !_faceTracker.running) {
+      await _faceTracker.start(ctrl, (f) {
+        if (mounted) setState(() => _face = f);
+      });
+    } else if (!want && _faceTracker.running) {
+      await _faceTracker.stop();
+      if (mounted) setState(() => _face = null);
+    }
+  }
+
+  void _setPhotoMode(bool photo) {
+    if (photo == _photoMode || _isRecording) return;
+    HapticFeedback.selectionClick();
+    setState(() => _photoMode = photo);
+    _syncTracking();
+  }
+
+  void _selectSticker(String? id) {
+    HapticFeedback.selectionClick();
+    setState(() => _stickerId = id);
+    _syncTracking();
+  }
+
+  Future<void> _takePhoto() async {
+    final ctrl = _controller;
+    if (ctrl == null || !_cameraReady || _capturing) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _capturing = true);
+    try {
+      await _faceTracker.stop(); // some devices can't stream and shoot at once
+      final shot = await ctrl.takePicture();
+      final out = await PhotoComposer.compose(
+        inputPath: shot.path,
+        fx: _fx,
+        mirror: _frontCamera,
+        stickerId: _stickerId,
+        tracker: _faceTracker,
+      );
+      if (!mounted) return;
+      setState(() => _capturing = false);
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PublishPostScreen(mediaType: 'photo', mediaPath: out),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => _capturing = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not take the photo. Try again.')),
+        );
+      }
+    } finally {
+      if (mounted) _syncTracking();
+    }
+  }
+
+  Widget _adjustBtn() {
+    final active = _showAdjust || _fx.smooth > 0;
+    return GestureDetector(
+      onTap: () {
+        HapticFeedback.selectionClick();
+        setState(() => _showAdjust = !_showAdjust);
+      },
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: active ? _purple.withValues(alpha: 0.25) : Colors.black45,
+          shape: BoxShape.circle,
+          border: Border.all(color: active ? _purple : Colors.white24),
+        ),
+        child: Icon(Icons.face_retouching_natural,
+            color: active ? _purple : Colors.white, size: 20),
+      ),
+    );
+  }
+
+  Widget _buildAdjustPanel() {
+    Widget row(String label, IconData icon, double value, ValueChanged<double> onChanged, {bool enabled = true}) {
+      return Row(
+        children: [
+          Icon(icon, color: enabled ? Colors.white : Colors.white30, size: 18),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 64,
+            child: Text(label,
+                style: TextStyle(
+                    color: enabled ? Colors.white : Colors.white30,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700)),
+          ),
+          Expanded(
+            child: SliderTheme(
+              data: SliderTheme.of(context).copyWith(
+                trackHeight: 3,
+                activeTrackColor: _pink,
+                inactiveTrackColor: Colors.white24,
+                thumbColor: Colors.white,
+                overlayColor: _pink.withValues(alpha: 0.2),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              ),
+              child: Slider(value: value, onChanged: enabled ? onChanged : null),
+            ),
+          ),
+          SizedBox(
+            width: 34,
+            child: Text('${(value * 100).round()}',
+                textAlign: TextAlign.right,
+                style: TextStyle(color: enabled ? Colors.white70 : Colors.white24, fontSize: 12)),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _purple.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          row('Smooth', Icons.face_retouching_natural, _fx.smooth,
+              (v) => setState(() => _fx = _fx.copyWith(smooth: v))),
+          row('Strength', Icons.tune, _fx.intensity,
+              (v) => setState(() => _fx = _fx.copyWith(intensity: v)),
+              enabled: _fx.hasLut),
+        ],
+      ),
+    );
+  }
 
   Widget _buildFilterStrip() {
-    final catColors = _filterCategoryColors[_filterCategory];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // ── Category tabs ──
-        SizedBox(
-          height: 32,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _filterCategoryLabels.length,
-            itemBuilder: (context, catIdx) {
-              final sel = catIdx == _filterCategory;
-              final cc = _filterCategoryColors[catIdx];
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _filterCategory = catIdx);
-                },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  margin: const EdgeInsets.only(right: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    gradient: sel
-                        ? LinearGradient(
-                            colors: [cc[0], cc[1]],
-                          )
-                        : null,
-                    color: sel ? null : Colors.white12,
-                    border: Border.all(
-                      color: sel ? Colors.transparent : Colors.white24,
-                      width: 1,
+    final ids = _lookIds;
+    return SizedBox(
+      height: 92,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: ids.length,
+        itemBuilder: (context, i) {
+          final id = ids[i];
+          final preset = CameraFx.byId(id);
+          final selected = _fx.lutId == id;
+          return GestureDetector(
+            onTap: () => _selectLook(id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    width: selected ? 64 : 58,
+                    height: selected ? 64 : 58,
+                    padding: EdgeInsets.all(selected ? 3 : 1.5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: selected
+                          ? const SweepGradient(colors: [_pink, _purple, _cyan, _pink])
+                          : null,
+                      color: selected ? null : Colors.white24,
+                      boxShadow: selected
+                          ? [BoxShadow(color: _pink.withValues(alpha: 0.55), blurRadius: 14)]
+                          : null,
+                    ),
+                    child: ClipOval(
+                      child: Image.asset(
+                        preset?.thumb ?? 'assets/luts/thumbs/original.jpg',
+                        fit: BoxFit.cover,
+                        cacheWidth: 160,
+                      ),
                     ),
                   ),
-                  child: Text(
-                    '${_filterCategoryEmoji[catIdx]} ${_filterCategoryLabels[catIdx]}',
+                  const SizedBox(height: 5),
+                  Text(
+                    preset?.name ?? 'Original',
                     style: TextStyle(
-                      color: sel ? Colors.white : Colors.white70,
-                      fontSize: 12,
-                      fontWeight:
-                          sel ? FontWeight.w700 : FontWeight.w400,
+                      color: selected ? Colors.white : Colors.white70,
+                      fontSize: 11,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w500,
+                      shadows: const [Shadow(color: Colors.black87, blurRadius: 6)],
                     ),
                   ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildStickerStrip() {
+    final items = <FaceSticker?>[null, ...kFaceStickers];
+    return SizedBox(
+      height: 62,
+      child: ListView.builder(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: items.length,
+        itemBuilder: (context, i) {
+          final st = items[i];
+          final selected = _stickerId == st?.id;
+          return GestureDetector(
+            onTap: () => _selectSticker(st?.id),
+            child: Container(
+              width: 54,
+              height: 54,
+              margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: selected ? _cyan : Colors.white24,
+                  width: selected ? 2 : 1,
                 ),
-              );
-            },
+                boxShadow: selected
+                    ? [BoxShadow(color: _cyan.withValues(alpha: 0.5), blurRadius: 12)]
+                    : null,
+              ),
+              child: st == null
+                  ? const Icon(Icons.block, color: Colors.white54, size: 22)
+                  : ClipRRect(
+                      borderRadius: BorderRadius.circular(15),
+                      child: CustomPaint(painter: StickerChipPainter(st.id)),
+                    ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildModeSwitch() {
+    Widget tab(String label, bool photo) {
+      final on = _photoMode == photo;
+      return GestureDetector(
+        onTap: () => _setPhotoMode(photo),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            color: on ? Colors.white : Colors.transparent,
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: on ? Colors.black : Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+            ),
           ),
         ),
-        const SizedBox(height: 8),
-        // ── Filter portrait cards ──
-        SizedBox(
-          height: 90,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: _filterGroups[_filterCategory].length,
-            itemBuilder: (context, idx) {
-              final filterIdx = _filterGroups[_filterCategory][idx];
-              final f = _filters[filterIdx];
-              final selected = filterIdx == _selectedFilterIndex;
-              return GestureDetector(
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  setState(() => _selectedFilterIndex = filterIdx);
-                },
-                child: Container(
-                  margin: const EdgeInsets.only(right: 10),
-                  width: 52,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: 52,
-                            height: 68,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: selected ? catColors[0] : Colors.white24,
-                                width: selected ? 2.5 : 1,
-                              ),
-                              boxShadow: selected
-                                  ? [
-                                      BoxShadow(
-                                        color: catColors[0].withValues(alpha: 0.5),
-                                        blurRadius: 14,
-                                      ),
-                                    ]
-                                  : null,
-                            ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(10),
-                              child: f.filter != null
-                                  ? ColorFiltered(
-                                      colorFilter: f.filter!,
-                                      child: Container(
-                                        decoration: const BoxDecoration(
-                                          gradient: LinearGradient(
-                                            begin: Alignment.topCenter,
-                                            end: Alignment.bottomCenter,
-                                            colors: [
-                                              Color(0xFFFF6B9D),
-                                              Color(0xFF7C3AED),
-                                              Color(0xFF1E3A8A),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                  : Container(
-                                      decoration: const BoxDecoration(
-                                        gradient: LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [
-                                            Color(0xFF2D2D2D),
-                                            Color(0xFF111111),
-                                          ],
-                                        ),
-                                      ),
-                                      child: const Center(
-                                        child: Icon(Icons.wb_sunny_outlined,
-                                            color: Colors.white60, size: 22),
-                                      ),
-                                    ),
-                            ),
-                          ),
-                          if (selected)
-                            Positioned(
-                              top: 4,
-                              right: 4,
-                              child: Container(
-                                width: 18,
-                                height: 18,
-                                decoration: BoxDecoration(
-                                  color: catColors[0],
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(Icons.check,
-                                    color: Colors.white, size: 12),
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        f.name,
-                        style: TextStyle(
-                          color: selected ? catColors[0] : Colors.white70,
-                          fontSize: 10,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w400,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-      ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [tab('VIDEO', false), tab('PHOTO', true)],
+      ),
     );
   }
 
@@ -1558,7 +1042,30 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
               : const SizedBox.shrink(),
         ),
 
-        // Record button
+        // Shutter in photo mode, record button in video mode
+        if (_photoMode)
+          GestureDetector(
+            onTap: _capturing ? null : _takePhoto,
+            child: Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 4),
+              ),
+              child: Center(
+                child: Container(
+                  width: 60,
+                  height: 60,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [Colors.white, Color(0xFFF3E8FF)]),
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
         GestureDetector(
           onTap: _toggleRecording,
           child: AnimatedContainer(
@@ -1829,12 +1336,4 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       ),
     );
   }
-}
-
-// ── Data classes ──────────────────────────────────────────────────────────────
-
-class _FilterDef {
-  final String name;
-  final ColorFilter? filter;
-  const _FilterDef(this.name, this.filter);
 }

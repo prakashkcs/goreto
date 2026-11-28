@@ -7,6 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/camera_fx/fx_view.dart';
+import 'package:love_vibe_pro/camera_fx/lut_filters.dart';
 
 class PublishPostScreen extends StatefulWidget {
   final String mediaType;
@@ -20,6 +22,10 @@ class PublishPostScreen extends StatefulWidget {
   /// letting the server pick a random frame.
   final String? thumbnailPath;
 
+  /// Camera look picked in the recorder. Previewed here and baked into the
+  /// video by the server on upload.
+  final FxSettings? fx;
+
   const PublishPostScreen({
     super.key,
     required this.mediaType,
@@ -28,6 +34,7 @@ class PublishPostScreen extends StatefulWidget {
     this.soundName,
     this.soundId,
     this.thumbnailPath,
+    this.fx,
   });
 
   @override
@@ -415,6 +422,7 @@ class _PublishPostScreenState extends State<PublishPostScreen>
           muteAudio: soundTitle.isNotEmpty,
           subscriberOnly: _subscriberOnly,
           thumbnailPath: thumbPath,
+          fx: widget.fx?.toUploadFields(),
         );
       }
 
@@ -585,7 +593,10 @@ class _PublishPostScreenState extends State<PublishPostScreen>
                           child: SizedBox(
                             width: _videoController!.value.size.width,
                             height: _videoController!.value.size.height,
-                            child: VideoPlayer(_videoController!),
+                            child: FxView(
+                              fx: widget.fx ?? FxSettings.none,
+                              child: VideoPlayer(_videoController!),
+                            ),
                           ),
                         )
                       : Container(
@@ -1358,13 +1369,27 @@ class _PublishPostScreenState extends State<PublishPostScreen>
               ),
             ),
             child: _isPublishing
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      color: Colors.white,
-                      strokeWidth: 2.5,
-                    ),
+                ? Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.5,
+                        ),
+                      ),
+                      // The server bakes the camera look in while we wait.
+                      if (widget.fx != null && !widget.fx!.isIdentity) ...[
+                        const SizedBox(width: 12),
+                        const Text('Uploading & applying filter…',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700)),
+                      ],
+                    ],
                   )
                 : const Row(
                     mainAxisAlignment: MainAxisAlignment.center,

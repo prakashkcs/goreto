@@ -15,6 +15,39 @@ require_once __DIR__ . '/../../admin/_cascade.php';
 require_once __DIR__ . '/auth_middleware.php';
 $config = require __DIR__ . '/../../config/config.php';
 
+/**
+ * A copy of a camera-look cube mixed with identity at $strength (0..1), so
+ * ffmpeg needs one lut3d pass. Cached per look and 5% step. Returns the path
+ * or null.
+ */
+function goreto_fx_cube(string $src, string $id, float $strength): ?string
+{
+    $s = round($strength * 20) / 20;
+    $dir = sys_get_temp_dir() . '/goreto_luts';
+    $dst = sprintf('%s/%s_%03d.cube', $dir, $id, (int) round($s * 100));
+    if (is_file($dst) && filemtime($dst) >= filemtime($src)) return $dst;
+    if (!is_dir($dir) && !@mkdir($dir, 0775, true)) return null;
+    $lines = @file($src, FILE_IGNORE_NEW_LINES);
+    if (!$lines) return null;
+    $n = 0; $head = []; $rows = [];
+    foreach ($lines as $l) {
+        if (preg_match('/^LUT_3D_SIZE\s+(\d+)/', $l, $m)) { $n = (int) $m[1]; $head[] = $l; continue; }
+        if (preg_match('/^\s*([0-9.eE+-]+)\s+([0-9.eE+-]+)\s+([0-9.eE+-]+)\s*$/', $l, $m)) { $rows[] = [(float) $m[1], (float) $m[2], (float) $m[3]]; continue; }
+        if ($rows === []) $head[] = $l;
+    }
+    if ($n < 2 || count($rows) !== $n * $n * $n) return null;
+    $out = implode("\n", $head) . "\n";
+    $d = $n - 1;
+    foreach ($rows as $i => [$r, $g, $b]) {   // red varies fastest
+        $ir = ($i % $n) / $d; $ig = (intdiv($i, $n) % $n) / $d; $ib = intdiv($i, $n * $n) / $d;
+        $out .= sprintf("%.6f %.6f %.6f\n", $ir + ($r - $ir) * $s, $ig + ($g - $ig) * $s, $ib + ($b - $ib) * $s);
+    }
+    $tmp = $dst . '.' . getmypid();
+    if (@file_put_contents($tmp, $out) === false) return null;
+    @rename($tmp, $dst);
+    return $dst;
+}
+
 function out_json(int $code, array $payload): void
 {
   http_response_code($code);
@@ -545,7 +578,53 @@ try {
     // (instant, no re-encode): move the index to the front. Step 2 (background,
     // low priority): re-encode to <=720p H.264 ~2.5 Mbps and swap it in
     // atomically, only if smaller.
+    // Camera look chosen in the app (lib/camera_fx): bake it in now with the
+    // same LUT the app previewed (assets/luts/<id>.cube, made together with
+    // the app's PNG by tools/luts/make_luts.py) and the same skin smoothing.
+    // One synchronous encode replaces both steps below; reels are <= 60 s.
+    $fxDone = false;
     if ($savedFilePath !== '' && file_exists($savedFilePath)
+        && in_array(strtolower($ext ?? ''), ['mp4', 'mov', 'm4v'], true)) {
+      $fxId = preg_replace('/[^a-z_]/', '', strtolower((string) ($_POST['filter_id'] ?? '')));
+      $fxLut = $fxId !== '' ? realpath(__DIR__ . '/../../assets/luts/' . $fxId . '.cube') : false;
+      $fxStrength = max(0.0, min(1.0, (float) ($_POST['filter_strength'] ?? 0.8)));
+      $fxSmooth = max(0.0, min(1.0, (float) ($_POST['smooth'] ?? 0)));
+      $useLut = $fxLut && $fxStrength > 0.01;
+      $useSmooth = $fxSmooth > 0.01;
+      // Strength is baked into a cached copy of the cube (look mixed with
+      // identity): one lut3d pass instead of split+blend, ~3x faster.
+      if ($useLut && $fxStrength < 0.995) {
+        $fxLut = goreto_fx_cube($fxLut, $fxId, $fxStrength) ?: false;
+        $useLut = (bool) $fxLut;
+      }
+      if ($useLut || $useSmooth) {
+        $vf = "scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)'";
+        if ($useSmooth) {
+          // Matches shaders/camera_fx.frag smoothSkin() at 1280 px long side.
+          $vf .= sprintf(',bilateral=sigmaS=%.2f:sigmaR=%.3f', 1.5 + 3.0 * $fxSmooth, 0.05 + 0.07 * $fxSmooth);
+        }
+        if ($useLut) {
+          $vf .= ',format=rgb24,lut3d=file=' . $fxLut . ':interp=tetrahedral';
+        }
+        $vf .= ',format=yuv420p';
+        $fxTmp = $savedFilePath . '.fx.mp4';
+        $fxOut = [];
+        exec('ffmpeg -y -v error -filter_threads 4 -i ' . escapeshellarg($savedFilePath)
+           . ' -vf ' . escapeshellarg($vf) . ' -map 0:v:0 -map "0:a?"'
+           . ' -c:v libx264 -preset veryfast -crf 24 -maxrate 2500k -bufsize 5000k'
+           . ' -c:a aac -b:a 128k -movflags +faststart ' . escapeshellarg($fxTmp) . ' 2>&1', $fxOut, $fxRc);
+        if ($fxRc === 0 && file_exists($fxTmp) && filesize($fxTmp) > 1000) {
+          @rename($fxTmp, $savedFilePath);
+          $fxDone = true;
+        } else {
+          // Never lose the post over a filter: fall through to the plain path.
+          @unlink($fxTmp);
+          error_log('api_posts fx failed: ' . implode(' | ', array_slice($fxOut, 0, 3)));
+        }
+      }
+    }
+
+    if (!$fxDone && $savedFilePath !== '' && file_exists($savedFilePath)
         && in_array(strtolower($ext ?? ''), ['mp4', 'mov', 'm4v'], true)) {
       $fsTmp = $savedFilePath . '.fs.mp4';
       $fsOut = [];
