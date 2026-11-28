@@ -3088,6 +3088,23 @@ class ApiService {
     return _isSuccessPayload(payload);
   }
 
+  /// Usage analytics heartbeat (UsageTracker). True when the server took it
+  /// or will never take it (signed out); false means "retry later".
+  Future<bool> sendUsageHeartbeat(Map<String, dynamic> body) async {
+    final dio = await _ensureInitializedDio();
+    try {
+      final r = await dio.post('usage.php',
+          data: body,
+          options: Options(
+              sendTimeout: const Duration(seconds: 10),
+              receiveTimeout: const Duration(seconds: 10),
+              validateStatus: (c) => c != null && c < 500));
+      return r.statusCode == 200 || r.statusCode == 401 || r.statusCode == 400;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<KycStatusModel> getKycStatusRemote() async {
     final dio = await _ensureInitializedDio();
     final response = await dio.get(

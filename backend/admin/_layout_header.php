@@ -89,6 +89,7 @@ function nav_link(string $href, string $nav_key, string $active, string $label, 
         <div class="nav-label">Overview</div>
         <?= nav_link('dashboard.php', 'dashboard', $activeNav, 'Dashboard', admin_badge_html((int) ($adminAlertCounts['important_total'] ?? 0), 'total')) ?>
         <?= nav_link('analytics.php', 'analytics', $activeNav, 'Analytics') ?>
+        <?= nav_link('usage_analytics.php', 'usage_analytics', $activeNav, 'Deep Analytics') ?>
 
         <div class="nav-label">Content</div>
         <?= nav_link('users.php', 'users', $activeNav, 'Users') ?>

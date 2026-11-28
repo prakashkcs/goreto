@@ -57,6 +57,7 @@ import 'package:love_vibe_pro/widgets/ads/feed_ad_card.dart';
 import 'package:love_vibe_pro/widgets/discovery_strip.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
+import 'package:love_vibe_pro/services/usage_tracker.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -154,6 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
           onBack: () {
             if (mounted) {
               setState(() => _currentIndex = 0);
+              UsageTracker.instance.setHomeTab('Home feed');
             }
           },
         ),
@@ -1717,6 +1719,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
     SoundService().playTap();
     setState(() => _currentIndex = index);
+    UsageTracker.instance.setHomeTab(
+        const ['Home feed', 'Reels', 'Matches', 'Chats', 'Profile'][index.clamp(0, 4)]);
     // Refresh the chat-tab badge shortly after opening Chat (messages get
     // marked read there) or returning to Home.
     if (index == 3 || index == 0) {

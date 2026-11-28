@@ -8,9 +8,25 @@ function safe_count(PDO $pdo, string $q): int {
     try { return (int)$pdo->query($q)->fetchColumn(); } catch (Throwable $_) { return 0; }
 }
 
+// App data is stored in UTC; compare in UTC.
+try { $pdo->exec("SET time_zone = '+00:00'"); } catch (Throwable $_) {}
+
+// "Active today" (Nepal day): opened the app (usage heartbeat), used the API,
+// or messaged/posted/liked. The old query counted users whose row changed.
+$nptToday = (new DateTime('now', new DateTimeZone('Asia/Kathmandu')))->format('Y-m-d');
+$nptStartUtc = (new DateTime("$nptToday 00:00:00", new DateTimeZone('Asia/Kathmandu')))
+    ->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+$activeToday = safe_count($pdo, "SELECT COUNT(DISTINCT uid) FROM (
+        SELECT user_id uid FROM app_active_hourly WHERE day = '$nptToday'
+        UNION SELECT user_id FROM user_auth_tokens WHERE last_used_at >= '$nptStartUtc'
+        UNION SELECT sender_id FROM messages WHERE created_at >= '$nptStartUtc'
+        UNION SELECT user_id FROM posts WHERE created_at >= '$nptStartUtc'
+        UNION SELECT user_id FROM post_likes WHERE created_at >= '$nptStartUtc'
+    ) x WHERE uid > 0");
+
 $stats = [
     'Total Users'        => safe_count($pdo, "SELECT COUNT(*) FROM users"),
-    'Active Today'       => safe_count($pdo, "SELECT COUNT(*) FROM users WHERE updated_at >= CURDATE()"),
+    'Active Today'       => $activeToday,
     'Total Posts'        => safe_count($pdo, "SELECT COUNT(*) FROM posts"),
     'Total Stories'      => safe_count($pdo, "SELECT COUNT(*) FROM stories"),
     'Total Collections'  => safe_count($pdo, "SELECT COUNT(*) FROM collections"),

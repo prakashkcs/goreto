@@ -20,6 +20,7 @@ import 'package:love_vibe_pro/services/wallet_service.dart';
 import 'package:love_vibe_pro/services/fcm_service.dart';
 import 'package:love_vibe_pro/services/ad_service.dart';
 import 'package:love_vibe_pro/services/analytics_service.dart';
+import 'package:love_vibe_pro/services/usage_tracker.dart';
 import 'package:love_vibe_pro/services/connectivity_service.dart';
 import 'package:love_vibe_pro/widgets/network_gate.dart';
 import 'package:app_tracking_transparency/app_tracking_transparency.dart';
@@ -114,6 +115,7 @@ void main() {
             await UserPrefsCache.instance.init();
           } catch (_) {}
           AnalyticsService.instance.init();
+          UsageTracker.instance.init();
           _deferBackgroundInit();
         });
       });
@@ -181,6 +183,7 @@ class LoveVibeProApp extends StatelessWidget {
       ],
       child: MaterialApp(
         navigatorKey: navigatorKey,
+        navigatorObservers: [UsageTracker.instance.observer],
         title: 'Goreto',
         debugShowCheckedModeBanner: false,
         theme: GalacticTheme.themeData,
