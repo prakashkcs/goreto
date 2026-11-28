@@ -138,9 +138,10 @@ if ($action === 'followers' || $action === 'following') {
             out([
                 'status'   => true,
                 'hidden'   => true,
-                'message'  => $level === 2
-                    ? 'This list is private.'
-                    : 'Only followers can see this list.',
+                'message'  => ($action === 'followers' ? 'Followers' : 'Following')
+                    . ($level === 2
+                        ? ' list is hidden'
+                        : ' list is only for their followers'),
                 'users'    => [],
                 'has_more' => false,
                 'page'     => $page,

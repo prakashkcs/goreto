@@ -60,7 +60,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
     if (res != null) {
       if (res['hidden'] == true) {
         setState(() {
-          _hiddenMessage = res['message']?.toString() ?? 'This list is private.';
+          _hiddenMessage = res['message']?.toString() ?? 'This list is hidden';
           _hasMore = false;
           _loading = false;
           _initialLoad = false;
@@ -115,9 +115,12 @@ class _FollowListScreenState extends State<FollowListScreen> {
                     fontSize: 16,
                     fontWeight: FontWeight.w700)),
             const SizedBox(height: 6),
-            const Text('The owner limited who can see this list.',
+            Text(
+                widget.type == 'followers'
+                    ? "You can't see who follows this account."
+                    : "You can't see who this account follows.",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white54, fontSize: 13)),
+                style: const TextStyle(color: Colors.white54, fontSize: 13)),
           ],
         ),
       ),
