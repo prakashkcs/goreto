@@ -637,6 +637,29 @@ class ProfileHeader extends StatelessWidget {
                               height: 38,
                             ),
                     ),
+                    // Send Proposal + no Subscribe left the row with two
+                    // buttons; Follow fills the middle spot (3 look balanced).
+                    if (showSendProposal && !profile.hasSubscriptionPlan) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        flex: 3,
+                        child: NeonButton(
+                          label: (profile.isFollowing && profile.isFollowedBy)
+                              ? 'Friends'
+                              : (profile.isFollowing
+                                  ? 'Following'
+                                  : (profile.isFollowedBy ? 'Follow Back' : 'Follow')),
+                          icon: profile.isFollowing ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                          neonColor: profile.isFollowing
+                              ? Colors.white.withValues(alpha: 0.6)
+                              : const Color(0xFF3B82F6),
+                          isFilled: !profile.isFollowing,
+                          onTap: onFollow,
+                          isLoading: isFollowLoading,
+                          height: 38,
+                        ),
+                      ),
+                    ],
                     // Subscribe only for creators who actually have a plan;
                     // otherwise Follow and Inbox share the row.
                     if (profile.hasSubscriptionPlan) ...[
