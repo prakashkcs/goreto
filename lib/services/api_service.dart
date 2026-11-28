@@ -1500,6 +1500,9 @@ class ApiService {
     String? thumbnailPath,
     Map<String, String>? fx, // camera look the server bakes in (filter_id, ...)
     int? soundOffsetMs, // lip-sync: where the server places the original track
+    List<String>? extraClips, // reel clips 2..n (the server joins them)
+    String? clipsMeta, // JSON [{from, dur}]: song position per clip
+    String? overlayPath, // transparent PNG with text / stickers
   }) async {
     final dio = await _ensureInitializedDio();
     try {
@@ -1508,6 +1511,9 @@ class ApiService {
         'action': 'create',
         ...?fx,
         if (soundOffsetMs != null) 'sound_offset_ms': soundOffsetMs.toString(),
+        if (clipsMeta != null) 'clips_meta': clipsMeta,
+        if (overlayPath != null)
+          'overlay': await MultipartFile.fromFile(overlayPath, filename: 'overlay.png'),
         'caption': caption,
         'type': type,
         if (hashtags != null && hashtags.isNotEmpty) 'hashtags': hashtags,
@@ -1523,6 +1529,13 @@ class ApiService {
             filename: thumbnailPath.split('/').last.split('\\').last,
           ),
       });
+      // Repeated 'extra_clips[]' parts -> a PHP array, in recording order.
+      if (extraClips != null) {
+        for (var i = 0; i < extraClips.length; i++) {
+          formData.files.add(MapEntry('extra_clips[]',
+              await MultipartFile.fromFile(extraClips[i], filename: 'clip${i + 2}.mp4')));
+        }
+      }
 
       final response = await dio.post(
         'api_posts.php',

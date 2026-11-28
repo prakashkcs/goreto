@@ -6,9 +6,8 @@ import 'package:camera/camera.dart' hide ImageFormat;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:love_vibe_pro/screens/publish_post_screen.dart';
+import 'package:love_vibe_pro/screens/reel_edit_screen.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/camera_fx/face_tracker.dart';
 import 'package:love_vibe_pro/camera_fx/fx_view.dart';
@@ -43,7 +42,14 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   bool _cameraReady = false;
   bool _isRecording = false;
   bool _frontCamera = false;
-  int _recordingSeconds = 0;
+  // Clips: each tap/hold records one clip into its own file. The song pauses
+  // between clips; _musicCursorMs is where it continues for the next clip.
+  final List<ReelClip> _clips = [];
+  int _musicCursorMs = 0;
+  DateTime? _clipStart;
+  int _clipElapsedMs = 0;
+  bool _holdRecording = false;
+  bool _busy = false; // start/stop in flight
   Timer? _recordingTimer;
   String? _selectedSoundName;
   // ── Camera FX (lib/camera_fx) ──────────────────────────────────────────
@@ -95,6 +101,9 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     if (_selectedSoundUrl == null || _soundLengthMs <= 0) return _maxSeconds;
     return (_soundLengthMs / 1000).ceil().clamp(3, _maxSeconds);
   }
+
+  int get _doneMs => _clips.fold<int>(0, (a, c) => a + c.durMs);
+  int get _totalMs => _doneMs + (_isRecording ? _clipElapsedMs : 0);
 
   /// Loads the chosen sound so playback starts with no delay.
   Future<void> _prepareSound() {
@@ -316,79 +325,124 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
 
   Future<void> _startRecording() async {
     final ctrl = _controller;
-    if (ctrl == null) return;
+    if (ctrl == null || _busy || _isRecording) return;
+    if (_doneMs >= _maxRec * 1000 - 300) return; // already full
+    _busy = true;
     HapticFeedback.mediumImpact();
     try {
       final hasSound = _selectedSoundUrl != null && _selectedSoundUrl!.startsWith('http');
-      if (hasSound) await _prepareSound(); // normally already done
+      if (hasSound) {
+        await _prepareSound(); // normally already done
+        await _bgSoundPlayer.seek(Duration(milliseconds: _musicCursorMs));
+      }
       _soundOffsetMs = null;
       await ctrl.startVideoRecording();
       final videoStart = DateTime.now();
       if (hasSound) {
         try {
-          await _bgSoundPlayer.seek(Duration.zero);
           await _bgSoundPlayer.resume();
-          // ~audio output latency on phones; the server delays the track by this.
+          // + ~audio output latency; the server lays the song from here.
           _soundOffsetMs = DateTime.now().difference(videoStart).inMilliseconds + 60;
         } catch (_) {}
       }
-      setState(() {
-        _isRecording = true;
-        _recordingSeconds = 0;
-      });
-      _recordingTimer = Timer.periodic(const Duration(seconds: 1), (t) {
-        if (!mounted) {
+      _clipStart = videoStart;
+      _clipElapsedMs = 0;
+      setState(() => _isRecording = true);
+      _recordingTimer = Timer.periodic(const Duration(milliseconds: 100), (t) {
+        if (!mounted || _clipStart == null) {
           t.cancel();
           return;
         }
-        setState(() => _recordingSeconds++);
-        if (_recordingSeconds >= _maxRec) _stopRecording();
+        setState(() {
+          _clipElapsedMs = DateTime.now().difference(_clipStart!).inMilliseconds;
+        });
+        if (_totalMs >= _maxRec * 1000) _stopRecording(goNext: true);
       });
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      _busy = false;
+    }
   }
 
-  Future<void> _stopRecording() async {
-    _recordingTimer?.cancel();
-    // Stop background sound
-    try { await _bgSoundPlayer.stop(); } catch (_) {}
+  /// Ends the current clip (the song pauses with it).
+  Future<void> _stopRecording({bool goNext = false}) async {
     final ctrl = _controller;
-    if (ctrl == null || !_isRecording) return;
+    if (ctrl == null || !_isRecording || _busy) return;
+    _busy = true;
+    _recordingTimer?.cancel();
+    try { await _bgSoundPlayer.pause(); } catch (_) {}
     HapticFeedback.mediumImpact();
-    setState(() => _isRecording = false);
     try {
       final file = await ctrl.stopVideoRecording();
-      if (!mounted) return;
-
-      // Extract thumbnail (first frame) using video_thumbnail
-      String? thumbnailPath;
-      try {
-        final tmpDir = await getTemporaryDirectory();
-        thumbnailPath = await VideoThumbnail.thumbnailFile(
-          video: file.path,
-          thumbnailPath: tmpDir.path,
-          imageFormat: ImageFormat.JPEG,
-          maxHeight: 720,
-          quality: 85,
-          timeMs: 0, // first frame
-        );
-      } catch (_) {}
-
-      if (!mounted) return;
-      await Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PublishPostScreen(
-            mediaType: 'reel',
-            mediaPath: file.path,
-            soundName: _selectedSoundName,
-            soundId: _selectedSoundId,
-            thumbnailPath: thumbnailPath,
-            fx: _fx.isIdentity ? null : _fx,
-            soundOffsetMs: _selectedSoundId != null ? _soundOffsetMs : null,
-          ),
-        ),
-      );
+      final dur = DateTime.now().difference(_clipStart ?? DateTime.now()).inMilliseconds;
+      final offset = _soundOffsetMs ?? 0;
+      final heard = (dur - offset).clamp(0, 600000);
+      _clips.add(ReelClip(file.path, dur, _musicCursorMs - offset, _musicCursorMs));
+      _musicCursorMs += heard;
     } catch (_) {}
+    _clipStart = null;
+    _busy = false;
+    if (!mounted) return;
+    setState(() {
+      _isRecording = false;
+      _clipElapsedMs = 0;
+    });
+    if (goNext || _doneMs >= _maxRec * 1000 - 300) _openEditor();
+  }
+
+  /// Deletes the last clip and rewinds the song to where it started.
+  void _undoClip() {
+    if (_clips.isEmpty || _isRecording) return;
+    HapticFeedback.mediumImpact();
+    final c = _clips.removeLast();
+    _musicCursorMs = c.cursorBeforeMs;
+    try { File(c.path).deleteSync(); } catch (_) {}
+    setState(() {});
+  }
+
+  Future<void> _openEditor() async {
+    if (_clips.isEmpty || _isRecording) return;
+    try { await _bgSoundPlayer.pause(); } catch (_) {}
+    if (!mounted) return;
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReelEditScreen(
+          clips: List.of(_clips),
+          fx: _fx.isIdentity ? null : _fx,
+          soundName: _selectedSoundName,
+          soundId: _selectedSoundId,
+          soundUrl: _selectedSoundUrl,
+        ),
+      ),
+    );
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (_clips.isEmpty) return true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1025),
+        title: const Text('Discard this video?', style: TextStyle(color: Colors.white)),
+        content: const Text('Your recorded clips will be lost.', style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Discard', style: TextStyle(color: Color(0xFFFF3B30))),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      for (final c in _clips) {
+        try { File(c.path).deleteSync(); } catch (_) {}
+      }
+      _clips.clear();
+      _musicCursorMs = 0;
+    }
+    return ok == true;
   }
 
   /// Extract audio from a video file and return the .m4a path.
@@ -476,12 +530,23 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
   }
 
   String get _recordingProgress {
-    final pct = (_recordingSeconds / _maxRec * 100).round();
-    return '${_recordingSeconds}s  $pct%';
+    return '${(_totalMs / 1000).toStringAsFixed(1)}s / ${_maxRec}s';
   }
 
   @override
   Widget build(BuildContext context) {
+    // Back asks before throwing away recorded clips.
+    return PopScope(
+      canPop: _clips.isEmpty && !_isRecording,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _isRecording) return;
+        if (await _confirmDiscard() && context.mounted) Navigator.pop(context);
+      },
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
@@ -509,18 +574,13 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
             child: _buildTopBar(),
           ),
 
-          // Recording progress bar
-          if (_isRecording)
+          // Clip progress bar (white marks between clips)
+          if (_isRecording || _clips.isNotEmpty)
             Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: LinearProgressIndicator(
-                value: _recordingSeconds / _maxRec,
-                backgroundColor: Colors.white24,
-                valueColor: const AlwaysStoppedAnimation(Color(0xFFFF007F)),
-                minHeight: 4,
-              ),
+              top: MediaQuery.of(context).padding.top + 2,
+              left: 10,
+              right: 10,
+              child: _buildClipBar(),
             ),
 
           // Countdown overlay
@@ -572,7 +632,7 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
                   if (!_isRecording) _buildFilterStrip(),
                   const SizedBox(height: 18),
                   _buildRecordRow(),
-                  if (!_isRecording && !_isCountingDown) ...[
+                  if (!_isRecording && !_isCountingDown && _clips.isEmpty) ...[
                     const SizedBox(height: 14),
                     _buildModeSwitch(),
                   ],
@@ -594,12 +654,21 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
-          _iconBtn(Icons.close, onTap: () => Navigator.pop(context)),
+          _iconBtn(Icons.close, onTap: () async {
+            if (await _confirmDiscard() && context.mounted) Navigator.pop(context);
+          }),
           const Spacer(),
 
           // Sound selector
           GestureDetector(
-            onTap: () => setState(() => _showSoundPicker = !_showSoundPicker),
+            onTap: () {
+              if (_clips.isNotEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Delete your clips to change the sound.')));
+                return;
+              }
+              setState(() => _showSoundPicker = !_showSoundPicker);
+            },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               decoration: BoxDecoration(
@@ -1085,20 +1154,19 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        // Timer label
+        // Left: delete last clip (video) / nothing (photo)
         SizedBox(
-          width: 70,
-          child: _isRecording
-              ? Text(
-                  _recordingProgress,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                )
-              : const SizedBox.shrink(),
+          width: 86,
+          child: Center(
+            child: (!_photoMode && _clips.isNotEmpty && !_isRecording)
+                ? _roundAction(Icons.backspace_rounded, 'Delete', _undoClip)
+                : (_isRecording
+                    ? Text(_recordingProgress,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700,
+                            shadows: [Shadow(color: Colors.black87, blurRadius: 6)]))
+                    : const SizedBox.shrink()),
+          ),
         ),
 
         // Shutter in photo mode, record button in video mode
@@ -1126,7 +1194,18 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           )
         else
         GestureDetector(
+          // Tap = start/stop a clip; hold = record while pressed.
           onTap: _toggleRecording,
+          onLongPressStart: (_) {
+            if (_isRecording || _isCountingDown) return;
+            _holdRecording = true;
+            _startRecording();
+          },
+          onLongPressEnd: (_) {
+            if (!_holdRecording) return;
+            _holdRecording = false;
+            _stopRecording();
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             width: _isRecording ? 64 : 76,
@@ -1149,8 +1228,70 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           ),
         ),
 
-        const SizedBox(width: 70),
+        // Right: done -> edit screen
+        SizedBox(
+          width: 86,
+          child: Center(
+            child: (!_photoMode && _clips.isNotEmpty && !_isRecording)
+                ? _roundAction(Icons.check_rounded, 'Next', _openEditor, primary: true)
+                : const SizedBox.shrink(),
+          ),
+        ),
       ],
+    );
+  }
+
+  Widget _roundAction(IconData icon, String label, VoidCallback onTap, {bool primary = false}) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: primary ? const LinearGradient(colors: [_pink, _purple]) : null,
+            color: primary ? null : Colors.black54,
+            border: Border.all(color: primary ? Colors.transparent : Colors.white38),
+            boxShadow: primary ? [BoxShadow(color: _pink.withValues(alpha: 0.5), blurRadius: 12)] : null,
+          ),
+          child: Icon(icon, color: Colors.white, size: 22),
+        ),
+        const SizedBox(height: 3),
+        Text(label,
+            style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700,
+                shadows: [Shadow(color: Colors.black87, blurRadius: 6)])),
+      ]),
+    );
+  }
+
+  /// Progress across all clips, with a white mark where each clip ends.
+  Widget _buildClipBar() {
+    final maxMs = _maxRec * 1000.0;
+    return SizedBox(
+      height: 5,
+      child: LayoutBuilder(builder: (ctx, box) {
+        final w = box.maxWidth;
+        final marks = <double>[];
+        var acc = 0;
+        for (final c in _clips) {
+          acc += c.durMs;
+          marks.add((acc / maxMs).clamp(0.0, 1.0) * w);
+        }
+        final fill = (_totalMs / maxMs).clamp(0.0, 1.0) * w;
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(3),
+          child: Stack(children: [
+            Container(color: Colors.white24),
+            Container(
+              width: fill,
+              decoration: const BoxDecoration(gradient: LinearGradient(colors: [_pink, _purple])),
+            ),
+            for (final m in marks)
+              Positioned(left: (m - 1.5).clamp(0.0, w - 3), top: 0, bottom: 0, child: Container(width: 3, color: Colors.white)),
+          ]),
+        );
+      }),
     );
   }
 

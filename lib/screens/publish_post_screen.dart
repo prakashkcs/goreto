@@ -30,6 +30,13 @@ class PublishPostScreen extends StatefulWidget {
   /// puts the original track exactly there, so lip-sync matches.
   final int? soundOffsetMs;
 
+  /// Reel recorded in clips: [mediaPath] is clip 1, these are the rest; the
+  /// server joins them. [clipsMeta] = JSON [{from, dur}] (song position per
+  /// clip). [overlayPath] = transparent PNG with the text/stickers.
+  final List<String>? extraClips;
+  final String? clipsMeta;
+  final String? overlayPath;
+
   const PublishPostScreen({
     super.key,
     required this.mediaType,
@@ -40,6 +47,9 @@ class PublishPostScreen extends StatefulWidget {
     this.thumbnailPath,
     this.fx,
     this.soundOffsetMs,
+    this.extraClips,
+    this.clipsMeta,
+    this.overlayPath,
   });
 
   @override
@@ -430,6 +440,9 @@ class _PublishPostScreenState extends State<PublishPostScreen>
           fx: widget.fx?.toUploadFields(),
           // Only valid for the sound the clip was recorded with.
           soundOffsetMs: (soundId > 0 && soundId == widget.soundId) ? widget.soundOffsetMs : null,
+          extraClips: widget.extraClips,
+          clipsMeta: (soundId > 0 && soundId == widget.soundId) ? widget.clipsMeta : null,
+          overlayPath: widget.overlayPath,
         );
       }
 
@@ -600,10 +613,14 @@ class _PublishPostScreenState extends State<PublishPostScreen>
                           child: SizedBox(
                             width: _videoController!.value.size.width,
                             height: _videoController!.value.size.height,
-                            child: FxView(
-                              fx: widget.fx ?? FxSettings.none,
-                              child: VideoPlayer(_videoController!),
-                            ),
+                            child: Stack(fit: StackFit.expand, children: [
+                              FxView(
+                                fx: widget.fx ?? FxSettings.none,
+                                child: VideoPlayer(_videoController!),
+                              ),
+                              if (widget.overlayPath != null)
+                                Image.file(File(widget.overlayPath!), fit: BoxFit.fill),
+                            ]),
                           ),
                         )
                       : Container(

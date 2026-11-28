@@ -48,6 +48,40 @@ function goreto_fx_cube(string $src, string $id, float $strength): ?string
     return $dst;
 }
 
+/** Media duration in ms (0 if unknown). */
+function goreto_probe_ms(string $path): int
+{
+    $o = [];
+    exec('ffprobe -v error -show_entries format=duration -of csv=p=0 ' . escapeshellarg($path) . ' 2>/dev/null', $o);
+    return (int) round(((float) ($o[0] ?? 0)) * 1000);
+}
+
+/**
+ * Joins reel clips (recorded one after another in the app) into $out.
+ * Same camera settings, so a stream copy normally works; re-encodes if not.
+ */
+function goreto_concat_clips(array $paths, string $out): bool
+{
+    $list = $out . '.txt';
+    $txt = '';
+    foreach ($paths as $p) $txt .= 'file ' . escapeshellarg($p) . "\n";
+    file_put_contents($list, $txt);
+    $o = [];
+    exec('ffmpeg -y -v error -f concat -safe 0 -i ' . escapeshellarg($list)
+       . ' -map 0:v:0 -map "0:a?" -c copy -movflags +faststart ' . escapeshellarg($out) . ' 2>&1', $o, $rc);
+    if ($rc !== 0 || !is_file($out) || filesize($out) < 1000) {
+        $in = ''; $f = '';
+        foreach ($paths as $i => $p) { $in .= ' -i ' . escapeshellarg($p); $f .= "[$i:v][$i:a]"; }
+        $f .= 'concat=n=' . count($paths) . ':v=1:a=1[v][a]';
+        $o = [];
+        exec('ffmpeg -y -v error' . $in . ' -filter_complex ' . escapeshellarg($f)
+           . ' -map "[v]" -map "[a]" -c:v libx264 -preset veryfast -crf 23 -c:a aac -b:a 128k -movflags +faststart '
+           . escapeshellarg($out) . ' 2>&1', $o, $rc);
+    }
+    @unlink($list);
+    return $rc === 0 && is_file($out) && filesize($out) > 1000;
+}
+
 function out_json(int $code, array $payload): void
 {
   http_response_code($code);
@@ -525,6 +559,29 @@ try {
       }
     }
 
+    // Reel recorded in clips: 'file' is clip 1, 'extra_clips[]' the rest.
+    // Join them here so moderation and everything below see the whole video.
+    $clipDurs = [];
+    if ($savedFilePath !== '' && is_file($savedFilePath)
+        && in_array(strtolower($ext ?? ''), ['mp4', 'mov', 'm4v'], true)) {
+      $clipPaths = [$savedFilePath];
+      $xc = $_FILES['extra_clips'] ?? null;
+      if (is_array($xc) && is_array($xc['tmp_name'] ?? null)) {
+        foreach ($xc['tmp_name'] as $i => $tmpN) {
+          if ($i >= 30 || !is_uploaded_file($tmpN)) continue;
+          $dst = $savedFilePath . '.clip' . ($i + 1) . '.mp4';
+          if (move_uploaded_file($tmpN, $dst)) $clipPaths[] = $dst;
+        }
+      }
+      foreach ($clipPaths as $cp) $clipDurs[] = goreto_probe_ms($cp);
+      if (count($clipPaths) > 1) {
+        $joined = $savedFilePath . '.joined.mp4';
+        if (goreto_concat_clips($clipPaths, $joined)) @rename($joined, $savedFilePath);
+        else @unlink($joined);
+        foreach (array_slice($clipPaths, 1) as $cp) @unlink($cp);
+      }
+    }
+
     // ── Content moderation ───────────────────────────────────────────────────
     if ($savedFilePath !== '' && file_exists($savedFilePath)) {
       require_once __DIR__ . '/content_moderation.php';
@@ -596,11 +653,42 @@ try {
             $repPath = realpath(__DIR__ . '/../../' . $rm[1]) ?: '';
           }
           if ($repPath !== '' && is_file($repPath)) {
-            $offMs = max(0, min(15000, (int) ($_POST['sound_offset_ms'] ?? 0)));
+            // Where in the song each clip starts (ms; negative = the music
+            // began that long after the clip did). One clip: -sound_offset_ms.
+            $froms = [];
+            $meta = json_decode((string) ($_POST['clips_meta'] ?? ''), true);
+            if (is_array($meta) && count($meta) === count($clipDurs) && count($clipDurs) > 0) {
+              foreach ($meta as $m) $froms[] = max(-15000, min(600000, (int) ($m['from'] ?? 0)));
+            } else {
+              $froms = [-max(0, min(15000, (int) ($_POST['sound_offset_ms'] ?? 0)))];
+              $clipDurs = [$clipDurs[0] ?? 0];
+            }
+            $n = count($froms);
+            $fc = '';
+            if ($n > 1) {
+              $fc = '[1:a]asplit=' . $n;
+              for ($i = 0; $i < $n; $i++) $fc .= "[m$i]";
+              $fc .= ';';
+            }
+            $parts = '';
+            foreach ($froms as $i => $from) {
+              $src = $n > 1 ? "[m$i]" : '[1:a]';
+              $d = max(100, (int) $clipDurs[$i]) / 1000;
+              $st = max(0, $from) / 1000;
+              $pad = max(0, -$from);
+              $fc .= sprintf('%satrim=start=%.3f:end=%.3f,asetpts=PTS-STARTPTS,adelay=delays=%d:all=1,apad=whole_dur=%.3f,atrim=end=%.3f[c%d];',
+                             $src, $st, $st + $d, $pad, $d, $d, $i);
+              $parts .= "[c$i]";
+            }
+            $fc .= $n > 1 ? $parts . "concat=n=$n:v=0:a=1[a]" : '[c0]anull[a]';
+            if (($clipDurs[0] ?? 0) <= 0) {
+              // Duration unknown: delay + pad, cut at the end of the video.
+              $fc = '[1:a]adelay=delays=' . max(0, -$froms[0]) . ':all=1,apad[a]';
+            }
             $repTmp = $savedFilePath . '.snd.mp4';
             $repOut = [];
             exec('ffmpeg -y -v error -i ' . escapeshellarg($savedFilePath) . ' -i ' . escapeshellarg($repPath)
-               . ' -filter_complex ' . escapeshellarg("[1:a]adelay=delays={$offMs}:all=1,apad[a]")
+               . ' -filter_complex ' . escapeshellarg($fc)
                . ' -map 0:v:0 -map "[a]" -c:v copy -c:a aac -b:a 128k -shortest -movflags +faststart '
                . escapeshellarg($repTmp) . ' 2>&1', $repOut, $repRc);
             if ($repRc === 0 && file_exists($repTmp) && filesize($repTmp) > 1000) {
@@ -635,7 +723,13 @@ try {
         $fxLut = goreto_fx_cube($fxLut, $fxId, $fxStrength) ?: false;
         $useLut = (bool) $fxLut;
       }
-      if ($useLut || $useSmooth) {
+      // Text / sticker layer from the edit screen: one transparent PNG.
+      $ovl = '';
+      if (isset($_FILES['overlay']) && is_uploaded_file($_FILES['overlay']['tmp_name'] ?? '')) {
+        $ovl = $savedFilePath . '.ovl.png';
+        if (!move_uploaded_file($_FILES['overlay']['tmp_name'], $ovl)) $ovl = '';
+      }
+      if ($useLut || $useSmooth || $ovl !== '') {
         $vf = "scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)'";
         if ($useSmooth) {
           // Matches shaders/camera_fx.frag smoothSkin() at 1280 px long side.
@@ -644,11 +738,17 @@ try {
         if ($useLut) {
           $vf .= ',format=rgb24,lut3d=file=' . $fxLut . ':interp=tetrahedral';
         }
-        $vf .= ',format=yuv420p';
+        $fxIn = ' -i ' . escapeshellarg($savedFilePath);
+        if ($ovl !== '') {
+          $fxIn .= ' -i ' . escapeshellarg($ovl);
+          $graph = "[0:v]{$vf}[b];[1:v][b]scale2ref=w=iw:h=ih[o][b2];[b2][o]overlay=0:0:format=auto,format=yuv420p[v]";
+        } else {
+          $graph = "[0:v]{$vf},format=yuv420p[v]";
+        }
         $fxTmp = $savedFilePath . '.fx.mp4';
         $fxOut = [];
-        exec('ffmpeg -y -v error -filter_threads 4 -i ' . escapeshellarg($savedFilePath)
-           . ' -vf ' . escapeshellarg($vf) . ' -map 0:v:0 -map "0:a?"'
+        exec('ffmpeg -y -v error -filter_threads 4' . $fxIn
+           . ' -filter_complex ' . escapeshellarg($graph) . ' -map "[v]" -map "0:a?"'
            . ' -c:v libx264 -preset veryfast -crf 24 -maxrate 2500k -bufsize 5000k'
            . ' -c:a aac -b:a 128k -movflags +faststart ' . escapeshellarg($fxTmp) . ' 2>&1', $fxOut, $fxRc);
         if ($fxRc === 0 && file_exists($fxTmp) && filesize($fxTmp) > 1000) {
@@ -659,6 +759,7 @@ try {
           @unlink($fxTmp);
           error_log('api_posts fx failed: ' . implode(' | ', array_slice($fxOut, 0, 3)));
         }
+        if ($ovl !== '') @unlink($ovl);
       }
     }
 
