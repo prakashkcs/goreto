@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:love_vibe_pro/services/nearby_block_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/utils/blocked_since.dart';
 
 class NearbyBlockedScreen extends StatefulWidget {
   const NearbyBlockedScreen({super.key});
@@ -161,10 +162,11 @@ class _NearbyBlockedScreenState extends State<NearbyBlockedScreen> {
                             fontWeight: FontWeight.w600,
                             fontSize: 15),
                       ),
-                      subtitle: const Text(
-                        'Blocked from nearby alerts',
-                        style:
-                            TextStyle(color: Color(0xFF8E8E93), fontSize: 12),
+                      subtitle: Text(
+                        blockedSinceLabel(user['blocked_at']) ??
+                            'Blocked from Nearby',
+                        style: const TextStyle(
+                            color: Color(0xFF8E8E93), fontSize: 12),
                       ),
                       trailing: TextButton(
                         onPressed: () => _unblock(id, name, i),

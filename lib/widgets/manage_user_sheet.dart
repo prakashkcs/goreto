@@ -7,6 +7,7 @@ import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:love_vibe_pro/providers/match_provider.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/widgets/discovery_strip.dart';
 
 /// A premium bottom sheet for managing interactions with another user.
 /// Shows options like Block, Mute, Report, Disconnect Proposal, Share.
@@ -217,6 +218,7 @@ class _ManageUserSheetState extends State<ManageUserSheet> {
           : await _api.unblockUser(blockedId: widget.userId);
       // It used to say "blocked" even when the server refused.
       if (!ok) throw Exception('server refused');
+      DiscoveryStrip.reload.value++;
       if (mounted) {
         setState(() {
           _isBlocked = willBlock;

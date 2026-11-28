@@ -4,6 +4,7 @@ import 'package:love_vibe_pro/providers/match_provider.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/screens/profile_screen.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/utils/blocked_since.dart';
 
 class BlockedUsersScreen extends StatefulWidget {
   const BlockedUsersScreen({super.key});
@@ -210,6 +211,17 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                                         style: const TextStyle(
                                           color: Colors.white38,
                                           fontSize: 12,
+                                        ),
+                                      ),
+                                    if (blockedSinceLabel(user['blocked_at']?.toString()) case final since?)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 2),
+                                        child: Text(
+                                          since,
+                                          style: const TextStyle(
+                                            color: Color(0xFFEF4444),
+                                            fontSize: 11.5,
+                                          ),
                                         ),
                                       ),
                                   ],

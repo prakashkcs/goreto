@@ -649,11 +649,19 @@ if ($action === 'nearby' && $_SERVER['REQUEST_METHOD'] === 'GET') {
               SELECT 1 FROM user_blocks b
               WHERE (b.blocker_id = ? AND b.blocked_id = mp.user_id)
                  OR (b.blocker_id = mp.user_id AND b.blocked_id = ?)
+          )
+          AND NOT EXISTS (
+              SELECT 1 FROM nearby_blocks nb
+              WHERE (nb.blocker_id = ? AND nb.blocked_id = mp.user_id)
+                 OR (nb.blocker_id = mp.user_id AND nb.blocked_id = ?)
           )";
     $params[] = $userId;
     $params[] = $userId;
     $params[] = $userId;
     $params[] = $userId;
+    $params[] = $userId;
+    $params[] = $userId;
+    try { $pdo->exec("CREATE TABLE IF NOT EXISTS nearby_blocks (blocker_id INT NOT NULL, blocked_id INT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (blocker_id, blocked_id), KEY idx_blocked (blocked_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"); } catch (Throwable $e) {}
 
     if ($hasLocation) {
         $sql .= " HAVING distance_km <= 50 ORDER BY distance_km ASC";

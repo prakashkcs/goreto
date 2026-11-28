@@ -75,6 +75,7 @@ try {
                   AND u.is_banned = 0
                   AND (mp.is_visible IS NULL OR mp.is_visible = 1)
                   AND NOT EXISTS (SELECT 1 FROM follows fx WHERE fx.follower_id=$meInt AND fx.following_id=u.id)
+                  AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$meInt AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$meInt))
                 ORDER BY COALESCE(mp.rating,0) DESC
                 LIMIT $fallLim");
             $rows = array_merge($rows, $fb->fetchAll(PDO::FETCH_ASSOC));
@@ -167,6 +168,11 @@ try {
                   SELECT 1 FROM user_blocks b
                   WHERE (b.blocker_id = :me3 AND b.blocked_id = u.id)
                      OR (b.blocker_id = u.id AND b.blocked_id = :me4)
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM nearby_blocks nb
+                  WHERE (nb.blocker_id = {$me} AND nb.blocked_id = u.id)
+                     OR (nb.blocker_id = u.id AND nb.blocked_id = {$me})
               )
             HAVING distance_km <= 10
             ORDER BY distance_km ASC

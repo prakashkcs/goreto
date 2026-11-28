@@ -32,6 +32,7 @@ $stmt = $pdo->query("
       AND b.last_location_update >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL $maxAgeMins MINUTE)
       AND NOT EXISTS(SELECT 1 FROM proposals p WHERE ((p.sender_id=a.user_id AND p.receiver_id=b.user_id) OR (p.sender_id=b.user_id AND p.receiver_id=a.user_id)) AND p.status='accepted')
       AND NOT EXISTS(SELECT 1 FROM user_blocks bl WHERE (bl.blocker_id=a.user_id AND bl.blocked_id=b.user_id) OR (bl.blocker_id=b.user_id AND bl.blocked_id=a.user_id))
+      AND NOT EXISTS(SELECT 1 FROM nearby_blocks nb WHERE (nb.blocker_id=a.user_id AND nb.blocked_id=b.user_id) OR (nb.blocker_id=b.user_id AND nb.blocked_id=a.user_id))
       AND ua.gender IS NOT NULL AND ua.gender != ''
       AND ub.gender IS NOT NULL AND ub.gender != ''
       AND LOWER(ua.gender) != LOWER(ub.gender)

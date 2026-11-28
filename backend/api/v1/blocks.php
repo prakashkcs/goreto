@@ -35,6 +35,40 @@ $j = json_decode($raw, true);
 if (!is_array($j)) $j = [];
 $data = array_merge($_POST, $j);
 
+// ── Nearby blocks: hide each other from Nearby lists and nearby alerts
+// (was stored only on the phone, so the server kept matching them).
+$pdo->exec("CREATE TABLE IF NOT EXISTS nearby_blocks (blocker_id INT NOT NULL, blocked_id INT NOT NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (blocker_id, blocked_id), KEY idx_blocked (blocked_id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'nearby_list') {
+  $st = $pdo->prepare("SELECT n.blocked_id, n.created_at, u.name, u.profile_pic
+                         FROM nearby_blocks n JOIN users u ON u.id = n.blocked_id
+                        WHERE n.blocker_id = ? ORDER BY n.created_at DESC");
+  $st->execute([$meId]);
+  $out = [];
+  foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+    $out[] = [
+      'user_id' => (int) $r['blocked_id'],
+      'name' => (string) ($r['name'] ?? ''),
+      'profile_pic' => (string) ($r['profile_pic'] ?? ''),
+      'blocked_at' => $r['created_at'] ? str_replace(' ', 'T', $r['created_at']) . 'Z' : '',
+    ];
+  }
+  out_json(200, ['status' => true, 'blocked_users' => $out]);
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($action === 'nearby_block' || $action === 'nearby_unblock')) {
+  $target = (int) ($data['user_id'] ?? $data['blocked_id'] ?? 0);
+  if ($target <= 0 || $target === (int) $meId)
+    out_json(400, ['status' => false, 'message' => 'Invalid user']);
+  if ($action === 'nearby_block') {
+    $pdo->prepare('INSERT IGNORE INTO nearby_blocks (blocker_id, blocked_id, created_at) VALUES (?, ?, UTC_TIMESTAMP())')
+        ->execute([$meId, $target]);
+  } else {
+    $pdo->prepare('DELETE FROM nearby_blocks WHERE blocker_id = ? AND blocked_id = ?')->execute([$meId, $target]);
+  }
+  out_json(200, ['status' => true]);
+}
+
 // LIST
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($action === 'list' || $action === 'blocked')) {
   $sql = "
@@ -55,7 +89,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($action === 'list' || $action === '
       'user_id' => (int)$r['blocked_id'],
       'name' => (string)($r['name'] ?? ''),
       'profile_pic' => (string)($r['profile_pic'] ?? ''),
-      'blocked_at' => (string)($r['blocked_at'] ?? ''),
+      'blocked_at' => !empty($r['blocked_at']) ? str_replace(' ', 'T', (string) $r['blocked_at']) . 'Z' : '',
     ];
   }
 

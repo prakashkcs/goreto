@@ -21,6 +21,10 @@ class DiscoveryStrip extends StatefulWidget {
     required this.accentColor,
   });
 
+  /// Bump after a block / unblock so every strip reloads (a blocked person
+  /// stayed in "People you may know" until the app restarted).
+  static final ValueNotifier<int> reload = ValueNotifier<int>(0);
+
   @override
   State<DiscoveryStrip> createState() => _DiscoveryStripState();
 }
@@ -35,6 +39,13 @@ class _DiscoveryStripState extends State<DiscoveryStrip> {
   void initState() {
     super.initState();
     _load();
+    DiscoveryStrip.reload.addListener(_load);
+  }
+
+  @override
+  void dispose() {
+    DiscoveryStrip.reload.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
