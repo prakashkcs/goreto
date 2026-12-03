@@ -53,7 +53,8 @@ post_install do |installer|
       # there is no honest string to write for a feature that does not exist.
       #
       # Kept on: camera, microphone, location, notifications, bluetooth,
-      # photos and tracking -- each is used and each has its string already.
+      # photos -- each is used and each has its string already. (No tracking:
+      # the app has no ads and never shows the App Tracking Transparency prompt.)
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= [
         '$(inherited)',
         # permission_handler reports any permission without =1 as denied on iOS.

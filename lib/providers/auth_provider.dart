@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_sign_in/google_sign_in.dart' as g_auth;
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
-import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:provider/provider.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/services/fcm_service.dart';
@@ -583,13 +582,6 @@ class AuthProvider with ChangeNotifier {
     // Mark the user offline on the server while the token is still valid.
     try {
       await _apiService.setPresence(false);
-    } catch (_) {}
-
-    // Stop background location tracking so the logged-out account's
-    // coordinates are no longer sent to the server.
-    try {
-      final bgSvc = FlutterBackgroundService();
-      if (await bgSvc.isRunning()) bgSvc.invoke('stopService');
     } catch (_) {}
 
     // Clear FCM token on server — also clears location columns server-side.

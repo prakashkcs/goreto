@@ -96,10 +96,10 @@
 	<string>Goreto saves photos and videos you download to your photo library.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Goreto uses your location to show people and matches near you and your approximate distance. Your exact location is never shown to others.</string>
+	<!-- The app only asks for "While Using". This string is kept because the
+	     location plugins link the Always API and an upload without it is refused. -->
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Goreto uses your location in the background to keep nearby discovery up to date. You can turn this off anytime in Settings.</string>
-	<key>NSUserTrackingUsageDescription</key>
-	<string>This lets us deliver more relevant ads and measure their performance. Your data is never sold.</string>
+	<string>Goreto uses your location only while you use the app, to show people and matches near you. Your exact location is never shown to others.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Goreto uses the local network to discover nearby devices for offline proximity features.</string>
 	<!-- flutter_blue_plus links CoreBluetooth, and Apple rejects an upload that
@@ -110,10 +110,6 @@
 	     already honest if that module is switched on. -->
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Goreto uses Bluetooth to find people near you when you turn on nearby discovery. Your identifier is rotated every 15 minutes and is never linked to your profile.</string>
-	<!-- Google's public test AdMob App ID. REPLACE with the real iOS App ID
-	     from your AdMob account before release, same as the Android manifest. -->
-	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-3940256099942544~1458002511</string>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
@@ -133,17 +129,6 @@
 		<string>remote-notification</string>
 		<!-- Keeps call and live-stream audio alive when the app is not in front. -->
 		<string>audio</string>
-		<!-- flutter_background_service on iOS runs through BGTaskScheduler. -->
-		<string>fetch</string>
-		<string>processing</string>
-		<!-- Nearby alerts keep updating position in the background. Drop this
-		     together with NSLocationAlwaysAndWhenInUseUsageDescription if that
-		     feature is ever cut; Apple reviews this mode closely. -->
-		<string>location</string>
-	</array>
-	<key>BGTaskSchedulerPermittedIdentifiers</key>
-	<array>
-		<string>dev.flutter.background.refresh</string>
 	</array>
 </dict>
 </plist>

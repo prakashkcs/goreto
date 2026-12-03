@@ -18,12 +18,10 @@ import 'package:love_vibe_pro/services/deep_link_service.dart';
 import 'package:love_vibe_pro/screens/auth/login_screen.dart';
 import 'package:love_vibe_pro/services/wallet_service.dart';
 import 'package:love_vibe_pro/services/fcm_service.dart';
-import 'package:love_vibe_pro/services/ad_service.dart';
 import 'package:love_vibe_pro/services/analytics_service.dart';
 import 'package:love_vibe_pro/services/usage_tracker.dart';
 import 'package:love_vibe_pro/services/connectivity_service.dart';
 import 'package:love_vibe_pro/widgets/network_gate.dart';
-import 'package:app_tracking_transparency/app_tracking_transparency.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
@@ -141,21 +139,8 @@ void _initServices() async {
   // Note: CallChannelService and DeepLinkService are already initialised in
   // main() before the first frame to avoid cold-start race conditions.
 
-  // iOS App Tracking Transparency — must be requested while the app is active
-  // (this runs ~4s after launch) and BEFORE any IDFA-based ad/analytics use.
-  if (Platform.isIOS) {
-    try {
-      final status =
-          await AppTrackingTransparency.trackingAuthorizationStatus;
-      if (status == TrackingStatus.notDetermined) {
-        await AppTrackingTransparency.requestTrackingAuthorization();
-      }
-    } catch (_) {}
-  }
-
-  // Ad SDK init happens only after ATT has been resolved (or skipped on
-  // non-iOS), so no ad request can fire before tracking consent is known.
-  AdService.instance.init().catchError((_) {});
+  // No ads and no tracking: the app has no ad SDK and never asks for the
+  // advertising ID / App Tracking Transparency.
 
   try {
     final settings = await SettingsStore.getInstance();

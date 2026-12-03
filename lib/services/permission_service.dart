@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'package:permission_handler/permission_handler.dart';
 
 class PermissionService {
@@ -21,28 +22,25 @@ class PermissionService {
     return status.every((s) => s.isGranted);
   }
 
-  /// Request essential permissions.
-  /// Returns map of permission to its final status.
+  /// Request the permissions asked for on first open.
+  /// Location is only ever "while using the app" (no background location).
+  /// iOS asks for camera, microphone and Bluetooth the first time a feature
+  /// uses them (App Review 5.1.1), so only location and notifications here.
   Future<Map<Permission, PermissionStatus>>
   requestEssentialPermissions() async {
     try {
-      Map<Permission, PermissionStatus> status = await [
-        Permission.location,
-        Permission.notification,
-        Permission.camera,
-        Permission.microphone,
-        Permission.nearbyWifiDevices,
-        Permission.bluetoothScan,
-        Permission.bluetoothConnect,
-      ].request();
-
-      // On Android 11+, we must request locationAlways separately after whileInUse is granted
-      if (status[Permission.location]?.isGranted == true) {
-        final alwaysStatus = await Permission.locationAlways.request();
-        status[Permission.locationAlways] = alwaysStatus;
-      }
-
-      return status;
+      return await (Platform.isIOS
+              ? [Permission.locationWhenInUse, Permission.notification]
+              : [
+                  Permission.location,
+                  Permission.notification,
+                  Permission.camera,
+                  Permission.microphone,
+                  Permission.nearbyWifiDevices,
+                  Permission.bluetoothScan,
+                  Permission.bluetoothConnect,
+                ])
+          .request();
     } catch (e) {
       return {};
     }

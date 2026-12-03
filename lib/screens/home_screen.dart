@@ -53,8 +53,6 @@ import 'package:love_vibe_pro/services/notification_service.dart';
 import 'package:love_vibe_pro/services/permission_service.dart';
 import 'package:love_vibe_pro/screens/search_screen.dart';
 import 'package:love_vibe_pro/screens/video_recorder_screen.dart';
-import 'package:love_vibe_pro/services/ad_service.dart';
-import 'package:love_vibe_pro/widgets/ads/feed_ad_card.dart';
 import 'package:love_vibe_pro/widgets/discovery_strip.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
@@ -2118,18 +2116,7 @@ class _HomeScreenState extends State<HomeScreen> {
             itemExtent: _cardHeight(context),
             delegate: SliverChildBuilderDelegate(
               (context, index) {
-                final adService = AdService.instance;
-                final adEnabled = adService.settings.adsEnabled;
-                final adFreq = adService.settings.feedFrequency;
-                // Every (adFreq+1)th slot is an ad when ads are enabled
-                if (adEnabled && adFreq > 0 && (index + 1) % (adFreq + 1) == 0) {
-                  return const FeedAdCard();
-                }
-                // Map visual index back to post index (subtract ad slots before this index)
-                final adSlotsBefore = adEnabled && adFreq > 0
-                    ? (index + 1) ~/ (adFreq + 1)
-                    : 0;
-                final postIndex = index - adSlotsBefore;
+                final postIndex = index;
                 if (postIndex < 0 || postIndex >= filteredFeed.length) {
                   return const SizedBox.shrink();
                 }
@@ -2216,15 +2203,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 );
               },
-              childCount: () {
-                final adService = AdService.instance;
-                if (!adService.settings.adsEnabled || adService.settings.feedFrequency <= 0) {
-                  return filteredFeed.length;
-                }
-                final freq = adService.settings.feedFrequency;
-                final adCount = filteredFeed.length ~/ freq;
-                return filteredFeed.length + adCount;
-              }(),
+              childCount: filteredFeed.length,
               addAutomaticKeepAlives: false,
               addRepaintBoundaries: true,
             ),
