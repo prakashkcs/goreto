@@ -756,13 +756,11 @@ class _WalletScreenState extends State<WalletScreen> {
   Widget _buildQuickActions() {
     return Row(
       children: [
-        // Withdraw (cash-out) is hidden until withdrawals are enabled remotely
-        // — coins are virtual-only pending NRB / licensed-PSP approval.
         if (_withdrawalsEnabled) ...[
           Expanded(
             child: _actionCard(
-              icon: Icons.arrow_upward_rounded,
-              label: 'Withdraw',
+              icon: Icons.phone_android_rounded,
+              label: 'Redeem',
               color: const Color(0xFFFF9800),
               onTap: _openWithdraw,
             ),

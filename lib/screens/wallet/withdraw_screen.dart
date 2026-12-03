@@ -15,15 +15,15 @@ class WithdrawScreen extends StatefulWidget {
 
 class _WithdrawScreenState extends State<WithdrawScreen> {
   final _amountController = TextEditingController();
-  final _detailsController = TextEditingController();
+  final _phoneController = TextEditingController();
   final ApiService _api = ApiService();
 
-  // Dynamically loaded from admin
   List<Map<String, dynamic>> _methods = [];
   Map<String, dynamic>? _selectedMethod;
   bool _isLoadingMethods = true;
   bool _withdrawalEnabled = true;
   int _minCoins = 100;
+  double _coinRateNpr = 1;
 
   bool _isSubmitting = false;
 
@@ -36,7 +36,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
   @override
   void dispose() {
     _amountController.dispose();
-    _detailsController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -56,36 +56,27 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
             ? rawMethods
             : [
                 {
-                  'name': 'PayPal',
-                  'account_hint': 'Enter your PayPal email address',
+                  'name': 'NTC Recharge',
+                  'account_hint': 'Enter your NTC number',
                 },
                 {
-                  'name': 'Bank Transfer',
-                  'account_hint': 'Enter bank IBAN / account number',
-                },
-                {
-                  'name': 'Crypto Wallet',
-                  'account_hint': 'Enter your crypto wallet address',
+                  'name': 'Ncell Recharge',
+                  'account_hint': 'Enter your Ncell number',
                 },
               ];
         _selectedMethod = _methods.isNotEmpty ? _methods.first : null;
         _withdrawalEnabled = settingsMap['withdrawal_enabled'] != false;
         _minCoins =
             int.tryParse(settingsMap['min_coins']?.toString() ?? '100') ?? 100;
+        _coinRateNpr =
+            double.tryParse(settingsMap['coin_rate_npr']?.toString() ?? '1') ?? 1;
         _isLoadingMethods = false;
       });
     } catch (_) {
       setState(() {
         _methods = [
-          {'name': 'PayPal', 'account_hint': 'Enter your PayPal email address'},
-          {
-            'name': 'Bank Transfer',
-            'account_hint': 'Enter bank IBAN / account details',
-          },
-          {
-            'name': 'Crypto Wallet',
-            'account_hint': 'Enter crypto wallet address',
-          },
+          {'name': 'NTC Recharge', 'account_hint': 'Enter your NTC number'},
+          {'name': 'Ncell Recharge', 'account_hint': 'Enter your Ncell number'},
         ];
         _selectedMethod = _methods.first;
         _isLoadingMethods = false;
@@ -95,10 +86,17 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
 
   String get _currentHint =>
       _selectedMethod?['account_hint']?.toString() ??
-      'Enter your payment account details';
+      'Enter your phone number';
 
   String get _currentMethodName =>
       _selectedMethod?['name']?.toString() ?? 'Unknown';
+
+  String? _methodLogo(String name) {
+    final n = name.toLowerCase();
+    if (n.contains('ntc')) return 'assets/images/ntc_logo.png';
+    if (n.contains('ncell')) return 'assets/images/ncell_logo.png';
+    return null;
+  }
 
   void _submitWithdrawal() async {
     if (!_withdrawalEnabled) {
@@ -107,7 +105,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     }
 
     final amountText = _amountController.text.trim();
-    final details = _detailsController.text.trim();
+    final phone = _phoneController.text.trim();
 
     if (amountText.isEmpty) {
       NeonToast.error(context, 'Enter an amount to withdraw');
@@ -123,8 +121,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
       NeonToast.error(context, 'Insufficient coin balance');
       return;
     }
-    if (details.isEmpty) {
-      NeonToast.error(context, 'Enter your payment details');
+    if (phone.isEmpty || phone.length != 10 || !RegExp(r'^9[78]\d{8}$').hasMatch(phone)) {
+      NeonToast.error(context, 'Enter a valid 10-digit phone number');
       return;
     }
 
@@ -133,14 +131,15 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
     final res = await _api.requestWithdrawal(
       coins: coins,
       paymentMethod: _currentMethodName,
-      paymentDetails: details,
+      paymentDetails: phone,
     );
 
+    if (!mounted) return;
     setState(() => _isSubmitting = false);
 
     if (res['status'] == true) {
-      NeonToast.success(context, 'Withdrawal request submitted!');
-      if (mounted) Navigator.pop(context, true);
+      NeonToast.success(context, 'Recharge request submitted!');
+      Navigator.pop(context, true);
     } else {
       NeonToast.error(context, res['message'] ?? 'Failed to submit request');
     }
@@ -161,16 +160,9 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
           icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Withdraw',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-            ),
-            SizedBox(width: 8),
-            CoinIcon(size: 20, color: Colors.white),
-          ],
+        title: const Text(
+          'Redeem Coins',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
       ),
       body: _isLoadingMethods
@@ -233,9 +225,102 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                     ),
                     const SizedBox(height: 32),
 
-                    // Amount Input
+                    // Recharge method selection (NTC / Ncell)
                     const Text(
-                      'Withdrawal Amount',
+                      'Recharge To',
+                      style: TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: _methods.map((method) {
+                        final selected = _selectedMethod == method;
+                        final name = method['name']?.toString() ?? '';
+                        final logo = _methodLogo(name);
+                        return Expanded(
+                          child: GestureDetector(
+                            onTap: () => setState(() {
+                              _selectedMethod = method;
+                              _phoneController.clear();
+                            }),
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 6),
+                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? GalacticTheme.laserPink.withValues(alpha: 0.15)
+                                    : const Color(0xFF141414),
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(
+                                  color: selected
+                                      ? GalacticTheme.laserPink
+                                      : Colors.white12,
+                                  width: selected ? 2 : 1,
+                                ),
+                              ),
+                              child: Column(
+                                children: [
+                                  if (logo != null)
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Image.asset(logo, width: 48, height: 48, fit: BoxFit.cover),
+                                    )
+                                  else
+                                    const Icon(Icons.phone_android, color: Colors.white54, size: 48),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    name,
+                                    style: TextStyle(
+                                      color: selected ? GalacticTheme.laserPink : Colors.white70,
+                                      fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 28),
+
+                    // Phone number
+                    const Text(
+                      'Phone Number',
+                      style: TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                    const SizedBox(height: 12),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141414),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: TextField(
+                        controller: _phoneController,
+                        keyboardType: TextInputType.phone,
+                        maxLength: 10,
+                        style: const TextStyle(color: Colors.white, fontSize: 20, letterSpacing: 2),
+                        decoration: InputDecoration(
+                          hintText: _currentHint,
+                          hintStyle: const TextStyle(color: Colors.white24, fontSize: 14),
+                          border: InputBorder.none,
+                          counterText: '',
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                          prefixIcon: const Padding(
+                            padding: EdgeInsets.only(left: 16, right: 8),
+                            child: Text('+977', style: TextStyle(color: Colors.white38, fontSize: 16)),
+                          ),
+                          prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
+                        ),
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      ),
+                    ),
+                    const SizedBox(height: 28),
+
+                    // Amount
+                    const Text(
+                      'Coins to Redeem',
                       style: TextStyle(color: Colors.white, fontSize: 16),
                     ),
                     const SizedBox(height: 12),
@@ -251,31 +336,22 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                             child: TextField(
                               controller: _amountController,
                               keyboardType: TextInputType.number,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 24,
-                              ),
+                              style: const TextStyle(color: Colors.white, fontSize: 24),
                               decoration: const InputDecoration(
                                 hintText: '0',
                                 hintStyle: TextStyle(color: Colors.white24),
                                 border: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                ),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 20),
                               ),
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                              ],
+                              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                              onChanged: (_) => setState(() {}),
                             ),
                           ),
                           TextButton(
                             onPressed: _setMax,
                             child: const Text(
                               'MAX',
-                              style: TextStyle(
-                                color: Color(0xFF06B6D4),
-                                fontWeight: FontWeight.bold,
-                              ),
+                              style: TextStyle(color: Color(0xFF06B6D4), fontWeight: FontWeight.bold),
                             ),
                           ),
                           const SizedBox(width: 8),
@@ -285,93 +361,20 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                     Padding(
                       padding: const EdgeInsets.only(top: 8, left: 4),
                       child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'Minimum $_minCoins',
-                            style: const TextStyle(
-                              color: Colors.white38,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          const CoinIcon(size: 12, color: Colors.white38),
+                          Row(children: [
+                            Text('Min $_minCoins', style: const TextStyle(color: Colors.white38, fontSize: 12)),
+                            const SizedBox(width: 4),
+                            const CoinIcon(size: 12, color: Colors.white38),
+                          ]),
+                          Builder(builder: (_) {
+                            final c = int.tryParse(_amountController.text) ?? 0;
+                            if (c <= 0) return const SizedBox.shrink();
+                            final npr = (c * _coinRateNpr).toStringAsFixed(0);
+                            return Text('≈ Rs $npr recharge', style: const TextStyle(color: Color(0xFF06B6D4), fontSize: 13, fontWeight: FontWeight.w600));
+                          }),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Payment Method â€” dynamically from admin
-                    const Text(
-                      'Payment Method',
-                      style: TextStyle(color: Colors.white, fontSize: 16),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF141414),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<Map<String, dynamic>>(
-                          value: _selectedMethod,
-                          isExpanded: true,
-                          dropdownColor: const Color(0xFF141414),
-                          icon: const Icon(
-                            Icons.keyboard_arrow_down,
-                            color: Colors.white54,
-                          ),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                          ),
-                          items: _methods.map((method) {
-                            return DropdownMenuItem<Map<String, dynamic>>(
-                              value: method,
-                              child: Text(
-                                method['name']?.toString() ?? 'Unknown',
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() {
-                                _selectedMethod = val;
-                                _detailsController.clear();
-                              });
-                            }
-                          },
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 32),
-
-                    // Payment Details
-                    Text(
-                      '$_currentMethodName Details',
-                      style: const TextStyle(color: Colors.white, fontSize: 16),
-                    ),
-                    const SizedBox(height: 12),
-                    Container(
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF141414),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: TextField(
-                        controller: _detailsController,
-                        maxLines: 3,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration(
-                          hintText: _currentHint,
-                          hintStyle: const TextStyle(
-                            color: Colors.white24,
-                            fontSize: 14,
-                          ),
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.all(16),
-                        ),
                       ),
                     ),
                     const SizedBox(height: 48),
@@ -401,7 +404,7 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                                 ),
                               )
                             : const Text(
-                                'Submit Request',
+                                'Request Recharge',
                                 style: TextStyle(
                                   fontSize: 18,
                                   fontWeight: FontWeight.bold,

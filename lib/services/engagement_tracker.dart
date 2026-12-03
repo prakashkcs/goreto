@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:love_vibe_pro/services/analytics_service.dart';
 
 /// Tracks user engagement to build an interest model.
 /// Signals are stored locally and attached to feed/reels requests so the
@@ -59,22 +58,7 @@ class EngagementTracker {
     final reward = (seconds / 30.0).clamp(0.0, 2.0);
     _bumpFromPost(post, delta: reward);
     await _persist();
-
-    // Fire server engagement signal
-    _sendEngagement(post, 'watch', seconds);
-
-    // Deep analytics batch event
-    final totalWatched = _sessionWatchSeconds[postId] ?? seconds;
-    final duration =
-        int.tryParse((post['duration'] ?? post['duration_sec'] ?? 0).toString()) ?? 0;
-    final watchPct = duration > 0
-        ? ((totalWatched * 100) ~/ duration).clamp(0, 100)
-        : 0;
-    AnalyticsService.instance.trackWatchComplete(
-      postId: postId,
-      watchPct: watchPct,
-      durationSec: duration,
-    );
+    // Server signals are sent as one impression per view by the screens.
   }
 
   /// Call on like, comment, or share.
@@ -97,39 +81,10 @@ class EngagementTracker {
   }
 
   /// Call when user skips a reel quickly (< 2 s viewed).
-  Future<void> recordSkip(dynamic post, {int seconds = 0, String source = 'feed'}) async {
+  Future<void> recordSkip(dynamic post) async {
     await ensureLoaded();
     _bumpFromPost(post, delta: -0.1);
     await _persist();
-    // Fire-and-forget server signal
-    _sendEngagement(post, 'skip', 0);
-
-    // Deep analytics batch event
-    final postId = (post['id'] ?? post['post_id'] ?? '').toString();
-    if (postId.isNotEmpty) {
-      AnalyticsService.instance.trackImpression(
-        postId: postId,
-        source: source,
-        watchPct: 0,
-        timeSpentMs: seconds * 1000,
-      );
-    }
-  }
-
-  /// Send engagement signal to server (fire-and-forget).
-  void _sendEngagement(dynamic post, String action, int watchSeconds) {
-    final postId = (post['id'] ?? post['post_id'] ?? '').toString();
-    if (postId.isEmpty || postId == '0') return;
-    // Lazy import to avoid circular dependency — use a callback if set
-    _onEngagement?.call(postId, action, watchSeconds);
-  }
-
-  /// Set by ApiService to receive engagement events without circular import.
-  void Function(String postId, String action, int watchSeconds)? _onEngagement;
-
-  void setEngagementCallback(
-      void Function(String postId, String action, int watchSeconds) cb) {
-    _onEngagement = cb;
   }
 
   /// Record trending sound/hashtag usage.

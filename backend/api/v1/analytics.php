@@ -96,22 +96,28 @@ $action = $data['action'] ?? $_GET['action'] ?? '';
 // Accepts array of events; does NOT require auth (uses token if present).
 // ---------------------------------------------------------------------------
 if ($action === 'batch') {
+    require_once __DIR__ . '/rank_lib.php';
+    rank_ensure_impression_cols($pdo);
     $uid    = auth_user_id($pdo);
     $events = $data['events'] ?? [];
     if (!is_array($events)) {
         out(400, ['status' => 'error', 'message' => 'events must be an array']);
     }
+    $events = array_slice($events, 0, 200);
 
     $processed = 0;
+    $nowTs = time();
 
     $stmtImpression = $pdo->prepare(
-        "INSERT INTO post_impressions (post_id, user_id, source, watch_pct, time_spent_ms, rewatched)
-         VALUES (?, ?, ?, ?, ?, ?)"
+        "INSERT INTO post_impressions
+           (post_id, user_id, source, watch_pct, time_spent_ms, rewatched, duration_ms, loops, skipped, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FROM_UNIXTIME(?))"
     );
     $stmtEngage = $pdo->prepare(
         "INSERT IGNORE INTO post_engagements (post_id, user_id, action, watch_seconds)
          VALUES (?, ?, ?, 0)"
     );
+    $stmtFeedback = null;
 
     foreach ($events as $ev) {
         if (!is_array($ev)) continue;
@@ -120,20 +126,28 @@ if ($action === 'batch') {
         if ($post_id <= 0) continue;
 
         try {
-            if ($type === 'impression' || $type === 'watch_complete') {
-                $source       = in_array($ev['source'] ?? '', ['feed','explore','following','reels','search','profile'])
+            if ($type === 'watch_complete') {
+                // Older app versions send this next to the impression; one row per view is enough.
+                $pdo->prepare(
+                    "INSERT IGNORE INTO post_views (post_id, user_id, ip_address) VALUES (?, ?, ?)"
+                )->execute([$post_id, $uid ?: null, $_SERVER['REMOTE_ADDR'] ?? null]);
+                $processed++;
+
+            } elseif ($type === 'impression') {
+                $source       = in_array($ev['source'] ?? '', ['feed','explore','following','reels','search','profile','sound','collection'], true)
                                 ? $ev['source'] : 'feed';
                 $watch_pct    = max(0, min(100, (int)($ev['watch_pct'] ?? 0)));
-                $time_ms      = max(0, (int)($ev['time_spent_ms'] ?? 0));
-                $rewatched    = ($ev['rewatched'] ?? false) ? 1 : 0;
+                $time_ms      = max(0, min(3600000, (int)($ev['time_spent_ms'] ?? 0)));
+                $loops        = max(0, min(50, (int)($ev['loops'] ?? 0)));
+                $rewatched    = (($ev['rewatched'] ?? false) || $loops > 0) ? 1 : 0;
+                $duration_ms  = max(0, min(3600000, (int)($ev['duration_ms'] ?? 0)));
+                $skipped      = ($ev['skipped'] ?? false) ? 1 : 0;
+                // Queued offline events keep their real time, within the last day.
+                $ts = (int)(($ev['ts'] ?? 0) / 1000);
+                $ts = ($ts > $nowTs - 86400 && $ts <= $nowTs) ? $ts : $nowTs;
 
-                // For watch_complete, derive time from duration_sec if not provided
-                if ($type === 'watch_complete' && $time_ms === 0) {
-                    $dur   = max(0, (int)($ev['duration_sec'] ?? 0));
-                    $time_ms = (int)($dur * ($watch_pct / 100.0) * 1000);
-                }
-
-                $stmtImpression->execute([$post_id, $uid, $source, $watch_pct, $time_ms, $rewatched]);
+                $stmtImpression->execute([$post_id, $uid, $source, $watch_pct, $time_ms, $rewatched,
+                    $duration_ms, $loops, $skipped, $ts]);
 
                 // Also upsert post_views for unique-view compatibility
                 try {
@@ -162,6 +176,16 @@ if ($action === 'batch') {
                     "INSERT INTO post_profile_visits (post_id, user_id, creator_id) VALUES (?, ?, ?)"
                 )->execute([$post_id, $uid, $creator_id]);
                 $processed++;
+
+            } elseif ($type === 'not_interested' || $type === 'follow_from_post') {
+                if ($uid > 0) {
+                    $stmtFeedback ??= $pdo->prepare(
+                        "INSERT IGNORE INTO post_feedback (user_id, post_id, creator_id, kind)
+                         SELECT ?, id, user_id, ? FROM posts WHERE id = ?"
+                    );
+                    $stmtFeedback->execute([$uid, $type === 'not_interested' ? 'not_interested' : 'follow', $post_id]);
+                    $processed++;
+                }
             }
         } catch (Throwable $e) {
             // Skip individual failed events; keep processing the rest
@@ -275,7 +299,8 @@ if ($action === 'profile_visit') {
 // Intended for cron / internal use; requires auth (admin or any valid user).
 // ---------------------------------------------------------------------------
 if ($action === 'compute_viral') {
-    requireUser($pdo); // must be authenticated
+    // Heavy recompute, superseded by cron_rank.php; not callable from the app.
+    if (PHP_SAPI !== 'cli') out(403, ['status' => 'error', 'message' => 'Forbidden']);
 
     // Fetch posts that have received impressions in the last 7 days
     $activePosts = $pdo->query(
@@ -676,6 +701,271 @@ if ($action === 'watch') {
          VALUES (?, ?, ?, ?, NOW(), NOW())"
     )->execute([$uid, $kind, $content_id, $watch_sec]);
     out(200, ['status' => true, 'message' => 'watch recorded']);
+}
+
+// ---------------------------------------------------------------------------
+// Creator insights (own posts only)
+// ---------------------------------------------------------------------------
+
+function insights_views_by_day(PDO $pdo, string $postFilter, array $params, int $days): array
+{
+    // Days in Nepal time (UTC+5:45).
+    $st = $pdo->prepare("SELECT DATE(pi.created_at + INTERVAL 345 MINUTE) d, COUNT(*) n
+        FROM post_impressions pi $postFilter AND pi.created_at > NOW() - INTERVAL $days DAY
+        GROUP BY d ORDER BY d");
+    $st->execute($params);
+    $got = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) $got[$r['d']] = (int)$r['n'];
+    $out = [];
+    $today = (int)gmdate('U') + 20700;
+    for ($i = $days - 1; $i >= 0; $i--) {
+        $d = gmdate('Y-m-d', $today - $i * 86400);
+        $out[] = ['date' => $d, 'views' => $got[$d] ?? 0];
+    }
+    return $out;
+}
+
+if ($action === 'post_insights') {
+    require_once __DIR__ . '/rank_lib.php';
+    $user = requireUser($pdo);
+    $uid = (int)$user['id'];
+    $postId = (int)($data['post_id'] ?? $_GET['post_id'] ?? 0);
+    $st = $pdo->prepare("SELECT id, user_id, type, caption, created_at FROM posts WHERE id = ?");
+    $st->execute([$postId]);
+    $post = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$post) out(404, ['status' => 'error', 'message' => 'Post not found']);
+    if ((int)$post['user_id'] !== $uid) out(403, ['status' => 'error', 'message' => 'Only the creator can see insights']);
+    rank_ensure_impression_cols($pdo);
+
+    $isVideo = rank_norm_type((string)$post['type']) === 'video';
+    $st = $pdo->prepare("SELECT COUNT(*) imps,
+            COUNT(DISTINCT CASE WHEN user_id > 0 THEN user_id END) + SUM(user_id = 0) viewers,
+            AVG(LEAST(watch_pct, 100)) avg_watch,
+            AVG(LEAST(time_spent_ms, 600000)) avg_ms,
+            SUM(watch_pct >= 25 OR loops > 0) w25, SUM(watch_pct >= 50 OR loops > 0) w50,
+            SUM(watch_pct >= 75 OR loops > 0) w75, SUM(watch_pct >= 90 OR loops > 0) w100,
+            SUM(time_spent_ms >= 1000) t1, SUM(time_spent_ms >= 3000) t3,
+            SUM(time_spent_ms >= 5000) t5, SUM(time_spent_ms >= 10000) t10,
+            SUM(loops > 0 OR rewatched = 1) rewatches,
+            SUM(skipped = 1 OR (time_spent_ms > 0 AND time_spent_ms < 2000)) skips
+        FROM post_impressions WHERE post_id = ?");
+    $st->execute([$postId]);
+    $a = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    $imps = (int)($a['imps'] ?? 0);
+    $pct = fn($k) => $imps > 0 ? round(100 * (int)($a[$k] ?? 0) / $imps, 1) : 0;
+    $retention = $isVideo
+        ? [['label' => '25%', 'pct' => $pct('w25')], ['label' => '50%', 'pct' => $pct('w50')],
+           ['label' => '75%', 'pct' => $pct('w75')], ['label' => 'End', 'pct' => $pct('w100')]]
+        : [['label' => '1s', 'pct' => $pct('t1')], ['label' => '3s', 'pct' => $pct('t3')],
+           ['label' => '5s', 'pct' => $pct('t5')], ['label' => '10s', 'pct' => $pct('t10')]];
+
+    $st = $pdo->prepare("SELECT source, COUNT(*) n FROM post_impressions WHERE post_id = ? GROUP BY source ORDER BY n DESC");
+    $st->execute([$postId]);
+    $sources = array_map(fn($r) => ['source' => $r['source'], 'views' => (int)$r['n']], $st->fetchAll(PDO::FETCH_ASSOC));
+
+    $one = fn(string $sql) => (int)(rank_count_map($pdo, $sql)[$postId] ?? 0);
+    $ctx = "'" . implode("','", RANK_GIFT_CONTEXTS) . "'";
+    $counts = [
+        'likes' => $one("SELECT post_id, COUNT(*) FROM post_likes WHERE post_id = $postId GROUP BY post_id"),
+        'comments' => $one("SELECT post_id, COUNT(*) FROM post_comments WHERE post_id = $postId GROUP BY post_id"),
+        'shares' => $one("SELECT post_id, COUNT(*) FROM post_engagements WHERE action = 'share' AND post_id = $postId GROUP BY post_id")
+            + $one("SELECT repost_of, COUNT(*) FROM posts WHERE repost_of = $postId GROUP BY repost_of"),
+        'saves' => $one("SELECT post_id, COUNT(*) FROM collection_posts WHERE post_id = $postId GROUP BY post_id"),
+        'gift_coins' => $one("SELECT context_id, SUM(coins) FROM gift_transactions WHERE context_type IN ($ctx) AND context_id = $postId GROUP BY context_id"),
+        'followers_gained' => $one("SELECT post_id, COUNT(*) FROM post_feedback WHERE kind = 'follow' AND post_id = $postId GROUP BY post_id"),
+        'profile_visits' => $one("SELECT post_id, COUNT(*) FROM post_profile_visits WHERE post_id = $postId GROUP BY post_id"),
+    ];
+
+    $rank = null;
+    $avgQ = null;
+    try {
+        $st = $pdo->prepare("SELECT status, stage, quality, velocity, viral_since, viral_until, peak_at FROM post_rank WHERE post_id = ?");
+        $st->execute([$postId]);
+        $rank = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        $st = $pdo->prepare("SELECT AVG(quality) FROM post_rank WHERE creator_id = ? AND viewers > 0");
+        $st->execute([$uid]);
+        $avgQ = $st->fetchColumn();
+    } catch (Throwable $e) {
+    }
+    $q = $rank ? (float)$rank['quality'] : null;
+
+    out(200, [
+        'status' => 'success',
+        'post_id' => $postId,
+        'type' => $isVideo ? 'video' : rank_norm_type((string)$post['type']),
+        'views' => $imps,
+        'viewers' => (int)($a['viewers'] ?? 0),
+        'avg_watch_pct' => round((float)($a['avg_watch'] ?? 0), 1),
+        'avg_time_sec' => round((float)($a['avg_ms'] ?? 0) / 1000, 1),
+        'completion_pct' => $pct('w100'),
+        'rewatch_pct' => $pct('rewatches'),
+        'skip_pct' => $pct('skips'),
+        'retention' => $retention,
+        'sources' => $sources,
+        'views_by_day' => insights_views_by_day($pdo, "WHERE pi.post_id = ?", [$postId], 14),
+        'counts' => $counts,
+        'rank_status' => $rank['status'] ?? 'testing',
+        'stage' => (int)($rank['stage'] ?? 0),
+        'quality' => $q === null ? null : round($q * 100),
+        'vs_your_average' => ($q !== null && $avgQ) ? (int)round(($q / (float)$avgQ - 1) * 100) : null,
+        'viral_since' => $rank['viral_since'] ?? null,
+        'viral_until' => $rank['viral_until'] ?? null,
+        'peak_at' => $rank['peak_at'] ?? null,
+    ]);
+}
+
+if ($action === 'my_insights') {
+    require_once __DIR__ . '/rank_lib.php';
+    $user = requireUser($pdo);
+    $uid = (int)$user['id'];
+    $days = max(7, min(90, (int)($data['days'] ?? $_GET['days'] ?? 30)));
+    rank_ensure_impression_cols($pdo);
+
+    $st = $pdo->prepare("SELECT COUNT(*) imps,
+            COUNT(DISTINCT CASE WHEN pi.user_id > 0 THEN pi.user_id END) + SUM(pi.user_id = 0) viewers,
+            AVG(CASE WHEN LOWER(p.type) IN ('video','reel') THEN LEAST(pi.watch_pct, 100) END) avg_watch
+        FROM post_impressions pi JOIN posts p ON p.id = pi.post_id
+        WHERE p.user_id = ? AND pi.created_at > NOW() - INTERVAL $days DAY");
+    $st->execute([$uid]);
+    $tot = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+    $cnt = function (string $sql) use ($pdo, $uid) {
+        $s = $pdo->prepare($sql);
+        $s->execute([$uid]);
+        return (int)$s->fetchColumn();
+    };
+    $totals = [
+        'views' => (int)($tot['imps'] ?? 0),
+        'viewers' => (int)($tot['viewers'] ?? 0),
+        'avg_watch_pct' => round((float)($tot['avg_watch'] ?? 0), 1),
+        'likes' => $cnt("SELECT COUNT(*) FROM post_likes l JOIN posts p ON p.id = l.post_id
+            WHERE p.user_id = ? AND l.created_at > NOW() - INTERVAL $days DAY"),
+        'comments' => $cnt("SELECT COUNT(*) FROM post_comments c JOIN posts p ON p.id = c.post_id
+            WHERE p.user_id = ? AND c.created_at > NOW() - INTERVAL $days DAY"),
+        'followers_gained' => $cnt("SELECT COUNT(*) FROM follows WHERE following_id = ? AND created_at > NOW() - INTERVAL $days DAY"),
+        'profile_visits' => $cnt("SELECT COUNT(*) FROM post_profile_visits WHERE creator_id = ? AND created_at > NOW() - INTERVAL $days DAY"),
+    ];
+
+    $rows = [];
+    try {
+        $st = $pdo->prepare("SELECT p.id, p.type, p.caption, p.thumbnail_url, p.file_url, p.created_at,
+                UNIX_TIMESTAMP(p.created_at) cts, p.sound_id,
+                COALESCE(pr.impressions, 0) views, COALESCE(pr.avg_watch, 0) avg_watch,
+                COALESCE(pr.quality, 0.5) quality, COALESCE(pr.status, 'testing') status,
+                COALESCE(pr.stage, 0) stage, COALESCE(pr.duration_ms, 0) duration_ms,
+                COALESCE(pr.shares, 0) shares, COALESCE(pr.viewers, 0) viewers
+            FROM posts p LEFT JOIN post_rank pr ON pr.post_id = p.id
+            WHERE p.user_id = ? ORDER BY p.id DESC LIMIT 60");
+        $st->execute([$uid]);
+        $rows = $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+    }
+    $baseUrl = rtrim(($config['base_url'] ?? 'https://goreto.org/ekloadmin'), '/');
+    $abs = function (string $u) use ($baseUrl) {
+        $u = trim($u);
+        if ($u === '' || preg_match('~^https?://~i', $u)) return $u;
+        return $baseUrl . '/' . ltrim($u, '/');
+    };
+    $posts = [];
+    foreach ($rows as $r) {
+        $posts[] = [
+            'id' => (int)$r['id'],
+            'type' => rank_norm_type((string)$r['type']),
+            'caption' => mb_substr((string)$r['caption'], 0, 120),
+            'thumbnail_url' => $abs((string)($r['thumbnail_url'] ?: (rank_norm_type((string)$r['type']) === 'photo' ? $r['file_url'] : ''))),
+            'created_at' => $r['created_at'],
+            'views' => (int)$r['views'],
+            'avg_watch_pct' => round((float)$r['avg_watch'], 1),
+            'quality' => (int)round((float)$r['quality'] * 100),
+            'rank_status' => $r['status'],
+        ];
+    }
+    usort($posts, fn($a, $b) => $b['views'] <=> $a['views'] ?: $b['id'] <=> $a['id']);
+
+    // What works for this creator: average quality per hashtag / type / length / hour.
+    $groups = [];
+    $addG = function (string $kind, string $key, array $r) use (&$groups) {
+        if ($key === '' || (int)$r['viewers'] < 1) return;
+        $groups[$kind][$key] ??= ['q' => 0.0, 'n' => 0, 'w' => 0.0];
+        $groups[$kind][$key]['q'] += (float)$r['quality'];
+        $groups[$kind][$key]['w'] += (float)$r['avg_watch'];
+        $groups[$kind][$key]['n']++;
+    };
+    foreach ($rows as $r) {
+        $t = rank_norm_type((string)$r['type']);
+        $addG('type', $t, $r);
+        foreach (rank_hashtags((string)$r['caption']) as $h) $addG('hashtag', $h, $r);
+        if ($t === 'video') $addG('length', rank_length_bucket((int)$r['duration_ms']), $r);
+        $addG('hour', (string)rank_npt_hour((int)$r['cts']), $r);
+    }
+    $labels = ['under_15s' => 'under 15s', '15_30s' => '15–30s', '30_60s' => '30–60s', 'over_60s' => 'over 60s',
+        'video' => 'Videos', 'photo' => 'Photos', 'text' => 'Text posts'];
+    $whatWorks = [];
+    foreach ($groups as $kind => $items) {
+        $list = [];
+        foreach ($items as $key => $g) {
+            $label = $kind === 'hashtag' ? "#$key" : ($kind === 'hour' ? sprintf('%02d:00', (int)$key) : ($labels[$key] ?? $key));
+            $list[] = ['key' => (string)$key, 'label' => $label, 'posts' => $g['n'],
+                'score' => (int)round($g['q'] / $g['n'] * 100), 'avg_watch_pct' => round($g['w'] / $g['n'], 1)];
+        }
+        usort($list, fn($a, $b) => $b['score'] <=> $a['score']);
+        $whatWorks[$kind] = array_slice($list, 0, 5);
+    }
+
+    $trending = [];
+    try {
+        foreach ($pdo->query("SELECT kind, akey, avg_quality FROM content_stats
+            WHERE kind = 'hashtag' AND posts >= 2 ORDER BY avg_quality DESC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $trending[] = '#' . $r['akey'];
+        }
+    } catch (Throwable $e) {
+    }
+
+    $tips = [];
+    $videoWatch = array_filter($rows, fn($r) => rank_norm_type((string)$r['type']) === 'video' && (int)$r['viewers'] > 0);
+    if ($videoWatch) {
+        $aw = array_sum(array_column($videoWatch, 'avg_watch')) / count($videoWatch);
+        if ($aw < 35) $tips[] = 'People leave your videos early. Show the best moment in the first 2 seconds.';
+    }
+    // Only compare groups once the best one has at least 2 posts.
+    if (count($whatWorks['length'] ?? []) >= 2 && $whatWorks['length'][0]['posts'] >= 2) {
+        $tips[] = 'Your ' . $whatWorks['length'][0]['label'] . ' videos keep people watching longest.';
+    }
+    if (count($whatWorks['hour'] ?? []) >= 2 && $whatWorks['hour'][0]['posts'] >= 2) {
+        $tips[] = 'Your posts around ' . $whatWorks['hour'][0]['label'] . ' do best. Post around then.';
+    }
+    foreach ($posts as $p) {
+        if ($p['rank_status'] === 'viral') {
+            $tips[] = 'One of your posts is viral right now. Post more like it while people are watching.';
+            break;
+        }
+    }
+    $sharesTotal = array_sum(array_map(fn($r) => (int)$r['shares'], $rows));
+    if ($sharesTotal === 0 && $totals['views'] >= 20) {
+        $tips[] = 'No shares yet. Shares spread a post fastest, so ask viewers to send it to a friend.';
+    }
+    if ($trending) $tips[] = 'Trending now: ' . implode(' ', array_slice($trending, 0, 3)) . '. Use them when they fit your post.';
+    if (!$tips) $tips[] = 'Keep posting. Every new post is shown to a small audience first, and the ones people watch to the end get shown to more.';
+
+    $momentum = 0.0;
+    try {
+        $st = $pdo->prepare("SELECT momentum FROM creator_rank WHERE creator_id = ?");
+        $st->execute([$uid]);
+        $momentum = (float)$st->fetchColumn();
+    } catch (Throwable $e) {
+    }
+
+    out(200, [
+        'status' => 'success',
+        'days' => $days,
+        'totals' => $totals,
+        'momentum' => (int)round($momentum * 100),
+        'views_by_day' => insights_views_by_day($pdo,
+            "JOIN posts p ON p.id = pi.post_id WHERE p.user_id = ?", [$uid], 14),
+        'posts' => array_slice($posts, 0, 30),
+        'what_works' => $whatWorks,
+        'trending' => $trending,
+        'tips' => array_slice($tips, 0, 4),
+    ]);
 }
 
 out(400, ['status' => 'error', 'message' => 'Invalid action']);

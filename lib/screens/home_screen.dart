@@ -24,6 +24,7 @@ import 'package:love_vibe_pro/services/sound_service.dart';
 import 'package:simple_gradient_text/simple_gradient_text.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:love_vibe_pro/screens/publish_post_screen.dart';
+import 'package:love_vibe_pro/services/upload_manager.dart';
 import 'package:love_vibe_pro/screens/match_tab.dart';
 import 'package:love_vibe_pro/screens/story/story_editor_screen.dart';
 import 'package:provider/provider.dart';
@@ -205,6 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     _initBlinkService();
     _loadNearbyVisibility();
+    UploadManager.instance.addListener(_onUploadChanged);
   }
 
   Future<void> _loadNearbyVisibility() async {
@@ -906,8 +908,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // Purged dead Eye-blink init.
 
+  void _onUploadChanged() {
+    if (UploadManager.instance.status == UploadStatus.done && mounted) {
+      if (_currentIndex != 0) _onTabTapped(0);
+      _refreshFeedAndScrollTop();
+    }
+  }
+
   @override
   void dispose() {
+    UploadManager.instance.removeListener(_onUploadChanged);
     HomeScreen.switchToProfileTab = null;
     _pollingTimer?.cancel();
     _locationTimer?.cancel();
@@ -1514,6 +1524,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   )
                 else
                   _buildBody(),
+                _buildUploadIndicator(),
               ],
             ),
           );
@@ -1748,6 +1759,122 @@ class _HomeScreenState extends State<HomeScreen> {
       default:
         return _buildHomeContent();
     }
+  }
+
+  Widget _buildUploadIndicator() {
+    return ListenableBuilder(
+      listenable: UploadManager.instance,
+      builder: (context, _) {
+        final um = UploadManager.instance;
+        if (um.status == UploadStatus.idle) return const SizedBox.shrink();
+
+        return Positioned(
+          top: 8,
+          left: 16,
+          right: 16,
+          child: SafeArea(
+            child: GestureDetector(
+              onTap: () {
+                if (um.status == UploadStatus.done) {
+                  _refreshFeedAndScrollTop();
+                  um.dismiss();
+                } else if (um.status == UploadStatus.failed) {
+                  um.dismiss();
+                }
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: const Color(0xF0100B1A),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: um.status == UploadStatus.failed
+                        ? const Color(0xFFFF5A5F).withValues(alpha: 0.6)
+                        : um.status == UploadStatus.done
+                            ? const Color(0xFF10B981).withValues(alpha: 0.6)
+                            : const Color(0xFFD946EF).withValues(alpha: 0.5),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: (um.status == UploadStatus.done
+                              ? const Color(0xFF10B981)
+                              : const Color(0xFFD946EF))
+                          .withValues(alpha: 0.2),
+                      blurRadius: 12,
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    if (um.status == UploadStatus.uploading) ...[
+                      SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          value: um.progress > 0 ? um.progress : null,
+                          strokeWidth: 2.5,
+                          color: const Color(0xFFD946EF),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          um.progress > 0
+                              ? 'Uploading... ${(um.progress * 100).toInt()}%'
+                              : 'Uploading...',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ] else if (um.status == UploadStatus.done) ...[
+                      const Icon(Icons.check_circle_rounded,
+                          color: Color(0xFF10B981), size: 20),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Post published!',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ] else if (um.status == UploadStatus.failed) ...[
+                      const Icon(Icons.error_rounded,
+                          color: Color(0xFFFF5A5F), size: 20),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Upload failed: ${um.error ?? 'Unknown error'}',
+                          style: const TextStyle(
+                            color: Color(0xFFFF5A5F),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                    if (um.status != UploadStatus.uploading)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 8),
+                        child: Icon(Icons.close_rounded,
+                            color: Colors.white.withValues(alpha: 0.5), size: 18),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   // --- HELPER: NEON CIRCLE BUTTON (For Header) ---

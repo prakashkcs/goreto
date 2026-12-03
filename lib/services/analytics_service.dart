@@ -40,6 +40,9 @@ class AnalyticsService with WidgetsBindingObserver {
     int watchPct = 0,
     int timeSpentMs = 0,
     bool rewatched = false,
+    int durationMs = 0,
+    int loops = 0,
+    bool skipped = false,
   }) {
     _enqueue({
       'type': 'impression',
@@ -47,8 +50,23 @@ class AnalyticsService with WidgetsBindingObserver {
       'source': source,
       'watch_pct': watchPct,
       'time_spent_ms': timeSpentMs,
-      'rewatched': rewatched ? 1 : 0,
+      'rewatched': (rewatched || loops > 0) ? 1 : 0,
+      'duration_ms': durationMs,
+      'loops': loops,
+      'skipped': skipped ? 1 : 0,
     });
+  }
+
+  /// User chose "Not Interested" — the feed stops showing this post and
+  /// shows less from its creator.
+  void trackNotInterested(String postId) {
+    _enqueue({'type': 'not_interested', 'post_id': postId});
+    flush();
+  }
+
+  /// User followed the creator while viewing this post.
+  void trackFollowFromPost(String postId) {
+    _enqueue({'type': 'follow_from_post', 'post_id': postId});
   }
 
   void trackWatchComplete({

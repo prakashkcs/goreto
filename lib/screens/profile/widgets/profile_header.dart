@@ -155,7 +155,7 @@ class ProfileHeader extends StatelessWidget {
                   // ── Cover edit button ────────────────────────────────
                   // Bottom-right of the cover: the top corners hold the
                   // back / viewers / edit / logout icons.
-                  if (profile.isOwnProfile)
+                  if (profile.isOwnProfile && !Platform.isIOS)
                     Positioned(
                       top: coverHeight - 46,
                       right: 12,
@@ -635,14 +635,23 @@ class ProfileHeader extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         flex: 5,
-                        child: NeonButton(
-                          label: 'Subscribe',
-                          isFilled: true,
-                          isPremium: true,
-                          onTap: onSubscribe,
-                          isLoading: isSubscribeLoading,
-                          height: 38,
-                        ),
+                        child: profile.isSubscribed
+                            ? NeonButton(
+                                label: 'Subscribed',
+                                icon: Icons.verified_rounded,
+                                neonColor: const Color(0xFFD946EF),
+                                isFilled: false,
+                                onTap: onSubscribe,
+                                height: 38,
+                              )
+                            : NeonButton(
+                                label: 'Subscribe',
+                                isFilled: true,
+                                isPremium: true,
+                                onTap: onSubscribe,
+                                isLoading: isSubscribeLoading,
+                                height: 38,
+                              ),
                       ),
                     ],
                     const SizedBox(width: 8),

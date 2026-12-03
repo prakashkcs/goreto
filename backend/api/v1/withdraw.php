@@ -20,47 +20,36 @@ function out_json(int $code, array $payload): void
     exit;
 }
 
-function ensure_withdrawal_table(PDO $pdo): void
-{
-    try {
-        $pdo->query("SELECT 1 FROM withdrawals LIMIT 1");
-    }
-    catch (Throwable $e) {
-        $pdo->exec("
-            CREATE TABLE IF NOT EXISTS withdrawals (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_id INT NOT NULL,
-                coins BIGINT NOT NULL,
-                usd_amount DECIMAL(10,2) NOT NULL,
-                payment_method VARCHAR(50) NOT NULL,
-                payment_details TEXT NOT NULL,
-                status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
-                admin_notes TEXT NULL,
-                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                INDEX(user_id),
-                INDEX(status)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-        ");
-    }
-
-    // Ensure admin_notes column exists (may be missing from earlier schema)
-    try {
-        $pdo->query("SELECT admin_notes FROM withdrawals LIMIT 0");
-    }
-    catch (Throwable $e) {
-        try {
-            $pdo->exec("ALTER TABLE withdrawals ADD COLUMN admin_notes TEXT NULL AFTER status");
-        }
-        catch (Throwable $e2) {
-        }
-    }
-}
-
 try {
-    ensure_withdrawal_table($pdo);
+    foreach ([
+        "CREATE TABLE IF NOT EXISTS wallet_requests (
+            id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            user_id INT NOT NULL,
+            req_type ENUM('deposit','withdraw') NOT NULL,
+            coins BIGINT NOT NULL,
+            currency_amount DECIMAL(18,4) NULL,
+            currency_code VARCHAR(10) NULL,
+            method VARCHAR(50) NULL,
+            proof_url VARCHAR(255) NULL,
+            status ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+            admin_note VARCHAR(255) NULL,
+            created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            decided_at DATETIME NULL,
+            INDEX (user_id), INDEX (req_type), INDEX (status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS user_wallets (
+            user_id INT NOT NULL PRIMARY KEY,
+            balance_coins BIGINT NOT NULL DEFAULT 0,
+            locked_coins BIGINT NOT NULL DEFAULT 0,
+            updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+    ] as $ddl) { try { $pdo->exec($ddl); } catch (Throwable $_) {} }
+
     $viewer = requireUser($pdo);
     $user_id = (int)$viewer['id'];
+
+    // Ensure wallet exists
+    try { $pdo->prepare("INSERT IGNORE INTO user_wallets (user_id,balance_coins,locked_coins) VALUES (?,0,0)")->execute([$user_id]); } catch (Throwable $_) {}
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $raw = file_get_contents('php://input');
@@ -70,76 +59,77 @@ try {
         $paymentMethod = trim((string)($body['payment_method'] ?? ''));
         $paymentDetails = trim((string)($body['payment_details'] ?? ''));
 
-        if ($coins < 100) {
-            out_json(400, ['status' => false, 'message' => 'Minimum withdrawal is 100 coins']);
+        // Load settings
+        $settings = [];
+        try {
+            foreach ($pdo->query("SELECT setting_key, setting_value FROM wallet_settings")->fetchAll() as $r)
+                $settings[$r['setting_key']] = $r['setting_value'];
+        } catch (Throwable $_) {}
+
+        $minCoins = (int)($settings['min_withdraw_coins'] ?? 100);
+        $coinRateNpr = (float)($settings['coin_rate_npr'] ?? 1);
+        $withdrawEnabled = ($settings['withdraw_enabled'] ?? '1') === '1';
+
+        if (!$withdrawEnabled) {
+            out_json(400, ['status' => false, 'message' => 'Withdrawals are temporarily disabled']);
+        }
+        if ($coins < $minCoins) {
+            out_json(400, ['status' => false, 'message' => "Minimum withdrawal is $minCoins coins"]);
         }
         if (empty($paymentMethod) || empty($paymentDetails)) {
             out_json(400, ['status' => false, 'message' => 'Payment method and details are required']);
         }
+        if (!preg_match('/^9[78]\d{8}$/', $paymentDetails)) {
+            out_json(400, ['status' => false, 'message' => 'Enter a valid 10-digit phone number']);
+        }
 
-        // Conversion Rate: 100 coins = $1.00 USD
-        $conversionRate = 0.01;
-        $usdAmount = $coins * $conversionRate;
+        // Check pending requests (max 3 at a time)
+        $pendingCount = (int)$pdo->prepare("SELECT COUNT(*) FROM wallet_requests WHERE user_id=? AND req_type='withdraw' AND status='pending'")
+            ->execute([$user_id]) ? $pdo->query("SELECT COUNT(*) FROM wallet_requests WHERE user_id=$user_id AND req_type='withdraw' AND status='pending'")->fetchColumn() : 0;
+        if ($pendingCount >= 3) {
+            out_json(400, ['status' => false, 'message' => 'You already have 3 pending requests. Wait for them to be processed.']);
+        }
 
         $pdo->beginTransaction();
 
-        // Lock wallet row for update
-        $st = $pdo->prepare("SELECT balance_coins, locked_coins FROM user_wallets WHERE user_id=? LIMIT 1 FOR UPDATE");
+        $st = $pdo->prepare("SELECT balance_coins FROM user_wallets WHERE user_id=? LIMIT 1 FOR UPDATE");
         $st->execute([$user_id]);
-        $wallet = $st->fetch(PDO::FETCH_ASSOC);
+        $balance = (int)($st->fetchColumn() ?: 0);
 
-        if (!$wallet) {
-            $pdo->rollBack();
-            out_json(400, ['status' => false, 'message' => 'Wallet not found']);
-        }
-
-        $balance = (int)$wallet['balance_coins'];
         if ($balance < $coins) {
             $pdo->rollBack();
             out_json(400, ['status' => false, 'message' => 'Insufficient coin balance']);
         }
 
-        // Create pending withdrawal
-        $st = $pdo->prepare("INSERT INTO withdrawals (user_id, coins, usd_amount, payment_method, payment_details, status) VALUES (?,?,?,?,?,?)");
-        $st->execute([$user_id, $coins, $usdAmount, $paymentMethod, $paymentDetails, 'pending']);
-        $withdrawalId = (int)$pdo->lastInsertId();
+        $nprAmount = round($coins * $coinRateNpr, 2);
 
-        // Decrement balance and increase locked coins
-        $st = $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ?, locked_coins = locked_coins + ?, updated_at = NOW() WHERE user_id = ?");
-        $st->execute([$coins, $coins, $user_id]);
+        // Insert withdrawal request into wallet_requests (admin sees this)
+        $pdo->prepare("INSERT INTO wallet_requests (user_id, req_type, coins, currency_amount, currency_code, method, proof_url, status)
+                       VALUES (?, 'withdraw', ?, ?, 'NPR', ?, ?, 'pending')")
+            ->execute([$user_id, $coins, $nprAmount, $paymentMethod, $paymentDetails]);
 
-        // Add to wallet_transactions
-        $ref = 'wd_req_' . $withdrawalId;
-        $st = $pdo->prepare("INSERT INTO wallet_transactions (user_id, type, direction, coins, status, reference, note) VALUES (?,?,?,?,?,?,?)");
-        $st->execute([$user_id, 'withdrawal', 'debit', $coins, 'pending', $ref, 'Requested withdrawal to ' . $paymentMethod]);
-
-        // Insert app notification for withdrawal request
-        try {
-            $pdo->prepare("INSERT INTO app_notifications (user_id, title, body) VALUES (?, ?, ?)")
-                ->execute([$user_id, 'Withdrawal Requested', "Your withdrawal of {$coins} coins is pending review."]);
-        }
-        catch (Throwable $e) {
-        }
+        // Lock coins so they can't be spent while pending
+        $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ?, locked_coins = locked_coins + ?, updated_at = NOW() WHERE user_id = ?")
+            ->execute([$coins, $coins, $user_id]);
 
         $pdo->commit();
 
-        $newBal = $balance - $coins;
-        out_json(200, ['status' => true, 'message' => 'Withdrawal request submitted successfully', 'balance' => $newBal]);
+        try {
+            $pdo->prepare("INSERT INTO app_notifications (user_id, title, body) VALUES (?, ?, ?)")
+                ->execute([$user_id, 'Recharge Request Submitted', "Your request to redeem {$coins} coins (Rs {$nprAmount}) is pending review."]);
+        } catch (Throwable $_) {}
+
+        out_json(200, ['status' => true, 'message' => 'Recharge request submitted!', 'balance' => $balance - $coins]);
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-        // List user's withdrawal requests including admin_notes (rejection reason)
-        $st = $pdo->prepare("SELECT id, coins, usd_amount as amount_usd, payment_method, status, admin_notes, created_at FROM withdrawals WHERE user_id=? ORDER BY created_at DESC");
+        $st = $pdo->prepare("SELECT id, coins, currency_amount, currency_code, method, proof_url AS phone, status, admin_note, created_at, decided_at
+                             FROM wallet_requests WHERE user_id=? AND req_type='withdraw' ORDER BY created_at DESC LIMIT 50");
         $st->execute([$user_id]);
-        $history = $st->fetchAll(PDO::FETCH_ASSOC);
-
-        out_json(200, ['status' => true, 'data' => $history]);
+        out_json(200, ['status' => true, 'data' => $st->fetchAll(PDO::FETCH_ASSOC)]);
     }
 
-}
-catch (Throwable $e) {
-    if ($pdo && $pdo->inTransaction()) {
-        $pdo->rollBack();
-    }
-    out_json(500, ['status' => false, 'message' => 'Server error', 'error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
+    out_json(500, ['status' => false, 'message' => 'Server error']);
 }

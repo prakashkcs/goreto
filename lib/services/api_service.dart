@@ -70,12 +70,6 @@ class ApiService {
       ),
     );
 
-    // Wire engagement tracker → server
-    _engagementTracker.setEngagementCallback((postId, action, watchSeconds) {
-      recordEngagement(
-          postId: postId, action: action, watchSeconds: watchSeconds);
-    });
-
     // Cache token at init time
     await _refreshCachedToken();
     // Device name / OS / app version for Active Sessions.
@@ -1309,7 +1303,15 @@ class ApiService {
     return null;
   }
 
-  Future<List<dynamic>> getReels({String? type, String? soundName}) async {
+  Future<List<dynamic>> getReels({
+    String? type,
+    String? soundName,
+    List<String> excludeIds = const [],
+  }) async {
+    // Ids already shown this session (newest 300) so the next page is new.
+    final exclude = excludeIds.length > 300
+        ? excludeIds.sublist(excludeIds.length - 300)
+        : excludeIds;
     final dio = await _ensureInitializedDio();
     try {
       // Attach interest signals to personalise trending/for-you reels
@@ -1326,6 +1328,7 @@ class ApiService {
             'limit': '20',
             if (interests.isNotEmpty) 'interests': interests,
             if (soundName != null && soundName.isNotEmpty) 'sound_name': soundName,
+            if (exclude.isNotEmpty) 'exclude_ids': exclude.join(','),
           },
           options: Options(responseType: ResponseType.plain),
         );
@@ -1525,11 +1528,12 @@ class ApiService {
     bool muteAudio = false,
     bool subscriberOnly = false,
     String? thumbnailPath,
-    Map<String, String>? fx, // beauty filter the server bakes in (filter_id, smooth)
-    int? soundOffsetMs, // lip-sync: where the server places the original track
-    List<String>? extraClips, // reel clips 2..n (the server joins them)
-    String? clipsMeta, // JSON [{from, dur}]: song position per clip
-    String? overlayPath, // transparent PNG with text / stickers
+    Map<String, String>? fx,
+    int? soundOffsetMs,
+    List<String>? extraClips,
+    String? clipsMeta,
+    String? overlayPath,
+    void Function(int sent, int total)? onProgress,
   }) async {
     final dio = await _ensureInitializedDio();
     try {
@@ -1567,11 +1571,10 @@ class ApiService {
       final response = await dio.post(
         'api_posts.php',
         data: formData,
+        onSendProgress: onProgress,
         options: Options(
           responseType: ResponseType.plain,
-          // Large files need more time
           sendTimeout: const Duration(minutes: 5),
-          // The server may track the face and re-encode before answering.
           receiveTimeout: const Duration(minutes: 8),
         ),
       );
@@ -1641,29 +1644,6 @@ class ApiService {
       throw Exception('Invalid response from server');
     } on DioException catch (e) {
       throw Exception(_handleError(e));
-    }
-  }
-
-  /// Record engagement signal (watch time / skip / share / save): POST /posts.php action=engage
-  Future<void> recordEngagement({
-    required String postId,
-    required String action,
-    int watchSeconds = 0,
-  }) async {
-    final dio = await _ensureInitializedDio();
-    try {
-      await dio.post(
-        'posts.php',
-        data: {
-          'action': 'engage',
-          'post_id': postId,
-          'engage_action': action,
-          'watch_seconds': watchSeconds,
-        },
-        options: Options(responseType: ResponseType.plain),
-      );
-    } catch (e) {
-      if (kDebugMode) print('recordEngagement error: $e');
     }
   }
 
@@ -2574,14 +2554,11 @@ class ApiService {
         items = <dynamic>[];
       }
 
-      final normalized = items
+      // The server already ranks the feed; keep its order.
+      return items
           .whereType<Map>()
           .map((p) => _normalizeFeedPost(Map<String, dynamic>.from(p)))
           .toList();
-
-      // Client-side interest re-ranking
-      final reranked = await _engagementTracker.rerankFeed(normalized);
-      return reranked.cast<Map<String, dynamic>>();
     } catch (e) {
       return <Map<String, dynamic>>[];
     }
@@ -4807,6 +4784,83 @@ class ApiService {
   }
 
   // --- Pay-Per-Minute Setup ---
+
+  Future<List<Map<String, dynamic>>> getMySubscribers() async {
+    final dio = await _ensureInitializedDio();
+    final response = await dio.get(
+      'subscriptions.php',
+      queryParameters: {'action': 'my_subscribers'},
+      options: Options(responseType: ResponseType.plain),
+    );
+    dynamic payload = response.data;
+    if (payload is String) payload = jsonDecode(payload);
+    if (payload is Map && payload['status'] == 'success') {
+      return List<Map<String, dynamic>>.from(
+          (payload['subscribers'] as List? ?? const [])
+              .map((e) => Map<String, dynamic>.from(e as Map)));
+    }
+    throw Exception(
+        (payload is Map ? payload['message'] : null) ?? 'Failed to load subscribers');
+  }
+
+  /// Creator overview: totals, views by day, top posts, what works, tips.
+  Future<Map<String, dynamic>> getMyInsights({int days = 30}) =>
+      _getInsights({'action': 'my_insights', 'days': days});
+
+  /// Stats for one of the user's own posts.
+  Future<Map<String, dynamic>> getPostInsights(String postId) =>
+      _getInsights({'action': 'post_insights', 'post_id': postId});
+
+  Future<Map<String, dynamic>> _getInsights(Map<String, dynamic> query) async {
+    final dio = await _ensureInitializedDio();
+    try {
+      final response = await dio.get(
+        'analytics.php',
+        queryParameters: {...query, '_t': DateTime.now().millisecondsSinceEpoch},
+        options: Options(responseType: ResponseType.plain),
+      );
+      dynamic payload = response.data;
+      if (payload is String) payload = jsonDecode(payload);
+      if (payload is Map && payload['status'] == 'success') {
+        return Map<String, dynamic>.from(payload);
+      }
+      throw Exception(
+          (payload is Map ? payload['message'] : null) ?? 'Could not load insights');
+    } on DioException catch (e) {
+      dynamic payload = e.response?.data;
+      if (payload is String) {
+        try {
+          payload = jsonDecode(payload);
+        } catch (_) {}
+      }
+      throw Exception(
+          (payload is Map ? payload['message'] : null) ?? 'Network error');
+    }
+  }
+
+  Future<Map<String, dynamic>> refundSubscriber(int subscriptionId) async {
+    final dio = await _ensureInitializedDio();
+    try {
+      final response = await dio.post(
+        'subscriptions.php?action=refund_subscriber',
+        data: {'subscription_id': subscriptionId},
+        options: Options(responseType: ResponseType.plain),
+      );
+      dynamic payload = response.data;
+      if (payload is String) payload = jsonDecode(payload);
+      if (payload is Map<String, dynamic>) return payload;
+      return {'status': 'error', 'message': 'Invalid response'};
+    } on DioException catch (e) {
+      dynamic payload = e.response?.data;
+      if (payload is String) {
+        try {
+          payload = jsonDecode(payload);
+        } catch (_) {}
+      }
+      if (payload is Map<String, dynamic>) return payload;
+      return {'status': 'error', 'message': e.message ?? 'Network error'};
+    }
+  }
 
   /// Creator-side: terminate one of my active subscribers. Server allows
   /// either the subscriber themselves OR the plan's creator to flip status.

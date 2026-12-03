@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
-import 'package:love_vibe_pro/services/api_service.dart';
+import 'package:love_vibe_pro/services/upload_manager.dart';
 import 'package:love_vibe_pro/services/subscription_plan_service.dart';
 import 'package:love_vibe_pro/screens/audio/audio_picker_sheet.dart';
 import 'package:path_provider/path_provider.dart';
@@ -73,18 +73,6 @@ class _PublishPostScreenState extends State<PublishPostScreen>
   Future<void> _pickMusic() async {
     final sound = await AudioPickerSheet.show(context);
     if (sound != null && mounted) setState(() => _selectedSound = sound);
-  }
-
-  /// Digs the new post's id out of the upload response (shape varies).
-  int _extractPostId(Map<String, dynamic>? r) {
-    if (r == null) return 0;
-    dynamic v = r['post_id'] ?? r['id'];
-    if (v == null && r['post'] is Map) v = (r['post'] as Map)['id'];
-    if (v == null && r['data'] is Map) {
-      final d = r['data'] as Map;
-      v = d['post_id'] ?? d['id'] ?? (d['post'] is Map ? (d['post'] as Map)['id'] : null);
-    }
-    return int.tryParse('${v ?? 0}') ?? 0;
   }
 
   Widget _buildMusicSelector() {
@@ -358,103 +346,69 @@ class _PublishPostScreenState extends State<PublishPostScreen>
   }
 
   Future<void> _publishPost() async {
+    if (UploadManager.instance.status == UploadStatus.uploading) {
+      NeonToast.error(context, 'Another post is still uploading. Please wait.');
+      return;
+    }
     _publishAnimCtrl.forward().then((_) => _publishAnimCtrl.reverse());
     setState(() => _isPublishing = true);
 
     try {
       final hashtags = _extractHashtags();
-      Map<String, dynamic>? uploadResult;
 
-      // Normalize type to what the backend accepts:
-      // photo, video, text, audio  (reel → video, image → photo)
-      String _normalizeType(String t) {
-        switch (t.toLowerCase()) {
-          case 'reel':
-            return 'video';
-          case 'image':
-            return 'photo';
-          default:
-            return t.toLowerCase();
-        }
+      // Generate thumbnail synchronously before handing off to background.
+      String? thumbPath = _thumbnailPath;
+      if (thumbPath == null &&
+          widget.mediaPath != null &&
+          (widget.mediaType == 'video' || widget.mediaType == 'reel')) {
+        try {
+          final bytes = await VideoThumbnail.thumbnailData(
+            video: widget.mediaPath!,
+            imageFormat: ImageFormat.JPEG,
+            maxWidth: 720,
+            quality: 75,
+            timeMs: 0,
+          );
+          if (bytes != null && bytes.isNotEmpty) {
+            final tmpDir = await getTemporaryDirectory();
+            final f = File('${tmpDir.path}/cover_publish.jpg');
+            await f.writeAsBytes(bytes, flush: true);
+            thumbPath = f.path;
+          }
+        } catch (_) {}
       }
 
-      final backendType = _normalizeType(widget.mediaType);
+      final soundTitle =
+          (_selectedSound?['title'] ?? widget.soundName ?? '').toString();
+      final soundId =
+          (_selectedSound?['id'] as num?)?.toInt() ?? widget.soundId ?? 0;
 
-      if (widget.mediaType == 'text' ||
-          widget.mediaPath == null ||
-          widget.mediaPath!.isEmpty) {
-        final textSoundId =
-            (_selectedSound?['id'] as num?)?.toInt() ?? widget.soundId ?? 0;
-        final textSoundTitle =
-            (_selectedSound?['title'] ?? widget.soundName ?? '').toString();
-        uploadResult = await ApiService().uploadTextPost(
-          _captionController.text,
-          backendType,
-          hashtags: hashtags,
-          subscriberOnly: _subscriberOnly,
-          bgStyle: _bgStyleIndex.toString(),
-          soundId: textSoundId > 0 ? textSoundId : null,
-          soundName: textSoundTitle.isNotEmpty ? textSoundTitle : null,
-        );
-      } else {
-        // Ensure thumbnail is always uploaded for videos.
-        // If extraction hasn't finished yet (user tapped Publish early),
-        // generate one now from the local file — fast because it's on disk.
-        String? thumbPath = _thumbnailPath;
-        if (thumbPath == null &&
-            widget.mediaPath != null &&
-            (backendType == 'video' || backendType == 'reel')) {
-          try {
-            final bytes = await VideoThumbnail.thumbnailData(
-              video: widget.mediaPath!,
-              imageFormat: ImageFormat.JPEG,
-              maxWidth: 720,
-              quality: 75,
-              timeMs: 0,
-            );
-            if (bytes != null && bytes.isNotEmpty) {
-              final tmpDir = await getTemporaryDirectory();
-              final f = File('${tmpDir.path}/cover_publish.jpg');
-              await f.writeAsBytes(bytes, flush: true);
-              thumbPath = f.path;
-            }
-          } catch (_) {}
-        }
+      final task = UploadTask(
+        mediaType: widget.mediaType,
+        mediaPath: widget.mediaPath,
+        caption: _captionController.text,
+        hashtags: hashtags.isNotEmpty ? hashtags : null,
+        soundName: soundTitle.isNotEmpty ? soundTitle : null,
+        soundId: soundId > 0 ? soundId : null,
+        muteAudio: soundTitle.isNotEmpty,
+        subscriberOnly: _subscriberOnly,
+        thumbnailPath: thumbPath,
+        fx: widget.fx?.toUploadFields(),
+        soundOffsetMs: (soundId > 0 && soundId == widget.soundId) ? widget.soundOffsetMs : null,
+        extraClips: widget.extraClips,
+        clipsMeta: (soundId > 0 && soundId == widget.soundId) ? widget.clipsMeta : null,
+        overlayPath: widget.overlayPath,
+        bgStyle: _bgStyleIndex.toString(),
+      );
 
-        final soundTitle =
-            (_selectedSound?['title'] ?? widget.soundName ?? '').toString();
-        final soundId =
-            (_selectedSound?['id'] as num?)?.toInt() ?? widget.soundId ?? 0;
-        uploadResult = await ApiService().uploadPost(
-          File(widget.mediaPath!),
-          _captionController.text,
-          backendType,
-          hashtags: hashtags,
-          soundName: soundTitle.isNotEmpty ? soundTitle : null,
-          soundId: soundId > 0 ? soundId : null,
-          // A custom track replaces the clip's own audio on photos.
-          muteAudio: soundTitle.isNotEmpty,
-          subscriberOnly: _subscriberOnly,
-          thumbnailPath: thumbPath,
-          fx: widget.fx?.toUploadFields(),
-          // Only valid for the sound the clip was recorded with.
-          soundOffsetMs: (soundId > 0 && soundId == widget.soundId) ? widget.soundOffsetMs : null,
-          extraClips: widget.extraClips,
-          clipsMeta: (soundId > 0 && soundId == widget.soundId) ? widget.clipsMeta : null,
-          overlayPath: widget.overlayPath,
-        );
-      }
-
+      UploadManager.instance.startUpload(task);
       if (!mounted) return;
-      NeonToast.success(context, 'Post Published Successfully! 🎉');
       Navigator.pop(context, true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isPublishing = false);
       debugPrint('[PUBLISH_POST] Upload error: $e');
       final msg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
-      // Content-policy rejections (NSFW) come back as a clear server message —
-      // show it on its own instead of an "Upload Failed:" prefix.
       final isPolicy = msg.toLowerCase().contains('content policy') ||
           msg.toLowerCase().contains('community guidelines');
       NeonToast.error(context, isPolicy ? msg : 'Upload Failed: $msg');

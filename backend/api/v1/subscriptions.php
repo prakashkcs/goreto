@@ -59,6 +59,13 @@ try {
         KEY `idx_creator` (`creator_id`),
         UNIQUE KEY `uq_active_sub` (`subscriber_id`, `creator_id`, `status`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
+
+    // What the subscriber actually paid; the plan price can change later.
+    try {
+        $pdo->exec("ALTER TABLE `user_subscriptions` ADD COLUMN `price_paid` INT NULL");
+    }
+    catch (Throwable $e) {
+    }
 }
 catch (Throwable $e) {
 // Tables may already exist — ignore
@@ -131,6 +138,43 @@ try {
         $st->execute([$userId]);
         $subs = $st->fetchAll(PDO::FETCH_ASSOC);
         out_json(200, ['status' => 'success', 'subscriptions' => $subs]);
+    }
+
+    // ──────────────── GET: my_subscribers (creator-side) ────────────────
+    if ($_SERVER['REQUEST_METHOD'] === 'GET' && $action === 'my_subscribers') {
+        $st = $pdo->prepare("
+            SELECT us.id AS subscription_id, us.subscriber_id, us.started_at, us.expires_at,
+                   us.plan_id, sp.name AS plan_name, sp.duration_days,
+                   COALESCE(us.price_paid, sp.price_coins, 0) AS price_coins,
+                   u.name, u.username, u.profile_pic
+            FROM user_subscriptions us
+            JOIN users u ON u.id = us.subscriber_id
+            LEFT JOIN subscription_plans sp ON sp.id = us.plan_id
+            WHERE us.creator_id = ? AND us.status = 'active' AND us.expires_at > NOW()
+            ORDER BY us.started_at DESC
+        ");
+        $st->execute([$userId]);
+        $subs = [];
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $p = trim((string)$r['profile_pic']);
+            if ($p !== '' && !preg_match('~^https?://~i', $p)) {
+                $p = 'https://goreto.org/ekloadmin/' . ltrim($p, '/');
+            }
+            $subs[] = [
+                'id' => (int)$r['subscriber_id'],
+                'subscription_id' => (int)$r['subscription_id'],
+                'name' => $r['name'],
+                'username' => $r['username'],
+                'avatar' => $p,
+                'plan_id' => (int)$r['plan_id'],
+                'plan_name' => $r['plan_name'] ?? 'Plan',
+                'price_coins' => (int)$r['price_coins'],
+                'duration_days' => (int)($r['duration_days'] ?? 30),
+                'subscribe_time' => $r['started_at'],
+                'expires_at' => $r['expires_at'],
+            ];
+        }
+        out_json(200, ['status' => 'success', 'subscribers' => $subs]);
     }
 
     // ──────────────── POST actions ────────────────
@@ -275,10 +319,62 @@ try {
 
             // Create subscription
             $durationDays = intval($plan['duration_days']);
-            $pdo->prepare("INSERT INTO user_subscriptions (subscriber_id, creator_id, plan_id, expires_at, status) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY), 'active')")
-                ->execute([$userId, $creatorId, $planId, $durationDays]);
+            $pdo->prepare("INSERT INTO user_subscriptions (subscriber_id, creator_id, plan_id, expires_at, status, price_paid) VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY), 'active', ?)")
+                ->execute([$userId, $creatorId, $planId, $durationDays, $price]);
 
             out_json(200, ['status' => 'success', 'message' => 'Subscribed successfully! ' . $price . ' coins deducted.']);
+        }
+
+        // ── refund_subscriber (creator-side): return the coins and end it ──
+        if ($action === 'refund_subscriber') {
+            $subId = intval($body['subscription_id'] ?? 0);
+            if ($subId <= 0)
+                out_json(400, ['status' => 'error', 'message' => 'subscription_id required']);
+
+            $pdo->beginTransaction();
+            try {
+                $chk = $pdo->prepare("SELECT us.*, sp.price_coins AS plan_price
+                    FROM user_subscriptions us
+                    LEFT JOIN subscription_plans sp ON sp.id = us.plan_id
+                    WHERE us.id = ? AND us.creator_id = ? AND us.status = 'active'
+                    FOR UPDATE");
+                $chk->execute([$subId, $userId]);
+                $row = $chk->fetch(PDO::FETCH_ASSOC);
+                if (!$row) {
+                    $pdo->rollBack();
+                    out_json(403, ['status' => 'error', 'message' => 'Not your active subscriber']);
+                }
+                $amount = (int)($row['price_paid'] ?? $row['plan_price'] ?? 0);
+                $subscriberId = (int)$row['subscriber_id'];
+
+                if ($amount > 0) {
+                    $w = $pdo->prepare("SELECT balance_coins FROM user_wallets WHERE user_id = ? FOR UPDATE");
+                    $w->execute([$userId]);
+                    if ((int)$w->fetchColumn() < $amount) {
+                        $pdo->rollBack();
+                        out_json(400, ['status' => 'error', 'message' => 'You need ' . $amount . ' coins in your wallet to refund']);
+                    }
+                    $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ? WHERE user_id = ?")
+                        ->execute([$amount, $userId]);
+                    $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins, locked_coins) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")
+                        ->execute([$subscriberId, $amount, $amount]);
+                    $tx = $pdo->prepare("INSERT INTO wallet_transactions (user_id, type, direction, coins, status, reference, note) VALUES (?, 'subscription_refund', ?, ?, 'completed', ?, ?)");
+                    $tx->execute([$userId, 'debit', $amount, 'sub:' . $subId, 'Refund to subscriber #' . $subscriberId]);
+                    $tx->execute([$subscriberId, 'credit', $amount, 'sub:' . $subId, 'Refund from creator #' . $userId]);
+                }
+
+                // uq_active_sub covers status, so an older refunded row for
+                // this pair would block the update; its coins are logged above.
+                $pdo->prepare("DELETE FROM user_subscriptions WHERE subscriber_id = ? AND creator_id = ? AND status = 'refunded' AND id <> ?")
+                    ->execute([$subscriberId, $userId, $subId]);
+                $pdo->prepare("UPDATE user_subscriptions SET status = 'refunded' WHERE id = ?")
+                    ->execute([$subId]);
+                $pdo->commit();
+            } catch (Throwable $e) {
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                throw $e;
+            }
+            out_json(200, ['status' => 'success', 'message' => $amount . ' coins refunded', 'refunded_coins' => $amount]);
         }
 
         // ── cancel (subscriber-side) or terminate (creator-side) ──

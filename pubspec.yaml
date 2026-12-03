@@ -122,6 +122,8 @@ flutter:
     - assets/images/app_logo.png
     - assets/images/splash_logo.png
     - assets/images/goreto.png
+    - assets/images/ntc_logo.png
+    - assets/images/ncell_logo.png
     - assets/notify.mp3
     - assets/call-send.mp3
     - assets/nearby.mp3

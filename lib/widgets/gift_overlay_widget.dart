@@ -520,10 +520,9 @@ class _TopGifterChipState extends State<TopGifterChip>
         return GestureDetector(
           onTap: widget.onTap,
           child: Container(
-            // Animated gradient border: the shimmer sweeps around the chip.
-            padding: const EdgeInsets.all(1.4),
+            padding: const EdgeInsets.all(1.6),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(26),
+              borderRadius: BorderRadius.circular(28),
               gradient: SweepGradient(
                 transform: GradientRotation(v * 2 * math.pi),
                 colors: [
@@ -536,32 +535,32 @@ class _TopGifterChipState extends State<TopGifterChip>
               ),
               boxShadow: [
                 BoxShadow(
-                  color: tier.withValues(alpha: 0.28 + 0.12 * wave),
-                  blurRadius: 14,
+                  color: tier.withValues(alpha: 0.32 + 0.14 * wave),
+                  blurRadius: 18,
                   spreadRadius: -2,
                 ),
               ],
             ),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(4, 4, 6, 4),
+              padding: const EdgeInsets.fromLTRB(5, 5, 8, 5),
               decoration: BoxDecoration(
                 color: const Color(0xE6100B1A),
-                borderRadius: BorderRadius.circular(25),
+                borderRadius: BorderRadius.circular(27),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Floating gift with a pulsing glow + total badge.
                   SizedBox(
-                    width: 40,
-                    height: 40,
+                    width: 48,
+                    height: 48,
                     child: Stack(
                       clipBehavior: Clip.none,
                       alignment: Alignment.center,
                       children: [
                         Container(
-                          width: 34,
-                          height: 34,
+                          width: 42,
+                          height: 42,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             gradient: RadialGradient(colors: [
@@ -575,8 +574,8 @@ class _TopGifterChipState extends State<TopGifterChip>
                           child: Transform.rotate(
                             angle: 0.06 * wave,
                             child: SizedBox(
-                              width: 30,
-                              height: 30,
+                              width: 38,
+                              height: 38,
                               child: (t.gifUrl.isNotEmpty &&
                                       t.gifUrl.startsWith('http'))
                                   ? CachedNetworkImage(
@@ -585,12 +584,12 @@ class _TopGifterChipState extends State<TopGifterChip>
                                       errorWidget: (_, __, ___) => Center(
                                         child: Text(t.emoji,
                                             style:
-                                                const TextStyle(fontSize: 20)),
+                                                const TextStyle(fontSize: 24)),
                                       ),
                                     )
                                   : Center(
                                       child: Text(t.emoji,
-                                          style: const TextStyle(fontSize: 20)),
+                                          style: const TextStyle(fontSize: 24)),
                                     ),
                             ),
                           ),
@@ -601,34 +600,34 @@ class _TopGifterChipState extends State<TopGifterChip>
                             top: -3,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 1),
+                                  horizontal: 5, vertical: 1.5),
                               decoration: BoxDecoration(
                                 gradient: const LinearGradient(colors: [
                                   Color(0xFFFF007F),
                                   Color(0xFFD946EF)
                                 ]),
-                                borderRadius: BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(9),
                                 border: Border.all(
-                                    color: const Color(0xFF100B1A), width: 1),
+                                    color: const Color(0xFF100B1A), width: 1.2),
                               ),
                               child: Text('$total',
                                   style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 8,
+                                      fontSize: 9,
                                       fontWeight: FontWeight.w900)),
                             ),
                           ),
                       ],
                     ),
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 5),
                   // Gifter avatar with a tier-coloured ring.
                   Container(
-                    padding: const EdgeInsets.all(1.4),
+                    padding: const EdgeInsets.all(1.6),
                     decoration:
                         BoxDecoration(shape: BoxShape.circle, color: tier),
                     child: CircleAvatar(
-                      radius: 11,
+                      radius: 15,
                       backgroundColor: const Color(0xFF2A1A3E),
                       backgroundImage:
                           hasAvatar ? CachedNetworkImageProvider(avatar) : null,
@@ -637,13 +636,13 @@ class _TopGifterChipState extends State<TopGifterChip>
                           : Text(name[0].toUpperCase(),
                               style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 9,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.w800)),
                     ),
                   ),
-                  const SizedBox(width: 7),
+                  const SizedBox(width: 8),
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 120),
+                    constraints: const BoxConstraints(maxWidth: 130),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -653,9 +652,9 @@ class _TopGifterChipState extends State<TopGifterChip>
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 11.5,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 1),
+                        const SizedBox(height: 2),
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -665,17 +664,17 @@ class _TopGifterChipState extends State<TopGifterChip>
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.65),
-                                    fontSize: 9.5),
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                    fontSize: 11),
                               ),
                             ),
-                            const SizedBox(width: 4),
-                            CoinIcon(size: 9, color: tier),
+                            const SizedBox(width: 5),
+                            CoinIcon(size: 11, color: tier),
                             const SizedBox(width: 2),
                             Text('${t.coinPrice}',
                                 style: TextStyle(
                                     color: tier,
-                                    fontSize: 9.5,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w800)),
                           ],
                         ),
@@ -683,13 +682,13 @@ class _TopGifterChipState extends State<TopGifterChip>
                     ),
                   ),
                   if (!isSelf) ...[
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 10),
                     GestureDetector(
                       onTap: () => _toggleFollow(t.senderId),
                       child: AnimatedContainer(
                         duration: const Duration(milliseconds: 220),
                         padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
+                            horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
                           gradient: _following
                               ? null
@@ -700,7 +699,7 @@ class _TopGifterChipState extends State<TopGifterChip>
                           color: _following
                               ? Colors.white.withValues(alpha: 0.14)
                               : null,
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(14),
                           border: _following
                               ? Border.all(
                                   color: Colors.white.withValues(alpha: 0.3))
@@ -709,7 +708,7 @@ class _TopGifterChipState extends State<TopGifterChip>
                         child: Text(_following ? 'Following' : 'Follow',
                             style: const TextStyle(
                                 color: Colors.white,
-                                fontSize: 10,
+                                fontSize: 11.5,
                                 fontWeight: FontWeight.w800)),
                       ),
                     ),

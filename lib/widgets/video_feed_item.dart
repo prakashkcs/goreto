@@ -28,6 +28,7 @@ import 'package:love_vibe_pro/widgets/subscriber_lock_overlay.dart';
 import 'package:love_vibe_pro/screens/report/audio_report_sheet.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/analytics_service.dart';
+import 'package:love_vibe_pro/screens/insights/post_insights_sheet.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
@@ -111,6 +112,9 @@ class _VideoFeedItemState extends State<VideoFeedItem>
   // Analytics
   DateTime? _impressionStart;
   int _maxWatchPct = 0;
+  int _durationMs = 0;
+  int _lastPosMs = 0;
+  int _loops = 0;
 
   // Like state
   late bool _isLiked;
@@ -214,6 +218,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
 
     final controller = VideoPlayerController.networkUrl(Uri.parse(url));
     _controller = controller;
+    _lastPosMs = 0;
     try {
       await controller.initialize();
 
@@ -226,11 +231,14 @@ class _VideoFeedItemState extends State<VideoFeedItem>
 
       // Track max watch percentage via position listener
       controller.addListener(() {
-        final duration = controller.value.duration.inSeconds;
+        final duration = controller.value.duration.inMilliseconds;
+        final pos = controller.value.position.inMilliseconds;
         if (duration > 0) {
-          final pct =
-              (controller.value.position.inSeconds * 100 ~/ duration)
-                  .clamp(0, 100);
+          _durationMs = duration;
+          // The video loops: a jump back from near the end is one more loop.
+          if (pos + 1000 < _lastPosMs && _lastPosMs > duration * 0.7) _loops++;
+          _lastPosMs = pos;
+          final pct = (pos * 100 ~/ duration).clamp(0, 100);
           if (pct > _maxWatchPct) _maxWatchPct = pct;
         }
       });
@@ -261,16 +269,12 @@ class _VideoFeedItemState extends State<VideoFeedItem>
         AnalyticsService.instance.trackImpression(
           postId: id,
           source: 'feed',
-          watchPct: _maxWatchPct,
+          watchPct: _loops > 0 ? 100 : _maxWatchPct,
           timeSpentMs: ms,
+          durationMs: _durationMs,
+          loops: _loops,
+          skipped: ms < 2000,
         );
-        if (_maxWatchPct >= 80) {
-          AnalyticsService.instance.trackWatchComplete(
-            postId: id,
-            watchPct: _maxWatchPct,
-            durationSec: _controller?.value.duration.inSeconds ?? 0,
-          );
-        }
       }
     }
     _controller?.dispose();
@@ -319,6 +323,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
         _controller = null;
         _initialized = false;
         _isPlaying = false;
+        _isMuted = false;
       }
     } else {
       if (_isPlaying && _controller != null) {
@@ -418,6 +423,8 @@ class _VideoFeedItemState extends State<VideoFeedItem>
         await _api.unfollowUser(authorId);
       } else {
         await _api.followUser(authorId);
+        final pid = (widget.post['id'] ?? widget.post['post_id'] ?? '').toString();
+        if (pid.isNotEmpty) AnalyticsService.instance.trackFollowFromPost(pid);
       }
     } catch (_) {
       if (mounted) setState(() => _isFollowing = wasFollowing);
@@ -451,6 +458,25 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                 decoration: _kBottomSheetHandleDecoration,
               ),
               const SizedBox(height: 20),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF2E93).withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.insights_rounded, color: Color(0xFFFF2E93)),
+                ),
+                title: const Text(
+                  'Insights',
+                  style: TextStyle(color: Colors.white),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  final id = (widget.post['id'] ?? widget.post['post_id'] ?? '').toString();
+                  if (id.isNotEmpty) showPostInsightsSheet(context, id);
+                },
+              ),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(10),
@@ -554,6 +580,8 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
+                  final id = (widget.post['id'] ?? widget.post['post_id'] ?? '').toString();
+                  if (id.isNotEmpty) AnalyticsService.instance.trackNotInterested(id);
                   NeonToast.info(context, 'We\'ll show fewer posts like this!');
                 },
               ),

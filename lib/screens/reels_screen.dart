@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -13,6 +14,8 @@ import 'package:love_vibe_pro/config/app_env.dart';
 import 'package:love_vibe_pro/services/media_url_builder.dart';
 import 'package:love_vibe_pro/services/thumbnail_cache.dart';
 import 'package:love_vibe_pro/services/engagement_tracker.dart';
+import 'package:love_vibe_pro/services/analytics_service.dart';
+import 'package:love_vibe_pro/screens/insights/post_insights_sheet.dart';
 import 'package:love_vibe_pro/screens/video_recorder_screen.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 
@@ -26,6 +29,9 @@ import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:gal/gal.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:dio/dio.dart' show Dio, Options;
 
 enum ReelsFeedMode { reels, live }
 
@@ -75,6 +81,15 @@ class _ReelsScreenState extends State<ReelsScreen>
 
   final EngagementTracker _tracker = EngagementTracker();
   DateTime? _reelStartedAt;
+  Timer? _watchTimer;
+  int _watchIndex = -1;
+  int _watchMaxMs = 0;
+  int _watchDurMs = 0;
+  int _watchLastMs = 0;
+  int _watchLoops = 0;
+  final Set<String> _shownReelIds = {};
+  bool _loadingMore = false;
+  bool _noMoreReels = false;
   final Set<int> _autoAdvancedIndices = {};
 
   bool _blinkEnabled = false;
@@ -165,6 +180,7 @@ class _ReelsScreenState extends State<ReelsScreen>
 
   void _onTabChanged() {
     if (!_tabController.indexIsChanging) return;
+    _flushWatchTime(_currentIndex);
     _disposeCurrentControllerCache();
     final idx = _tabController.index;
     setState(() {
@@ -190,6 +206,7 @@ class _ReelsScreenState extends State<ReelsScreen>
         _fetchForYouReels();
       } else {
         _jumpToIndex(0);
+        _recordViewForCurrentReel();
       }
     }
   }
@@ -410,27 +427,96 @@ class _ReelsScreenState extends State<ReelsScreen>
     final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
     if (postId.isNotEmpty) {
       _apiService.recordView(postId);
+      _shownReelIds.add(postId);
     }
     _reelStartedAt = DateTime.now();
+    _watchIndex = _currentIndex;
+    _watchMaxMs = 0;
+    _watchDurMs = 0;
+    _watchLastMs = 0;
+    _watchLoops = 0;
+    _watchTimer?.cancel();
+    _watchTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _sampleWatch());
     _tracker.recordImpression(reel);
+    if (_currentIndex >= _activeReels.length - 3) _loadMoreReels();
+  }
+
+  // Samples the playing reel (the player loops) for watch %, loops and length.
+  void _sampleWatch() {
+    final c = _currentController;
+    if (c == null || _currentControllerIndex != _watchIndex) return;
+    final v = c.value;
+    if (!v.isInitialized) return;
+    final pos = v.position.inMilliseconds;
+    final dur = v.duration.inMilliseconds;
+    if (dur > 0) _watchDurMs = dur;
+    if (pos + 1000 < _watchLastMs && _watchLastMs > dur * 0.7) _watchLoops++;
+    _watchLastMs = pos;
+    if (pos > _watchMaxMs) _watchMaxMs = pos;
   }
 
   void _flushWatchTime(int fromIndex) {
+    _watchTimer?.cancel();
+    _watchTimer = null;
     if (_activeReels.isEmpty || fromIndex >= _activeReels.length) return;
     final start = _reelStartedAt;
     if (start == null) return;
-    final seconds = DateTime.now().difference(start).inSeconds;
+    _reelStartedAt = null;
+    _sampleWatch();
+    final spentMs = DateTime.now().difference(start).inMilliseconds;
     final reel = _activeReels[fromIndex];
-    if (seconds < 2) {
+    final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
+    final watchPct = _watchLoops > 0
+        ? 100
+        : (_watchDurMs > 0 ? (_watchMaxMs * 100 ~/ _watchDurMs).clamp(0, 100) : 0);
+    final skipped = spentMs < 2000;
+    if (postId.isNotEmpty) {
+      AnalyticsService.instance.trackImpression(
+        postId: postId,
+        source: _isForYou ? 'reels' : 'following',
+        watchPct: watchPct,
+        timeSpentMs: spentMs,
+        durationMs: _watchDurMs,
+        loops: _watchLoops,
+        skipped: skipped,
+      );
+    }
+    if (skipped) {
       _tracker.recordSkip(reel);
     } else {
-      _tracker.recordWatchTime(reel, seconds);
+      _tracker.recordWatchTime(reel, spentMs ~/ 1000);
     }
-    _reelStartedAt = null;
+  }
+
+  // For You: fetch the next ranked page when 3 reels from the end.
+  Future<void> _loadMoreReels() async {
+    if (!_isForYou || _loadingMore || _noMoreReels || _forYouReels.isEmpty) return;
+    _loadingMore = true;
+    try {
+      final have = {
+        for (final r in _forYouReels) (r['id'] ?? r['post_id'] ?? '').toString(),
+        ..._shownReelIds,
+      }..remove('');
+      final more = await _apiService.getReels(type: 'trending', excludeIds: have.toList());
+      if (!mounted) return;
+      final fresh = more
+          .where((r) => !have.contains((r['id'] ?? r['post_id'] ?? '').toString()))
+          .toList();
+      if (fresh.isEmpty) {
+        _noMoreReels = true;
+      } else {
+        setState(() => _forYouReels = [..._forYouReels, ...fresh]);
+        _prefetchThumbnails(fresh);
+      }
+    } catch (_) {
+    } finally {
+      _loadingMore = false;
+    }
   }
 
   @override
   void deactivate() {
+    _flushWatchTime(_currentIndex);
     _disposeCurrentControllerCache();
     super.deactivate();
   }
@@ -520,7 +606,10 @@ class _ReelsScreenState extends State<ReelsScreen>
 
     // Track follow engagement
     if (!alreadyFollowing && _currentIndex < _activeReels.length) {
-      _tracker.recordFollow(_activeReels[_currentIndex]);
+      final reel = _activeReels[_currentIndex];
+      _tracker.recordFollow(reel);
+      final pid = (reel['id'] ?? reel['post_id'] ?? '').toString();
+      if (pid.isNotEmpty) AnalyticsService.instance.trackFollowFromPost(pid);
     }
 
     setState(() {
@@ -590,6 +679,125 @@ class _ReelsScreenState extends State<ReelsScreen>
         _jumpToIndex(safeIndex);
       }
     } catch (_) {}
+  }
+
+  void _showReelOptionsSheet(dynamic reel) {
+    HapticFeedback.mediumImpact();
+    final isOwn = _isOwnReel(reel);
+    final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
+    final videoUrl = (reel['file_url'] ?? reel['video_url'] ?? reel['image'] ?? '').toString();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => Container(
+        decoration: const BoxDecoration(
+          color: Color(0xFF141022),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 8),
+              Container(
+                width: 40, height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white24,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _reelOptionTile(Icons.save_alt_rounded, 'Save Video', () {
+                Navigator.pop(context);
+                _saveReelToGallery(videoUrl);
+              }),
+              _reelOptionTile(Icons.share_rounded, 'Share', () {
+                Navigator.pop(context);
+                _showShareSheet(reel);
+              }),
+              if (!isOwn) ...[
+                _reelOptionTile(Icons.not_interested_rounded, 'Not Interested', () {
+                  Navigator.pop(context);
+                  if (postId.isNotEmpty) AnalyticsService.instance.trackNotInterested(postId);
+                  bool same(dynamic r) => '${r['id'] ?? r['post_id']}' == postId;
+                  setState(() {
+                    _forYouReels.removeWhere(same);
+                    _followingReels.removeWhere(same);
+                  });
+                  NeonToast.show(context, 'Hidden');
+                }),
+                _reelOptionTile(Icons.flag_rounded, 'Report', () {
+                  Navigator.pop(context);
+                  _reportReel(postId);
+                }, color: const Color(0xFFFF5A5F)),
+              ],
+              if (isOwn && postId.isNotEmpty)
+                _reelOptionTile(Icons.insights_rounded, 'Insights', () {
+                  Navigator.pop(context);
+                  showPostInsightsSheet(context, postId);
+                }),
+              if (isOwn)
+                _reelOptionTile(Icons.delete_rounded, 'Delete', () {
+                  Navigator.pop(context);
+                  _deleteReel(reel);
+                }, color: const Color(0xFFFF5A5F)),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _reelOptionTile(IconData icon, String label, VoidCallback onTap, {Color? color}) {
+    return ListTile(
+      leading: Icon(icon, color: color ?? Colors.white, size: 24),
+      title: Text(label, style: TextStyle(color: color ?? Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+      onTap: onTap,
+    );
+  }
+
+  Future<void> _saveReelToGallery(String url) async {
+    if (url.isEmpty || !url.startsWith('http')) return;
+    try {
+      NeonToast.show(context, 'Saving video...');
+      final dir = await getTemporaryDirectory();
+      final path = '${dir.path}/reel_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      await Dio().download(url, path, options: Options(receiveTimeout: const Duration(minutes: 2)));
+      await Gal.putVideo(path);
+      if (mounted) NeonToast.success(context, 'Saved to gallery');
+    } catch (_) {
+      if (mounted) NeonToast.error(context, 'Failed to save video');
+    }
+  }
+
+  Future<void> _reportReel(String postId) async {
+    if (postId.isEmpty) return;
+    try {
+      await _apiService.reportPost(postId, 'inappropriate');
+      if (mounted) NeonToast.show(context, 'Report submitted');
+    } catch (_) {
+      if (mounted) NeonToast.error(context, 'Failed to submit report');
+    }
+  }
+
+  Future<void> _deleteReel(dynamic reel) async {
+    final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
+    if (postId.isEmpty) return;
+    try {
+      await _apiService.deletePost(postId);
+      if (mounted) {
+        NeonToast.show(context, 'Reel deleted');
+        setState(() {
+          bool same(dynamic r) => '${r['id'] ?? r['post_id']}' == postId;
+          _forYouReels.removeWhere(same);
+          _followingReels.removeWhere(same);
+        });
+      }
+    } catch (_) {
+      if (mounted) NeonToast.error(context, 'Failed to delete');
+    }
   }
 
   Future<void> _showShareSheet(dynamic reel) async {
@@ -668,6 +876,7 @@ class _ReelsScreenState extends State<ReelsScreen>
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     EyeBlinkService.instance.stop();
+    _watchTimer?.cancel();
     _disposeCurrentControllerCache();
     _pageController.dispose();
     super.dispose();
@@ -915,6 +1124,7 @@ class _ReelsScreenState extends State<ReelsScreen>
                       _openProfileFromSwipe(reel);
                     }
                   },
+                  onLongPress: () => _showReelOptionsSheet(reel),
                   child: ReelsVideoPlayer(
                     videoUrl: videoUrl,
                     thumbnailUrl: (reel['thumbnail_url'] ?? '').toString(),

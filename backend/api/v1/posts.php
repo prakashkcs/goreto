@@ -723,10 +723,24 @@ try {
     }
   }
 
+  // Feed and reels are ranked per viewer (rank_lib.php). Profile, sound and
+  // search lists keep newest-first.
+  $rankOn = $filterUserId <= 0 && $soundIdFilter <= 0 && $soundNameFilter === '' && $action !== 'search';
+  if ($rankOn) {
+    require_once __DIR__ . '/rank_lib.php';
+    $excludeIds = array_slice(array_filter(array_map('intval',
+      explode(',', (string) ($_GET['exclude_ids'] ?? $_POST['exclude_ids'] ?? '')))), 0, 1000);
+    try {
+      $where[] = "p.$pId IN (" . rank_ids_sql(rank_candidate_ids($pdo, $authViewerId, $excludeIds)) . ")";
+    } catch (Throwable $e) {
+      $rankOn = false;
+    }
+  }
+
   $sql = "SELECT " . implode(", ", $select) . " FROM $postsTbl p " . implode(" ", $joins);
   if (!empty($where))
     $sql .= " WHERE " . implode(" AND ", $where);
-  $sql .= " ORDER BY p.$pId DESC LIMIT $limit OFFSET $offset";
+  $sql .= $rankOn ? " ORDER BY p.$pId DESC LIMIT 1000" : " ORDER BY p.$pId DESC LIMIT $limit OFFSET $offset";
 
   $stmt = $pdo->prepare($sql);
   $stmt->execute($params);
@@ -798,6 +812,15 @@ try {
       'is_following' => intval($r['is_following'] ?? 0),
       'follows_me' => intval($r['follows_me'] ?? 0)
     ];
+  }
+
+  if ($rankOn) {
+    try {
+      $posts = rank_order($pdo, $posts, $authViewerId, $limit);
+    } catch (Throwable $e) {
+      error_log('posts rank_order: ' . $e->getMessage());
+      $posts = array_slice($posts, 0, $limit);
+    }
   }
 
     // Store result in per-worker static cache.

@@ -833,12 +833,15 @@ class _VideoRecorderScreenState extends State<VideoRecorderScreen>
           : await PhotoComposer.compose(inputPath: shot.path, fx: fx, mirror: _frontCamera);
       if (!mounted) return;
       setState(() => _capturing = false);
-      await Navigator.push(
+      final published = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => PublishPostScreen(mediaType: 'photo', mediaPath: path),
         ),
       );
+      if (published == true && mounted) {
+        Navigator.of(context).popUntil((r) => r.isFirst);
+      }
     } catch (_) {
       if (mounted) {
         setState(() => _capturing = false);

@@ -280,7 +280,7 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
     final clips = widget.clips;
     final meta = jsonEncode([for (final c in clips) {'from': c.musicFromMs, 'dur': c.durMs}]);
     if (!mounted) return;
-    await Navigator.push(
+    final published = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => PublishPostScreen(
@@ -296,7 +296,12 @@ class _ReelEditScreenState extends State<ReelEditScreen> with WidgetsBindingObse
         ),
       ),
     );
-    if (mounted) _restartMusic();
+    if (!mounted) return;
+    if (published == true) {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return;
+    }
+    _restartMusic();
   }
 
   // ── UI ───────────────────────────────────────────────────────────────────

@@ -26,6 +26,7 @@ import 'package:love_vibe_pro/widgets/gift_overlay_widget.dart';
 import 'package:love_vibe_pro/widgets/subscriber_lock_overlay.dart';
 import 'package:love_vibe_pro/widgets/secure_content_area.dart';
 import 'package:love_vibe_pro/services/analytics_service.dart';
+import 'package:love_vibe_pro/screens/insights/post_insights_sheet.dart';
 import 'package:love_vibe_pro/widgets/login_required_sheet.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
@@ -238,6 +239,7 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
           postId: id,
           source: 'feed',
           timeSpentMs: ms,
+          skipped: ms < 1500,
         );
       }
     }
@@ -364,6 +366,8 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
         await _api.unfollowUser(authorId);
       } else {
         await _api.followUser(authorId);
+        final pid = (widget.post['id'] ?? widget.post['post_id'] ?? '').toString();
+        if (pid.isNotEmpty) AnalyticsService.instance.trackFollowFromPost(pid);
       }
     } catch (_) {
       if (mounted) setState(() => _isFollowing = wasFollowing);
@@ -418,6 +422,29 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                 decoration: _kBottomSheetHandleDecoration,
               ),
               const SizedBox(height: 20),
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF2E93).withValues(alpha: 0.15),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.insights_rounded, color: Color(0xFFFF2E93)),
+                ),
+                title: const Text(
+                  'Insights',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Views, watch time, who it reached',
+                  style: TextStyle(color: Colors.white54),
+                ),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  final id = (widget.post['id'] ?? widget.post['post_id'] ?? '').toString();
+                  if (id.isNotEmpty) showPostInsightsSheet(context, id);
+                },
+              ),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(10),
@@ -535,6 +562,8 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                 ),
                 onTap: () {
                   Navigator.pop(ctx);
+                  final id = (widget.post['id'] ?? widget.post['post_id'] ?? '').toString();
+                  if (id.isNotEmpty) AnalyticsService.instance.trackNotInterested(id);
                   NeonToast.info(context, 'We\'ll show fewer posts like this!');
                 },
               ),

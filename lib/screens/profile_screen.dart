@@ -33,6 +33,7 @@ import 'package:love_vibe_pro/widgets/manage_user_sheet.dart';
 import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/screens/profile/profile_viewers_screen.dart';
+import 'package:love_vibe_pro/screens/insights/creator_insights_screen.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
@@ -654,20 +655,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _openEditScreen() async {
     if (_profile == null) return;
 
+    UserProfile? updatedProfile;
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
         builder: (_) => EditProfileScreen(
           currentProfile: _profile!,
-          onSave: (updatedProfile) {
-            setState(() {
-              _profile = updatedProfile;
-            });
-          },
+          onSave: (p) => updatedProfile = p,
         ),
       ),
     );
-    // Reload only after successful save
+    if (updatedProfile != null) {
+      setState(() => _profile = updatedProfile);
+    }
     if (saved == true) {
       await _refreshProfileData();
     }
@@ -1205,7 +1205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Own profile on the Profile tab (no app bar): small icons on top.
             if (!canPop && widget.onBack != null && _isOwnProfileView)
               Positioned(
-                top: 10,
+                top: MediaQuery.of(context).padding.top + 6,
                 left: 12,
                 child: Tooltip(
                   message: 'Back',
@@ -1226,7 +1226,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             if (!canPop && _profile != null && _isOwnProfileView)
               Positioned(
-                top: 10,
+                top: MediaQuery.of(context).padding.top + 6,
                 right: 12,
                 child: Row(mainAxisSize: MainAxisSize.min, children: _ownProfileActions()),
               ),
@@ -1258,6 +1258,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         );
     return [
+      btn(Icons.insights_rounded, 'Creator Insights', () {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const CreatorInsightsScreen()));
+      }, color: const Color(0xFFFF2E93)),
       btn(Icons.visibility_rounded, 'Who viewed your profile', () {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileViewersScreen()));
       }, color: const Color(0xFF00E5FF)),
