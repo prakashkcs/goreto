@@ -329,6 +329,10 @@ class NeonField extends StatefulWidget {
   final int? maxLength;
   final bool digitsOnly;
   final ValueChanged<String>? onChanged;
+  final bool readOnly;
+  final List<TextInputFormatter>? inputFormatters;
+  final String? prefixText;
+  final Widget? prefix;
 
   const NeonField({
     super.key,
@@ -342,6 +346,10 @@ class NeonField extends StatefulWidget {
     this.maxLength,
     this.digitsOnly = false,
     this.onChanged,
+    this.readOnly = false,
+    this.inputFormatters,
+    this.prefixText,
+    this.prefix,
   });
 
   @override
@@ -397,15 +405,21 @@ class _NeonFieldState extends State<NeonField> {
             maxLines: widget.maxLines,
             maxLength: widget.maxLength,
             onChanged: widget.onChanged,
-            inputFormatters: widget.digitsOnly ? [FilteringTextInputFormatter.digitsOnly] : null,
+            readOnly: widget.readOnly,
+            inputFormatters: widget.digitsOnly
+                ? [FilteringTextInputFormatter.digitsOnly, ...?widget.inputFormatters]
+                : widget.inputFormatters,
             style: const TextStyle(color: Colors.white, fontSize: 14.5, fontWeight: FontWeight.w600),
             decoration: InputDecoration(
               counterText: '',
               hintText: widget.hint,
               hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.28), fontSize: 14),
-              prefixIcon: widget.icon == null
-                  ? null
-                  : Icon(widget.icon, color: on ? CreatorColors.pink : Colors.white38, size: 19),
+              prefixIcon: widget.prefix ??
+                  (widget.icon == null
+                      ? null
+                      : Icon(widget.icon, color: on ? CreatorColors.pink : Colors.white38, size: 19)),
+              prefixText: widget.prefixText,
+              prefixStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35), fontSize: 13.5),
               suffixText: widget.suffix,
               suffixStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 13),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),

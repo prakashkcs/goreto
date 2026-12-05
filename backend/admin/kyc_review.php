@@ -31,6 +31,15 @@ foreach (['id_front VARCHAR(255) NULL', 'id_back VARCHAR(255) NULL', 'selfie_pic
 $msg = '';
 $err = '';
 
+// KYC submissions on / off (the app shows "Coming soon" while off).
+require_once __DIR__ . '/../api/v1/app_flags_lib.php';
+app_flags_ensure($pdo);
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_kyc_open') {
+  app_flag_set($pdo, 'kyc_open', !empty($_POST['kyc_open']) ? '1' : '0');
+  $msg = !empty($_POST['kyc_open']) ? 'KYC submissions are open.' : 'KYC submissions are closed (Coming soon).';
+}
+$kycOpen = app_flag_on($pdo, 'kyc_open');
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['submission_id'], $_POST['action'])) {
   $sid = (int) $_POST['submission_id'];
   $action = (string) $_POST['action'];
@@ -134,6 +143,18 @@ require __DIR__ . '/_layout_header.php';
       <div class="badge ok" style="margin-bottom:10px"><?= htmlspecialchars($msg) ?></div><?php endif; ?>
     <?php if ($err): ?>
       <div class="badge danger" style="margin-bottom:10px"><?= htmlspecialchars($err) ?></div><?php endif; ?>
+    <form method="post" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;border:1px solid rgba(255,255,255,.12);border-radius:12px">
+      <input type="hidden" name="action" value="toggle_kyc_open">
+      <b>KYC submissions</b>
+      <span class="badge <?= $kycOpen ? 'ok' : 'danger' ?>"><?= $kycOpen ? 'Open' : 'Closed · app shows "Coming soon"' ?></span>
+      <?php if ($kycOpen): ?>
+        <button class="btn danger" type="submit">Close (Coming soon)</button>
+      <?php else: ?>
+        <input type="hidden" name="kyc_open" value="1">
+        <button class="btn ok" type="submit">Open submissions</button>
+      <?php endif; ?>
+      <small style="opacity:.7">When closed, users cannot send KYC; review of earlier submissions still works.</small>
+    </form>
     <div class="table-wrap">
       <table>
         <thead>

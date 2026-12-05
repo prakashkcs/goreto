@@ -103,6 +103,22 @@ function getProfile($userId)
         }
         $user['gender'] = in_array($g, ['male', 'female'], true) ? $g : '';
         $user['cover'] = $user['cover_pic'] ?? '';
+
+        // Social links (Edit profile). X / Twitter is stored in the 'website'
+        // column; the app reads it as 'x'.
+        $user['social_links'] = (object) [];
+        try {
+            $sl = $pdo->prepare("SELECT facebook, instagram, tiktok, youtube, website FROM user_social_links WHERE user_id = ? LIMIT 1");
+            $sl->execute([(int) $userId]);
+            $slRow = $sl->fetch(PDO::FETCH_ASSOC) ?: [];
+            $links = [];
+            foreach ($slRow as $k => $v) {
+                $v = trim((string) $v);
+                if ($v === '') continue;
+                $links[$k === 'website' ? 'x' : $k] = $v;
+            }
+            if ($links) $user['social_links'] = $links;
+        } catch (Throwable $e) { /* table may not exist yet */ }
         $user['cover_pic_url'] = $user['cover_pic'] ?? '';
 
         // Does this creator have an active subscription plan? The app shows

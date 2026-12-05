@@ -10,6 +10,8 @@ import 'package:love_vibe_pro/models/user_profile.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/widgets/creator_ui.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/config/app_env.dart';
 
 /// Full screen profile editor
@@ -436,8 +438,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         }
       }
 
-      String buildUrl(String username, String base) {
-        final u = username.trim();
+      // Accepts "ram", "@ram" or a pasted link; always saves a clean URL.
+      String buildUrl(String input, String base) {
+        var u = _stripSocialUrl(input, base).trim();
+        u = u.replaceAll(RegExp(r'\s+'), '').replaceFirst(RegExp(r'^@+'), '');
+        u = u.replaceAll(RegExp(r'/+$'), '');
         return u.isEmpty ? '' : 'https://$base$u';
       }
       final socialLinks = {
@@ -446,7 +451,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         'youtube':   buildUrl(_ytCtrl.text, _kYtBase),
         'x':         buildUrl(_xCtrl.text,  _kXBase),
       };
-      socialLinks.removeWhere((_, v) => v.isEmpty);
+      // Empty values are sent too, so clearing a field removes the link.
 
       await service.updateProfile(
         name: _nameCtrl.text.trim(),
@@ -497,93 +502,109 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ? widget.currentProfile.avatar
         : widget.currentProfile.profilePicUrl;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF121212),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        title: const Text('Edit Profile'),
-        actions: [
-          IconButton(
-            onPressed: _save,
-            icon: _isSaving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color(0xFFFF007F),
-                    ),
-                  )
-                : const Icon(Icons.check, color: Color(0xFFFF007F)),
+    return CreatorPage(
+      title: 'Edit profile',
+      subtitle: 'How people see you on Goreto',
+      glow: CreatorColors.pink,
+      action: GestureDetector(
+        onTap: _isSaving ? null : _save,
+        child: Container(
+          width: 38,
+          height: 38,
+          decoration: const BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(colors: [CreatorColors.pink, CreatorColors.purple]),
           ),
-        ],
+          child: _isSaving
+              ? const Padding(
+                  padding: EdgeInsets.all(10),
+                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                )
+              : const Icon(Icons.check_rounded, color: Colors.white, size: 20),
+        ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            // Images Section
-            Stack(
+      bottom: Container(
+        padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.of(context).padding.bottom),
+        decoration: BoxDecoration(
+          color: CreatorColors.bg,
+          border: Border(top: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
+        ),
+        child: GradientButton(
+          label: 'Save changes',
+          icon: Icons.check_rounded,
+          loading: _isSaving,
+          onTap: _save,
+        ),
+      ),
+      children: [
+        // ── Cover + photo ──
+        LayoutBuilder(builder: (context, c) {
+          final coverH = c.maxWidth * 9 / 16;
+          return SizedBox(
+            height: coverH + 56,
+            child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Cover — 9:16 portrait ratio
                 GestureDetector(
                   onTap: () => _showImageSourcePicker(true),
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Container(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(22),
+                    child: SizedBox(
+                      height: coverH,
                       width: double.infinity,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [Color(0xFF1A1A2E), Color(0xFF16213E)],
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
                       child: Stack(
+                        fit: StackFit.expand,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: SizedBox.expand(
-                              child: _coverFile != null
-                                  ? Image.file(_coverFile!, fit: BoxFit.cover)
-                                  : _coverUrl.isNotEmpty
-                                      ? CachedNetworkImage(
-                                          imageUrl: _coverUrl,
-                                          fit: BoxFit.cover,
-                                          errorWidget: (_, __, ___) =>
-                                              const SizedBox.shrink(),
-                                        )
-                                      : Container(
-                                          color: Colors.black.withValues(alpha: 0.18),
-                                          child: const Center(
-                                            child: Icon(
-                                              Icons.image_outlined,
-                                              color: Colors.white54,
-                                              size: 44,
-                                            ),
-                                          ),
-                                        ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xFF2A1640), Color(0xFF0F1A2E)],
+                              ),
+                            ),
+                          ),
+                          if (_coverFile != null)
+                            Image.file(_coverFile!, fit: BoxFit.cover)
+                          else if (_coverUrl.isNotEmpty)
+                            CachedNetworkImage(
+                              imageUrl: _coverUrl,
+                              fit: BoxFit.cover,
+                              errorWidget: (_, __, ___) => const SizedBox.shrink(),
+                            )
+                          else
+                            Center(
+                              child: Icon(Icons.panorama_rounded,
+                                  color: Colors.white.withValues(alpha: 0.25), size: 48),
+                            ),
+                          const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                stops: [0.5, 1.0],
+                                colors: [Colors.transparent, Color(0xAA000000)],
+                              ),
                             ),
                           ),
                           Positioned(
                             top: 10,
                             right: 10,
                             child: Container(
-                              padding: const EdgeInsets.all(7),
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                               decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
                                 color: Colors.black.withValues(alpha: 0.5),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: const Color(0xFFFF007F).withValues(alpha: 0.7),
-                                  width: 1.5,
-                                ),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
                               ),
-                              child: const Icon(
-                                Icons.camera_alt_rounded,
-                                color: Colors.white,
-                                size: 16,
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(Icons.photo_camera_rounded, color: Colors.white, size: 14),
+                                  SizedBox(width: 5),
+                                  Text('Change cover',
+                                      style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                                ],
                               ),
                             ),
                           ),
@@ -592,146 +613,150 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                     ),
                   ),
                 ),
-                // Avatar overlapping at center-bottom of cover
                 Positioned(
-                  bottom: -50,
+                  top: coverH - 52,
                   left: 0,
                   right: 0,
                   child: Center(
-                      child: GestureDetector(
-                        onTap: () => _showImageSourcePicker(false),
-                        child: Stack(
-                          children: [
-                            Container(
-                              width: 100,
-                              height: 100,
+                    child: GestureDetector(
+                      onTap: () => _showImageSourcePicker(false),
+                      child: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              gradient: const SweepGradient(colors: [
+                                CreatorColors.pink,
+                                CreatorColors.purple,
+                                Color(0xFF00E5FF),
+                                CreatorColors.pink,
+                              ]),
+                              boxShadow: [
+                                BoxShadow(color: CreatorColors.pink.withValues(alpha: 0.4), blurRadius: 18),
+                              ],
+                            ),
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.black),
+                              child: ClipOval(
+                                child: SizedBox(
+                                  width: 96,
+                                  height: 96,
+                                  child: _newProfilePic != null
+                                      ? Image.file(_newProfilePic!, fit: BoxFit.cover)
+                                      : (currentAvatarUrl.isNotEmpty && !currentAvatarUrl.startsWith('http')
+                                          ? Image.file(File(currentAvatarUrl), fit: BoxFit.cover)
+                                          : ProfileAvatar(
+                                              url: currentAvatarUrl,
+                                              size: 96,
+                                              gender: widget.currentProfile.gender,
+                                            )),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 2,
+                            bottom: 2,
+                            child: Container(
+                              width: 32,
+                              height: 32,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: const Color(0xFF121212),
-                                  width: 4,
-                                ),
-                                color: Colors.grey[800],
-                                image: _newProfilePic != null
-                                    ? DecorationImage(
-                                        image: FileImage(_newProfilePic!),
-                                        fit: BoxFit.cover,
-                                      )
-                                    : (currentAvatarUrl.isNotEmpty
-                                        ? DecorationImage(
-                                            image: currentAvatarUrl.startsWith(
-                                              'http',
-                                            )
-                                                ? CachedNetworkImageProvider(
-                                                    currentAvatarUrl,
-                                                  )
-                                                : FileImage(
-                                                    File(
-                                                      currentAvatarUrl,
-                                                    ),
-                                                  ) as ImageProvider,
-                                            fit: BoxFit.cover,
-                                          )
-                                        : null),
+                                gradient: const LinearGradient(colors: [CreatorColors.pink, CreatorColors.purple]),
+                                border: Border.all(color: Colors.black, width: 3),
                               ),
-                              child: currentAvatarUrl.isEmpty &&
-                                      _newProfilePic == null
-                                  ? const Icon(
-                                      Icons.person,
-                                      size: 50,
-                                      color: Colors.white54,
-                                    )
-                                  : null,
+                              child: const Icon(Icons.photo_camera_rounded, color: Colors.white, size: 15),
                             ),
-                            Positioned(
-                              bottom: 0,
-                              right: 0,
-                              child: Container(
-                                padding: const EdgeInsets.all(6),
-                                decoration: const BoxDecoration(
-                                  color: Color(0xFFFF007F),
-                                  shape: BoxShape.circle,
-                                ),
-                                child: const Icon(
-                                  Icons.edit,
-                                  color: Colors.white,
-                                  size: 14,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                ],
-              ),
-            const SizedBox(height: 60),
-
-            _buildTextField('Name', _nameCtrl),
-            const SizedBox(height: 16),
-            _buildTextField('Username', _usernameCtrl),
-            const SizedBox(height: 16),
-            _buildTextField('Bio', _bioCtrl, maxLines: 3),
-            const SizedBox(height: 16),
-            _buildTextField(
-              'Location',
-              _locationCtrl,
-              icon: Icons.location_on,
-              readOnly: true,
+                ),
+              ],
             ),
-            const SizedBox(height: 10),
+          );
+        }),
 
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: _fetchingLocation ? null : _autoFetchLocation,
-                icon: _fetchingLocation
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.my_location, size: 18),
-                label: const Text('Auto-Detect Location'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF00E5FF),
-                  side: const BorderSide(color: Color(0xFF00E5FF)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+        // ── Basics ──
+        const CreatorLabel('Basics', icon: Icons.person_outline_rounded, color: CreatorColors.pink),
+        GlassCard(
+          child: Column(
+            children: [
+              _buildTextField('Name', _nameCtrl, icon: Icons.badge_outlined),
+              const SizedBox(height: 14),
+              _buildTextField('Username', _usernameCtrl, icon: Icons.alternate_email_rounded),
+              const SizedBox(height: 14),
+              _buildTextField('Bio', _bioCtrl, maxLines: 3, icon: Icons.edit_note_rounded),
+            ],
+          ),
+        ),
+
+        // ── Location ──
+        const CreatorLabel('Location', icon: Icons.location_on_outlined, color: CreatorColors.cyan),
+        GlassCard(
+          child: Column(
+            children: [
+              _buildTextField('Location', _locationCtrl, icon: Icons.location_on_rounded, readOnly: true),
+              const SizedBox(height: 12),
+              GestureDetector(
+                onTap: _fetchingLocation ? null : _autoFetchLocation,
+                child: Container(
+                  height: 44,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(14),
+                    color: CreatorColors.cyan.withValues(alpha: 0.10),
+                    border: Border.all(color: CreatorColors.cyan.withValues(alpha: 0.45)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (_fetchingLocation)
+                        const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: CreatorColors.cyan),
+                        )
+                      else
+                        const Icon(Icons.my_location_rounded, color: CreatorColors.cyan, size: 18),
+                      const SizedBox(width: 8),
+                      const Text('Detect my location',
+                          style: TextStyle(color: CreatorColors.cyan, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                    ],
                   ),
                 ),
               ),
-            ),
-
-            const SizedBox(height: 40),
-            _buildMatchProfileSection(),
-            const SizedBox(height: 40),
-
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Social Links',
-                style: TextStyle(
-                  color: Color(0xFF00E5FF),
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            _buildSocialField('Facebook',   _fbCtrl, Icons.facebook,        _kFbBase),
-            const SizedBox(height: 10),
-            _buildSocialField('Instagram',  _igCtrl, Icons.camera_alt,      _kIgBase),
-            const SizedBox(height: 10),
-            _buildSocialField('YouTube',    _ytCtrl, Icons.play_arrow,      _kYtBase),
-            const SizedBox(height: 10),
-            _buildSocialField('X (Twitter)', _xCtrl, Icons.close,           _kXBase),
-
-            const SizedBox(height: 40),
-          ],
+            ],
+          ),
         ),
-      ),
+
+        // ── Match profile ──
+        const SizedBox(height: 22),
+        GlassCard(child: _buildMatchProfileSection()),
+
+        // ── Social links ──
+        const CreatorLabel('Social links', icon: Icons.link_rounded, color: CreatorColors.purple),
+        GlassCard(
+          child: Column(
+            children: [
+              _buildSocialField('Facebook', _fbCtrl, Icons.facebook_rounded, _kFbBase),
+              const SizedBox(height: 12),
+              _buildSocialField('Instagram', _igCtrl, Icons.camera_alt_rounded, _kIgBase),
+              const SizedBox(height: 12),
+              _buildSocialField('YouTube', _ytCtrl, Icons.smart_display_rounded, _kYtBase),
+              const SizedBox(height: 12),
+              _buildSocialField('X (Twitter)', _xCtrl, null, _kXBase),
+              const SizedBox(height: 8),
+              Text('Type your username or paste your profile link.',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 11.5)),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
     );
   }
 
@@ -1066,28 +1091,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget _buildSocialField(
     String label,
     TextEditingController controller,
-    IconData icon,
+    IconData? icon,
     String urlBase,
   ) {
-    return TextField(
+    final color = switch (label.toLowerCase().split(' ').first) {
+      'facebook' => const Color(0xFF1877F2),
+      'instagram' => const Color(0xFFE4405F),
+      'youtube' => const Color(0xFFFF0000),
+      _ => Colors.white,
+    };
+    return NeonField(
+      label: label,
+      hint: 'username',
       controller: controller,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
+      prefixText: urlBase,
+      prefix: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+        child: Container(
+          width: 30,
+          height: 30,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(9),
+            color: color.withValues(alpha: 0.18),
+          ),
+          alignment: Alignment.center,
+          child: icon == null
+              ? const Text('𝕏', style: TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w900))
+              : Icon(icon, color: color, size: 17),
         ),
-        prefixIcon: Icon(icon, color: Colors.white54, size: 20),
-        prefix: Text(
-          urlBase,
-          style: const TextStyle(color: Colors.white30, fontSize: 13),
-        ),
-        hintText: 'your_username',
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.2)),
       ),
     );
   }
@@ -1101,27 +1132,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     TextInputType? keyboardType,
     List<TextInputFormatter>? inputFormatters,
   }) {
-    return TextField(
+    return NeonField(
+      label: label,
       controller: controller,
+      icon: icon,
       maxLines: maxLines,
       readOnly: readOnly,
-      keyboardType: keyboardType,
+      keyboard: keyboardType ?? (maxLines > 1 ? TextInputType.multiline : TextInputType.text),
       inputFormatters: inputFormatters,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
-        filled: true,
-        fillColor: readOnly
-            ? Colors.white.withValues(alpha: 0.02)
-            : Colors.white.withValues(alpha: 0.05),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
-        prefixIcon:
-            icon != null ? Icon(icon, color: Colors.white54, size: 20) : null,
-      ),
     );
   }
+
 }

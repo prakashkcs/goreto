@@ -35,6 +35,7 @@ import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/screens/profile/profile_viewers_screen.dart';
 import 'package:love_vibe_pro/screens/insights/creator_insights_screen.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
+import 'package:love_vibe_pro/widgets/creator_ui.dart' show GlassCircleButton;
 import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 /// Production-ready Profile Screen with real data, local persistence, and no UI overflow
@@ -1111,23 +1112,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ? AppBar(
               backgroundColor: Colors.transparent,
               elevation: 0,
-              leading: IconButton(
-                icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white),
-                onPressed: () => Navigator.of(context).maybePop(),
+              leadingWidth: 60,
+              leading: Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: Center(
+                  child: GlassCircleButton(
+                    icon: Icons.arrow_back_ios_new_rounded,
+                    onTap: () => Navigator.of(context).maybePop(),
+                  ),
+                ),
               ),
               actions: [
                 if (_profile != null)
-                  IconButton(
-                    tooltip: 'Share Profile',
-                    icon: const Icon(Icons.share_rounded, color: Colors.white),
-                    onPressed: _shareProfile,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: GlassCircleButton(icon: Icons.ios_share_rounded, onTap: _shareProfile),
                   ),
                 if (_profile != null && _isOwnProfileView) ..._ownProfileActions(),
                 if (_profile != null && !_isOwnProfileView)
-                  IconButton(
-                    tooltip: 'Manage User',
-                    icon: const Icon(Icons.more_vert, color: Colors.white),
-                    onPressed: () => ManageUserSheet.show(
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: GlassCircleButton(
+                    icon: Icons.more_horiz_rounded,
+                    onTap: () => ManageUserSheet.show(
                       context,
                       userId: _profile!.id,
                       userName: _profile!.name,
@@ -1153,6 +1160,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         if (mounted) Navigator.of(context).maybePop();
                       },
                     ),
+                  ),
                   ),
               ],
             )

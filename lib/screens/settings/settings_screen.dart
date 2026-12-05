@@ -30,6 +30,7 @@ import 'package:love_vibe_pro/screens/settings/beauty_filter_screen.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/services/system_ui_prefs.dart';
 import 'package:love_vibe_pro/widgets/default_avatar.dart';
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:love_vibe_pro/models/user_profile.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -85,6 +86,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _settingsStore = await SettingsStore.getInstance();
     BeautyFilter.load();
     SystemUiPrefs.load();
+    AppFlags.load().then((_) {
+      if (mounted) setState(() {});
+    });
 
     // Show screen immediately using locally-stored values — no network needed.
     final local = await Future.wait([
@@ -1201,6 +1205,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
       accent = const Color(0xFFF59E0B);
       headline = 'Almost there';
       sub = 'Monetization turns on shortly after approval.';
+    } else if (!AppFlags.kycOpen.value) {
+      accent = const Color(0xFF8B5CF6);
+      headline = 'Earning opens soon';
+      sub = 'KYC verification is coming soon.';
     } else {
       accent = const Color(0xFFD946EF);
       headline = 'Start earning on Goreto';
@@ -1338,9 +1346,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       case 'pending':
         return 'Under review...';
       case 'rejected':
-        return 'Rejected. Please try again.';
+        return AppFlags.kycOpen.value ? 'Rejected. Please try again.' : 'Coming soon';
       default:
-        return 'Required for subscription';
+        return AppFlags.kycOpen.value ? 'Required for subscription' : 'Coming soon';
     }
   }
 

@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:love_vibe_pro/models/user_profile.dart';
-import 'package:love_vibe_pro/screens/profile/widgets/neon_button.dart';
 import 'package:love_vibe_pro/screens/profile/widgets/social_links_row.dart';
 import 'package:love_vibe_pro/screens/match/proposals_screen.dart';
 import 'package:love_vibe_pro/screens/profile_screen.dart';
@@ -339,7 +338,15 @@ class ProfileHeader extends StatelessWidget {
         ],
         if (presenceText != null) ...[
           const SizedBox(height: 6),
-          Row(
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              color: (presenceOnline ? const Color(0xFF22C55E) : Colors.white).withValues(alpha: 0.08),
+              border: Border.all(
+                  color: (presenceOnline ? const Color(0xFF22C55E) : Colors.white).withValues(alpha: 0.25)),
+            ),
+            child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
@@ -363,6 +370,7 @@ class ProfileHeader extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         ],
 
@@ -549,111 +557,87 @@ class ProfileHeader extends StatelessWidget {
           // top of the screen (profile_screen.dart), not big buttons here.
           child: profile.isOwnProfile
               ? const SizedBox.shrink()
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Follow button:
-                    //   mutual (you follow + they follow) → Friends
-                    //   you follow only                  → Following
-                    //   they follow you only             → Follow Back
-                    //   neither                          → Follow
-                    // Cross-gender: the primary action is "Send Proposal"
-                    // (Follow moves into the 3-dot menu). Otherwise: Follow.
-                    Expanded(
-                      flex: 4,
-                      child: showSendProposal
-                          ? NeonButton(
-                              label: 'Send Proposal',
-                              icon: Icons.favorite_rounded,
-                              neonColor: const Color(0xFFFF2D55),
-                              isFilled: true,
-                              onTap: onSendProposal,
-                              height: 38,
-                            )
-                          : NeonButton(
-                              label: (profile.isFollowing &&
-                                      profile.isFollowedBy)
-                                  ? 'Friends'
-                                  : (profile.isFollowing
-                                      ? 'Following'
-                                      : (profile.isFollowedBy
-                                          ? 'Follow Back'
-                                          : 'Follow')),
-                              neonColor: profile.isFollowing
-                                  ? Colors.white.withValues(alpha: 0.6)
-                                  : (profile.isSubscribed
-                                      ? const Color(0xFF00E5FF)
-                                      : const Color(0xFF3B82F6)),
-                              isFilled: profile.isFollowing
-                                  ? false
-                                  : !profile.isSubscribed,
-                              onTap: onFollow,
-                              isLoading: isFollowLoading,
-                              height: 38,
-                            ),
-                    ),
-                    // Send Proposal + no Subscribe left the row with two
-                    // buttons; Follow fills the middle spot (3 look balanced).
-                    if (showSendProposal && !profile.hasSubscriptionPlan) ...[
-                      const SizedBox(width: 8),
+              : Builder(builder: (context) {
+                  final followLabel = (profile.isFollowing && profile.isFollowedBy)
+                      ? 'Friends'
+                      : (profile.isFollowing
+                          ? 'Following'
+                          : (profile.isFollowedBy ? 'Follow back' : 'Follow'));
+                  final followIcon = profile.isFollowing
+                      ? (profile.isFollowedBy ? Icons.people_rounded : Icons.check_rounded)
+                      : Icons.person_add_alt_1_rounded;
+                  return Row(
+                    children: [
+                      // Primary: Send Proposal (cross-gender) or Follow.
                       Expanded(
-                        flex: 3,
-                        child: NeonButton(
-                          label: (profile.isFollowing && profile.isFollowedBy)
-                              ? 'Friends'
-                              : (profile.isFollowing
-                                  ? 'Following'
-                                  : (profile.isFollowedBy ? 'Follow Back' : 'Follow')),
-                          icon: profile.isFollowing ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
-                          neonColor: profile.isFollowing
-                              ? Colors.white.withValues(alpha: 0.6)
-                              : const Color(0xFF3B82F6),
-                          isFilled: !profile.isFollowing,
-                          onTap: onFollow,
-                          isLoading: isFollowLoading,
-                          height: 38,
+                        flex: 5,
+                        child: showSendProposal
+                            ? _pillBtn(
+                                label: 'Send proposal',
+                                icon: Icons.favorite_rounded,
+                                colors: const [Color(0xFFFF2D55), Color(0xFFFF007F)],
+                                onTap: onSendProposal,
+                              )
+                            : _pillBtn(
+                                label: followLabel,
+                                icon: followIcon,
+                                colors: profile.isFollowing
+                                    ? null
+                                    : const [Color(0xFFFF007F), Color(0xFFD946EF)],
+                                onTap: onFollow,
+                                loading: isFollowLoading,
+                              ),
+                      ),
+                      // Proposal is primary and there is no Subscribe: Follow
+                      // takes the middle spot.
+                      if (showSendProposal && !profile.hasSubscriptionPlan) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 4,
+                          child: _pillBtn(
+                            label: followLabel,
+                            icon: followIcon,
+                            colors: profile.isFollowing ? null : const [Color(0xFF3B82F6), Color(0xFF06B6D4)],
+                            onTap: onFollow,
+                            loading: isFollowLoading,
+                          ),
+                        ),
+                      ],
+                      // Subscribe only for creators who have a plan.
+                      if (profile.hasSubscriptionPlan) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 5,
+                          child: _pillBtn(
+                            label: profile.isSubscribed ? 'Subscribed' : 'Subscribe',
+                            icon: profile.isSubscribed ? Icons.verified_rounded : Icons.workspace_premium_rounded,
+                            colors: profile.isSubscribed
+                                ? null
+                                : const [Color(0xFFFFC83D), Color(0xFFFF8A00)],
+                            darkText: !profile.isSubscribed,
+                            onTap: onSubscribe,
+                            loading: isSubscribeLoading,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      // Inbox
+                      GestureDetector(
+                        onTap: onInbox,
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: Colors.white.withValues(alpha: 0.06),
+                            border: Border.all(color: const Color(0xFFD946EF).withValues(alpha: 0.45)),
+                          ),
+                          child: const Icon(Icons.chat_bubble_rounded, color: Color(0xFFD946EF), size: 20),
                         ),
                       ),
                     ],
-                    // Subscribe only for creators who actually have a plan;
-                    // otherwise Follow and Inbox share the row.
-                    if (profile.hasSubscriptionPlan) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        flex: 5,
-                        child: profile.isSubscribed
-                            ? NeonButton(
-                                label: 'Subscribed',
-                                icon: Icons.verified_rounded,
-                                neonColor: const Color(0xFFD946EF),
-                                isFilled: false,
-                                onTap: onSubscribe,
-                                height: 38,
-                              )
-                            : NeonButton(
-                                label: 'Subscribe',
-                                isFilled: true,
-                                isPremium: true,
-                                onTap: onSubscribe,
-                                isLoading: isSubscribeLoading,
-                                height: 38,
-                              ),
-                      ),
-                    ],
-                    const SizedBox(width: 8),
-                    // Inbox button
-                    Expanded(
-                      flex: 3,
-                      child: NeonButton(
-                        label: 'Inbox',
-                        icon: Icons.mail_outline,
-                        neonColor: const Color(0xFFD946EF),
-                        onTap: onInbox,
-                        height: 38,
-                      ),
-                    ),
-                  ],
-                ),
+                  );
+                }),
         ),
 
         SizedBox(height: profile.isOwnProfile ? 0 : 16),
@@ -755,15 +739,9 @@ class ProfileHeader extends StatelessWidget {
                       child: ClipOval(
                         child: () {
                           final av = (friends[i]['avatar'] ?? '').toString();
-                          final nm = (friends[i]['name'] ?? '').toString();
                           return av.isNotEmpty && av.startsWith('http')
                               ? CachedNetworkImage(imageUrl: av, fit: BoxFit.cover)
-                              : Container(
-                                  color: const Color(0xFF3B82F6),
-                                  alignment: Alignment.center,
-                                  child: Text(nm.isNotEmpty ? nm[0].toUpperCase() : '?',
-                                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                                );
+                              : DefaultAvatar.of(size: 28, gender: friends[i]['gender']);
                         }(),
                       ),
                     ),
@@ -808,6 +786,55 @@ class ProfileHeader extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Rounded action button: gradient when [colors] is set, glass otherwise.
+  Widget _pillBtn({
+    required String label,
+    required IconData icon,
+    List<Color>? colors,
+    VoidCallback? onTap,
+    bool loading = false,
+    bool darkText = false,
+  }) {
+    final fg = colors == null ? Colors.white : (darkText ? const Color(0xFF2A1700) : Colors.white);
+    return GestureDetector(
+      onTap: loading ? null : onTap,
+      child: Container(
+        height: 46,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: colors == null ? null : LinearGradient(colors: colors),
+          color: colors == null ? Colors.white.withValues(alpha: 0.07) : null,
+          border: colors == null ? Border.all(color: Colors.white.withValues(alpha: 0.18)) : null,
+          boxShadow: colors == null
+              ? null
+              : [BoxShadow(color: colors.first.withValues(alpha: 0.4), blurRadius: 16, spreadRadius: -5)],
+        ),
+        child: loading
+            ? Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                ),
+              )
+            : Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: fg, size: 17),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.fade,
+                        softWrap: false,
+                        style: TextStyle(color: fg, fontSize: 13.5, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
       ),
     );
   }

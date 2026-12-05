@@ -2503,7 +2503,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _handleCreateStory();
               },
               child: Container(
-                width: 104,
+                width: 94,
                 padding: const EdgeInsets.all(1.2),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(18),
@@ -2539,7 +2539,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           child: Align(
                             alignment: const Alignment(0, -0.35),
-                            child: DefaultAvatar.of(size: 58, gender: profile?.gender),
+                            child: DefaultAvatar.of(size: 50, gender: profile?.gender),
                           ),
                         ),
                       // Shade for the label.
@@ -2561,8 +2561,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Container(
-                              width: 32,
-                              height: 32,
+                              width: 28,
+                              height: 28,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: const LinearGradient(
@@ -2576,9 +2576,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ],
                               ),
-                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
+                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
                             ),
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 5),
                             const Text(
                               'Create story',
                               style: TextStyle(
@@ -2782,7 +2782,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final userIds = grouped.keys.toList();
 
     return Container(
-      height: 190,
+      height: 164,
       margin: const EdgeInsets.only(bottom: 16),
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
@@ -2956,7 +2956,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return GestureDetector(
       onTap: () => _openStoryViewer(userStories),
       child: Container(
-        width: 110,
+        width: 100,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: const Color(0xFFD946EF), width: 1.5),

@@ -31,7 +31,7 @@ class SocialLinksRow extends StatelessWidget {
           if (key == 'x') {
             final xUrl = normalized['x'];
             if (xUrl != null && xUrl.isNotEmpty) return MapEntry('x', xUrl);
-            final twitterUrl = normalized['twitter'];
+            final twitterUrl = normalized['twitter'] ?? normalized['website'];
             if (twitterUrl != null && twitterUrl.isNotEmpty) {
               return MapEntry('x', twitterUrl);
             }
@@ -63,22 +63,29 @@ class SocialLinksRow extends StatelessWidget {
 
   Widget _buildSocialIcon(BuildContext context, String key, String link) {
     final normalizedKey = key.trim().toLowerCase();
-    final icon = _iconForKey(normalizedKey);
     final color = _colorForKey(normalizedKey);
+    final isX = normalizedKey == 'x' || normalizedKey == 'twitter';
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => _openLink(context, link),
       child: Container(
-        width: 40,
-        height: 40,
+        width: 38,
+        height: 38,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: color.withValues(alpha: 0.15),
-          border: Border.all(color: color, width: 1.5),
-          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.3), blurRadius: 10)],
+          borderRadius: BorderRadius.circular(12),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0.08)],
+          ),
+          border: Border.all(color: color.withValues(alpha: 0.55)),
+          boxShadow: [BoxShadow(color: color.withValues(alpha: 0.22), blurRadius: 10, spreadRadius: -2)],
         ),
-        child: Icon(icon, color: color, size: 20),
+        alignment: Alignment.center,
+        child: isX
+            ? const Text('𝕏', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900))
+            : Icon(_iconForKey(normalizedKey), color: color, size: 19),
       ),
     );
   }
@@ -88,9 +95,9 @@ class SocialLinksRow extends StatelessWidget {
       case 'facebook':
         return Icons.facebook;
       case 'youtube':
-        return Icons.play_circle_fill;
+        return Icons.smart_display_rounded;
       case 'instagram':
-        return Icons.camera_alt;
+        return Icons.camera_alt_rounded;
       case 'x':
       case 'twitter':
         return Icons.close;

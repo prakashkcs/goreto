@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:love_vibe_pro/screens/profile_screen.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 
 /// Horizontal discovery strip — shows "People you may know" or "Nearby friends".
 ///
@@ -102,19 +103,23 @@ class _DiscoveryStripState extends State<DiscoveryStrip> {
             child: Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(6),
+                  width: 26,
+                  height: 26,
                   decoration: BoxDecoration(
-                    color: widget.accentColor.withValues(alpha: 0.15),
-                    shape: BoxShape.circle,
+                    borderRadius: BorderRadius.circular(8),
+                    gradient: LinearGradient(colors: [
+                      widget.accentColor.withValues(alpha: 0.35),
+                      widget.accentColor.withValues(alpha: 0.12),
+                    ]),
                   ),
-                  child: Icon(widget.icon, color: widget.accentColor, size: 14),
+                  child: Icon(widget.icon, color: widget.accentColor, size: 15),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 9),
                 Text(
                   widget.title,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     fontSize: 15,
                   ),
                 ),
@@ -125,13 +130,15 @@ class _DiscoveryStripState extends State<DiscoveryStrip> {
                     _loading = true;
                     _load();
                   }),
-                  child: Text(
-                    'Refresh',
-                    style: TextStyle(
-                      color: widget.accentColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                  child: Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.05),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                     ),
+                    child: Icon(Icons.refresh_rounded, color: widget.accentColor, size: 16),
                   ),
                 ),
               ],
@@ -140,7 +147,7 @@ class _DiscoveryStripState extends State<DiscoveryStrip> {
           const SizedBox(height: 10),
           // Horizontal card list
           SizedBox(
-            height: 168,
+            height: 176,
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -148,10 +155,7 @@ class _DiscoveryStripState extends State<DiscoveryStrip> {
               itemBuilder: (_, i) => _buildCard(_users[i]),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Divider(color: Colors.white.withValues(alpha: 0.06), height: 1),
-          ),
+          const SizedBox(height: 8),
         ],
       ),
     );
@@ -194,157 +198,179 @@ class _DiscoveryStripState extends State<DiscoveryStrip> {
       subtitle = fc > 0 ? '$fc follower${fc == 1 ? '' : 's'}' : '';
     }
 
+    final IconData subIcon = distKm >= 0
+        ? Icons.near_me_rounded
+        : (widget.type == 'users' && place.isNotEmpty
+            ? Icons.location_on_rounded
+            : (mutual > 0 ? Icons.people_alt_rounded : Icons.auto_awesome_rounded));
+    final accent = widget.accentColor;
+
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
         MaterialPageRoute(builder: (_) => ProfileScreen(userId: uid)),
       ),
       child: Container(
-        width: 118,
+        width: 122,
         margin: const EdgeInsets.symmetric(horizontal: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF12121E),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+          color: const Color(0xFF15111F),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
         ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox(height: 12),
-            // Avatar
-            Container(
-              width: 58,
-              height: 58,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: widget.accentColor.withValues(alpha: 0.6),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: widget.accentColor.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                  ),
-                ],
-              ),
-              child: ClipOval(
-                child: avatar.isNotEmpty && avatar.startsWith('http')
-                    ? CachedNetworkImage(
-                        imageUrl: avatar,
-                        fit: BoxFit.cover,
-                        errorWidget: (_, __, ___) => _initials(name),
-                      )
-                    : _initials(name),
-              ),
-            ),
-            const SizedBox(height: 8),
-            // Name
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Text(
-                name.isNotEmpty ? name : '@$username',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                ),
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (subtitle.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 2, left: 6, right: 6),
-                child: Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: widget.accentColor.withValues(alpha: 0.8),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            const Spacer(),
-            // Follow button
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 0, 10, 12),
-              child: GestureDetector(
-                onTap: isFollowed ? null : () => _follow(uid),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  height: 28,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Stack(
+            children: [
+              // Soft colour band behind the photo.
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                height: 52,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: isFollowed
-                        ? null
-                        : LinearGradient(
-                            colors: [
-                              widget.accentColor,
-                              widget.accentColor.withValues(alpha: 0.7),
-                            ],
-                          ),
-                    color: isFollowed
-                        ? Colors.white.withValues(alpha: 0.08)
-                        : null,
-                    borderRadius: BorderRadius.circular(20),
-                    border: isFollowed
-                        ? Border.all(
-                            color: Colors.white.withValues(alpha: 0.2))
-                        : null,
-                  ),
-                  child: Center(
-                    child: Text(
-                      isFollowed
-                          ? 'Following'
-                          : (followsMe ? 'Follow back' : 'Follow'),
-                      style: TextStyle(
-                        color: isFollowed ? Colors.white54 : Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [accent.withValues(alpha: 0.35), const Color(0xFFD946EF).withValues(alpha: 0.12)],
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+              // Dismiss.
+              Positioned(
+                top: 4,
+                right: 4,
+                child: GestureDetector(
+                  onTap: () {
+                    FeedbackFx.play(Fx.close);
+                    setState(() => _users.removeWhere((u) => (u['id'] ?? '').toString() == uid));
+                  },
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withValues(alpha: 0.35),
+                    ),
+                    child: const Icon(Icons.close_rounded, color: Colors.white70, size: 13),
+                  ),
+                ),
+              ),
+              Column(
+                children: [
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(2.2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: [accent, const Color(0xFFD946EF)]),
+                      boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.35), blurRadius: 10)],
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF15111F)),
+                      child: ProfileAvatar(url: avatar, size: 56, gender: user['gender']),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      name.isNotEmpty ? name : '@$username',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12.5),
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (subtitle.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3, left: 6, right: 6),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(subIcon, color: accent.withValues(alpha: 0.9), size: 10),
+                          const SizedBox(width: 3),
+                          Flexible(
+                            child: Text(
+                              subtitle,
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 10, fontWeight: FontWeight.w600),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 11),
+                    child: GestureDetector(
+                      onTap: isFollowed
+                          ? null
+                          : () {
+                              FeedbackFx.play(Fx.pop);
+                              _follow(uid);
+                            },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 220),
+                        height: 29,
+                        decoration: BoxDecoration(
+                          gradient: isFollowed
+                              ? null
+                              : const LinearGradient(colors: [Color(0xFFFF007F), Color(0xFFD946EF)]),
+                          color: isFollowed ? Colors.white.withValues(alpha: 0.07) : null,
+                          borderRadius: BorderRadius.circular(12),
+                          border: isFollowed ? Border.all(color: Colors.white.withValues(alpha: 0.15)) : null,
+                          boxShadow: isFollowed
+                              ? null
+                              : [BoxShadow(color: const Color(0xFFFF007F).withValues(alpha: 0.3), blurRadius: 10, spreadRadius: -3)],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(isFollowed ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                                color: isFollowed ? Colors.white54 : Colors.white, size: 13),
+                            const SizedBox(width: 4),
+                            Text(
+                              isFollowed ? 'Following' : (followsMe ? 'Follow back' : 'Follow'),
+                              style: TextStyle(
+                                color: isFollowed ? Colors.white54 : Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _initials(String name) => Container(
-        color: widget.accentColor.withValues(alpha: 0.3),
-        alignment: Alignment.center,
-        child: Text(
-          name.isNotEmpty ? name[0].toUpperCase() : '?',
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 22,
-          ),
-        ),
-      );
-
   Widget _buildShimmer() {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: SizedBox(
-        height: 168,
+        height: 176,
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           itemCount: 5,
           itemBuilder: (_, __) => Container(
-            width: 118,
+            width: 122,
             margin: const EdgeInsets.symmetric(horizontal: 4),
             decoration: BoxDecoration(
-              color: const Color(0xFF1A1A28),
-              borderRadius: BorderRadius.circular(16),
+              color: const Color(0xFF15111F),
+              borderRadius: BorderRadius.circular(18),
             ),
           ),
         ),

@@ -7,6 +7,7 @@ import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/creator_ui.dart';
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
 
 class KycScreen extends StatefulWidget {
@@ -47,6 +48,9 @@ class _KycScreenState extends State<KycScreen> {
   }
 
   Future<void> _loadSettings() async {
+    AppFlags.load(force: true).then((_) {
+      if (mounted) setState(() {});
+    });
     _settingsStore = await SettingsStore.getInstance();
 
     // Show the saved status straight away (the page used to sit behind a
@@ -376,6 +380,9 @@ class _KycScreenState extends State<KycScreen> {
 
   bool get _canSend => _kycStatus != 'verified' && _kycStatus != 'pending';
 
+  /// Admin closed new submissions: show "Coming soon" instead of the form.
+  bool get _comingSoon => _canSend && !AppFlags.kycOpen.value;
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading && _uploadProgress != null) {
@@ -393,8 +400,8 @@ class _KycScreenState extends State<KycScreen> {
       glow: _statusColor,
       onRefresh: _loadSettings,
       children: [
-        _statusHero(),
-        if (_canSend) ...[
+        if (_comingSoon) ..._comingSoonView() else _statusHero(),
+        if (_canSend && !_comingSoon) ...[
           const SizedBox(height: 16),
           _progressCard(),
           const CreatorLabel('1 · Your legal name', icon: Icons.badge_outlined, color: CreatorColors.pink),
@@ -476,6 +483,24 @@ class _KycScreenState extends State<KycScreen> {
       ],
     );
   }
+
+  List<Widget> _comingSoonView() => [
+        const CreatorHero(
+          icon: Icons.rocket_launch_rounded,
+          title: 'KYC is coming soon',
+          subtitle: 'Identity verification opens shortly. Then you can sell subscription plans and paid chat.',
+          colors: [Color(0xFF7C3AED), Color(0xFFD946EF), Color(0xFF1E1036)],
+          pills: [
+            HeroPill('Coming soon', icon: Icons.schedule_rounded),
+          ],
+        ),
+        const CreatorLabel('What you can do now', icon: Icons.lightbulb_outline_rounded, color: CreatorColors.gold),
+        const StepsCard(color: CreatorColors.gold, steps: [
+          'Keep posting photos and reels to grow your followers.',
+          'Get your ID (citizenship, passport or licence) ready.',
+          'We will let you know as soon as verification opens.',
+        ]),
+      ];
 
   Color get _statusColor {
     switch (_kycStatus) {

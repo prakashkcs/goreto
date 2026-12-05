@@ -78,40 +78,117 @@ class FeedViewsPill extends StatelessWidget {
   }
 }
 
-/// Caption (up to 2 lines) with the views pill directly under it, both on
-/// the same left edge. Used at the bottom-left of feed photo/video cards so
-/// the two never drift apart or overlap.
-class FeedCaptionViews extends StatelessWidget {
+/// Caption with the views pill directly under it, both on the same left
+/// edge, at the bottom-left of feed photo / video cards.
+///
+/// The caption sits on a soft glass card with a neon edge; #hashtags and
+/// @mentions are coloured, and a long caption opens with "more".
+class FeedCaptionViews extends StatefulWidget {
   final String caption;
   final int views;
-  const FeedCaptionViews(
-      {super.key, required this.caption, required this.views});
+  const FeedCaptionViews({super.key, required this.caption, required this.views});
+
+  @override
+  State<FeedCaptionViews> createState() => _FeedCaptionViewsState();
+}
+
+class _FeedCaptionViewsState extends State<FeedCaptionViews> {
+  bool _open = false;
+
+  static final _token = RegExp(r'([#@][\wऀ-ॿ_]+)');
+
+  List<TextSpan> _spans(String text) {
+    final out = <TextSpan>[];
+    var last = 0;
+    for (final m in _token.allMatches(text)) {
+      if (m.start > last) out.add(TextSpan(text: text.substring(last, m.start)));
+      final t = m.group(0)!;
+      out.add(TextSpan(
+        text: t,
+        style: TextStyle(
+          color: t.startsWith('#') ? const Color(0xFFFF6FB5) : const Color(0xFF7DD3FC),
+          fontWeight: FontWeight.w800,
+        ),
+      ));
+      last = m.end;
+    }
+    if (last < text.length) out.add(TextSpan(text: text.substring(last)));
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final text = caption.trim();
+    final text = widget.caption.trim();
+    const style = TextStyle(
+      color: Colors.white,
+      fontSize: 13.5,
+      fontWeight: FontWeight.w600,
+      height: 1.38,
+      shadows: [Shadow(color: Colors.black87, offset: Offset(0, 1), blurRadius: 6)],
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (text.isNotEmpty) ...[
-          Text(
-            text,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              height: 1.35,
-              shadows: [
-                Shadow(color: Colors.black87, offset: Offset(0, 1), blurRadius: 6),
-              ],
-            ),
-          ),
+          LayoutBuilder(builder: (context, c) {
+            // Does it need "more"?
+            final tp = TextPainter(
+              text: TextSpan(text: text, style: style),
+              maxLines: 2,
+              textDirection: TextDirection.ltr,
+            )..layout(maxWidth: c.maxWidth - 22);
+            final long = tp.didExceedMaxLines;
+            return GestureDetector(
+              onTap: long ? () => setState(() => _open = !_open) : null,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.black.withValues(alpha: 0.42),
+                      Colors.black.withValues(alpha: 0.18),
+                    ],
+                  ),
+                  border: Border(
+                    left: BorderSide(color: const Color(0xFFFF007F).withValues(alpha: 0.9), width: 2.5),
+                  ),
+                ),
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  alignment: Alignment.topLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text.rich(
+                        TextSpan(style: style, children: _spans(text)),
+                        maxLines: _open ? 8 : 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (long)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            _open ? 'less' : 'more',
+                            style: const TextStyle(
+                              color: Color(0xFFD946EF),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
           const SizedBox(height: 7),
         ],
-        FeedViewsPill(views: views),
+        FeedViewsPill(views: widget.views),
       ],
     );
   }

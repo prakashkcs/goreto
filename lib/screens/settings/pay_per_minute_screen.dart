@@ -8,6 +8,7 @@ import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/widgets/creator_ui.dart';
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:love_vibe_pro/screens/settings/kyc_screen.dart';
 
 // Kept for backward-compat navigation — now routes to ChatPackagesScreen.
@@ -56,6 +57,7 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
   }
 
   Future<void> _load() async {
+    AppFlags.load();
     final store = await SettingsStore.getInstance();
     final kyc = await store.getKycVerified();
 
@@ -223,14 +225,23 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
               ],
               const CreatorLabel('Create a package', icon: Icons.add_circle_outline_rounded, color: CreatorColors.purple),
               if (!_kycVerified) ...[
-                NoticeBanner(
-                  text: 'Verify your identity (KYC) to sell chat packages.',
-                  action: 'Complete KYC',
-                  icon: Icons.verified_user_outlined,
-                  onAction: () async {
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen()));
-                    _load();
-                  },
+                ValueListenableBuilder<bool>(
+                  valueListenable: AppFlags.kycOpen,
+                  builder: (_, open, __) => open
+                      ? NoticeBanner(
+                          text: 'Verify your identity (KYC) to sell chat packages.',
+                          action: 'Complete KYC',
+                          icon: Icons.verified_user_outlined,
+                          onAction: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen()));
+                            _load();
+                          },
+                        )
+                      : const NoticeBanner(
+                          text: 'Selling chat packages needs KYC, which is coming soon.',
+                          icon: Icons.schedule_rounded,
+                          color: CreatorColors.purple,
+                        ),
                 ),
                 const SizedBox(height: 12),
               ],

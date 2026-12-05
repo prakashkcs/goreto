@@ -504,6 +504,12 @@ try {
 
         // ── SUBMIT KYC (proxy to kyc.php logic) ──
     } elseif ($action === 'submit_kyc') {
+        // Admin can close KYC submissions (shown as "Coming soon" in the app).
+        require_once __DIR__ . '/app_flags_lib.php';
+        if (!app_flag_on($pdo, 'kyc_open')) {
+            echo json_encode(['status' => 'error', 'message' => 'KYC verification is coming soon.', 'error_code' => 'kyc_closed']);
+            exit;
+        }
         $level = strtolower(trim((string) ($_POST['level'] ?? 'basic')));
         if ($level !== 'basic' && $level !== 'full') $level = 'basic';
 

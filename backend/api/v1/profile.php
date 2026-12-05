@@ -150,7 +150,7 @@ function get_social_links(PDO $pdo, int $userId): array
   foreach ($row as $k => $v) {
     $v = trim((string)$v);
     if ($v !== '')
-      $clean[$k] = $v;
+      $clean[$k === 'website' ? 'x' : $k] = $v; // X is stored as 'website'
   }
   return $clean;
 }
@@ -428,8 +428,8 @@ if ($method === 'POST') {
   if (!is_array($social))
     $social = [];
     
-  // Map 'x' (Twitter) to 'website' if present, because DB only supports website
-  if (isset($social['x']) && trim((string)$social['x']) !== '') {
+  // X (Twitter) is stored in the 'website' column. An empty value clears it.
+  if (array_key_exists('x', $social)) {
       $social['website'] = trim((string)$social['x']);
   }
 
