@@ -15,6 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
 require_once __DIR__ . '/notification_helper.php';
+require_once __DIR__ . '/wallet_earned_lib.php';
 
 // Merge JSON body into $_POST so the app's application/json requests work
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST)) {
@@ -118,6 +119,7 @@ function credit_coins(PDO $pdo, int $userId, int $amount, string $note): void {
              ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?"
         );
         $r->execute([$userId, $amount, $amount]);
+        earned_add($pdo, $userId, $amount); // redeemable: from another person
         try {
             $pdo->prepare(
                 "INSERT INTO wallet_transactions (user_id,type,direction,coins,status,note) VALUES (?,?,?,?,?,?)"
@@ -442,6 +444,7 @@ if ($action === 'sell') {
         $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins) VALUES (?,?)
                        ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")
             ->execute([$userId, $coins, $coins]);
+        earned_add($pdo, $userId, $coins); // sold a received gift
         $pdo->prepare("INSERT INTO wallet_transactions (user_id,type,direction,coins,status,reference,note)
                        VALUES (?,?,?,?,?,?,?)")
             ->execute([$userId, 'gift_sell', 'credit', $coins, 'completed', 'gift:' . $giftId,

@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/wallet_earned_lib.php';
 
 function out_json(int $code, array $payload): void
 {
@@ -316,6 +317,7 @@ try {
 
             // Credit creator
             $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins, locked_coins) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")->execute([$creatorId, $price, $price]);
+            earned_add($pdo, (int) $creatorId, (int) $price);
 
             // Create subscription
             $durationDays = intval($plan['duration_days']);
@@ -356,6 +358,7 @@ try {
                     }
                     $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ? WHERE user_id = ?")
                         ->execute([$amount, $userId]);
+                    earned_sub($pdo, (int) $userId, (int) $amount); // creator refunds earnings
                     $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins, locked_coins) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")
                         ->execute([$subscriberId, $amount, $amount]);
                     $tx = $pdo->prepare("INSERT INTO wallet_transactions (user_id, type, direction, coins, status, reference, note) VALUES (?, 'subscription_refund', ?, ?, 'completed', ?, ?)");

@@ -1047,7 +1047,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                               ? CachedNetworkImage(
                                   imageUrl: thumbUrl,
                                   fit: BoxFit.cover,
-                                  memCacheWidth: 600,
+                                  memCacheWidth: (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio).round().clamp(600, 1080),
                                   placeholder: (_, __) => _buildDefaultThumbnail(caption, userAvatar),
                                   errorWidget: (_, __, ___) =>
                                       _buildDefaultThumbnail(
@@ -1061,7 +1061,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                         CachedNetworkImage(
                           imageUrl: thumbUrl,
                           fit: BoxFit.cover,
-                          memCacheWidth: 600,
+                          memCacheWidth: (MediaQuery.of(context).size.width * MediaQuery.of(context).devicePixelRatio).round().clamp(600, 1080),
                           placeholder: (_, __) => _buildDefaultThumbnail(caption, userAvatar),
                           errorWidget: (_, __, ___) =>
                               _buildDefaultThumbnail(caption, userAvatar),

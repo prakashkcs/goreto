@@ -12,14 +12,14 @@ $pdo->exec("CREATE TABLE IF NOT EXISTS wallet_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
 
 $defaults = [
-    'coin_rate_npr'      => '1',
+    'coin_rate_npr'      => '0.1', // 10 coins = Rs 1
     'currency_symbol'    => 'NPR',
     'min_deposit'        => '10',
     'max_deposit'        => '10000',
     'min_withdraw_coins' => '100',
     'max_withdraw_coins' => '100000',
     'withdraw_fee_pct'   => '0',
-    'coins_per_unit'     => '1',
+    'coins_per_unit'     => '10',
     'gift_fee_pct'       => '0',
     'deposit_enabled'    => '1',
     'withdraw_enabled'   => '1',

@@ -12,9 +12,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/wallet_earned_lib.php';
 
 try {
-    requireUser($pdo);
+    $viewer = requireUser($pdo);
 
     $methods = [];
     try {
@@ -36,7 +37,9 @@ try {
             'withdrawal_enabled' => ($settings['withdraw_enabled'] ?? '1') === '1',
             'min_coins'          => (int) ($settings['min_withdraw_coins'] ?? 100),
             'max_coins'          => (int) ($settings['max_withdraw_coins'] ?? 100000),
-            'coin_rate_npr'      => (float) ($settings['coin_rate_npr'] ?? 1),
+            'coin_rate_npr'      => (float) ($settings['coin_rate_npr'] ?? 0.1), // 10 coins = Rs 1
+            // Only earned coins can be redeemed (not bought / bonus coins).
+            'redeemable_coins'   => earned_redeemable($pdo, (int) ($viewer['id'] ?? 0)),
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {

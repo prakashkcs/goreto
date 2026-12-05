@@ -15,13 +15,13 @@ require_once __DIR__ . '/db_connect.php';
 try {
     // Try to read settings from wallet_settings table
     $settings = [
-        'coin_rate_npr' => 1,
+        'coin_rate_npr' => 0.1, // 10 coins = Rs 1
         'currency_symbol' => 'c',
         'currency_code' => 'NPR',
         'min_deposit' => 100,
         'max_deposit' => 100000,
         'min_withdraw' => 100,
-        'coins_per_currency' => 1,
+        'coins_per_currency' => 10,
     ];
 
     // Check if wallet_settings table exists, read from it

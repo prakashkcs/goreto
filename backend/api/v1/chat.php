@@ -19,6 +19,7 @@ if (is_array($jsonInput)) {
 
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/wallet_earned_lib.php';
 
 // Auto-create message_requests table
 $pdo->exec("
@@ -673,6 +674,7 @@ try {
         try {
             $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ? WHERE user_id = ?")->execute([$rate, $userId]);
             $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins, locked_coins) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")->execute([$sellerId, $rate, $rate]);
+            earned_add($pdo, (int) $sellerId, (int) $rate);
             $pdo->prepare("INSERT INTO ppm_sessions (buyer_id, seller_id, rate_per_min, minutes_charged, total_coins_charged) VALUES (?, ?, ?, 1, ?)")->execute([$userId, $sellerId, $rate, $rate]);
             $sessionId = (int) $pdo->lastInsertId();
             $pdo->commit();
@@ -717,6 +719,7 @@ try {
         try {
             $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ? WHERE user_id = ?")->execute([$rate, $userId]);
             $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins, locked_coins) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")->execute([(int)$sess['seller_id'], $rate, $rate]);
+            earned_add($pdo, (int) $sess['seller_id'], (int) $rate);
             $pdo->prepare("UPDATE ppm_sessions SET minutes_charged = minutes_charged + 1, total_coins_charged = total_coins_charged + ?, last_tick_at = NOW() WHERE id = ?")->execute([$rate, $sessionId]);
             $pdo->commit();
         } catch (Throwable $e) {

@@ -105,7 +105,7 @@ Consumable products. The IDs must match exactly (`lib/services/store_billing_ser
   No violence, sexual content, gambling or drugs in the app itself. The expected rating is around Teen / 16+.
 - **News app:** No.
 - **Government app:** No.
-- **Financial features:** None (coins are in-app currency only).
+- **Financial features:** None. Coins are in-app currency; creators can redeem only coins earned from other users as a mobile recharge (no bank or cash transfers).
 - **Health:** No.
 
 ### Data safety
@@ -200,7 +200,15 @@ Safety (Guideline 1.2):
   bans users who break the rules.
 
 Payments: coins are sold only through Apple In-App Purchase
-(Wallet > Deposit). Coins are used for gifts and subscriber content.
+(Wallet > Deposit). Coins are used for gifts, paid chat time and
+subscriber content. Purchased coins never expire and cannot be cashed out.
+
+Creator earnings (Wallet > Redeem): creators can redeem only the coins
+they EARNED from other users (gifts received, paid chat, subscriptions)
+as a mobile recharge in Nepal (NTC / Ncell). Coins bought with In-App
+Purchase or received as bonuses (referral, daily streak) cannot be
+redeemed; the server enforces this. 10 coins = NPR 1. Requests are
+reviewed by our team, and rejected requests return the coins.
 
 Account deletion: Settings > Delete Account (also
 https://goreto.org/delete-account).

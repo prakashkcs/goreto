@@ -35,8 +35,8 @@ if (isset($_POST['action'], $_POST['request_id'])) {
             send_notif($pdo, $uid, 'wallet', 'Recharge Approved ✓', "Your recharge of {$coins} coins has been approved. Your number will be recharged shortly.");
         } elseif ($action === 'reject') {
             // Return locked coins to balance
-            $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins + ?, locked_coins = GREATEST(0, locked_coins - ?), updated_at=NOW() WHERE user_id=?")
-                ->execute([$coins, $coins, $uid]);
+            $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins + ?, locked_coins = GREATEST(0, locked_coins - ?), earned_coins = earned_coins + ?, updated_at=NOW() WHERE user_id=?")
+                ->execute([$coins, $coins, $coins, $uid]);
             $pdo->prepare("UPDATE wallet_requests SET status='rejected', admin_note=?, decided_at=NOW() WHERE id=?")
                 ->execute([$note ?: null, $rid]);
             $pdo->commit();

@@ -7,6 +7,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') exit;
 
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/wallet_earned_lib.php';
 
 try {
     $viewer  = requireUser($pdo);
@@ -109,6 +110,7 @@ try {
             if ($coinsCost > 0) {
                 $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ? WHERE user_id = ?")->execute([$coinsCost, $userId]);
                 $pdo->prepare("INSERT INTO user_wallets (user_id, balance_coins, locked_coins) VALUES (?, ?, 0) ON DUPLICATE KEY UPDATE balance_coins = balance_coins + ?")->execute([$sellerId, $coinsCost, $coinsCost]);
+                earned_add($pdo, (int) $sellerId, (int) $coinsCost);
             }
             $pdo->prepare("INSERT INTO chat_time_sessions (buyer_id, seller_id, package_id, minutes_total, expires_at, coins_paid) VALUES (?, ?, ?, ?, DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE), ?)")
                 ->execute([$userId, $sellerId, $pkgId, $minutes, $minutes, $coinsCost]);

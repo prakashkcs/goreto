@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/wallet_earned_lib.php';
 
 function out_json(int $code, array $payload): void
 {
@@ -67,7 +68,7 @@ try {
         } catch (Throwable $_) {}
 
         $minCoins = (int)($settings['min_withdraw_coins'] ?? 100);
-        $coinRateNpr = (float)($settings['coin_rate_npr'] ?? 1);
+        $coinRateNpr = (float)($settings['coin_rate_npr'] ?? 0.1); // 10 coins = Rs 1
         $withdrawEnabled = ($settings['withdraw_enabled'] ?? '1') === '1';
 
         if (!$withdrawEnabled) {
@@ -92,13 +93,22 @@ try {
 
         $pdo->beginTransaction();
 
-        $st = $pdo->prepare("SELECT balance_coins FROM user_wallets WHERE user_id=? LIMIT 1 FOR UPDATE");
+        $st = $pdo->prepare("SELECT balance_coins, COALESCE(earned_coins, 0) AS earned FROM user_wallets WHERE user_id=? LIMIT 1 FOR UPDATE");
         $st->execute([$user_id]);
-        $balance = (int)($st->fetchColumn() ?: 0);
+        $wRow = $st->fetch(PDO::FETCH_ASSOC) ?: [];
+        $balance = (int)($wRow['balance_coins'] ?? 0);
+        $earned = min($balance, (int)($wRow['earned'] ?? 0));
 
         if ($balance < $coins) {
             $pdo->rollBack();
             out_json(400, ['status' => false, 'message' => 'Insufficient coin balance']);
+        }
+        // Only earned coins (gifts, paid chat, subscriptions) can be redeemed;
+        // coins bought in the app or given as bonuses cannot.
+        if ($earned < $coins) {
+            $pdo->rollBack();
+            out_json(400, ['status' => false, 'error_code' => 'not_earned', 'redeemable_coins' => $earned,
+                'message' => "You can redeem up to $earned earned coins. Coins you bought or got as bonuses can't be redeemed."]);
         }
 
         $nprAmount = round($coins * $coinRateNpr, 2);
@@ -109,8 +119,8 @@ try {
             ->execute([$user_id, $coins, $nprAmount, $paymentMethod, $paymentDetails]);
 
         // Lock coins so they can't be spent while pending
-        $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ?, locked_coins = locked_coins + ?, updated_at = NOW() WHERE user_id = ?")
-            ->execute([$coins, $coins, $user_id]);
+        $pdo->prepare("UPDATE user_wallets SET balance_coins = balance_coins - ?, locked_coins = locked_coins + ?, earned_coins = GREATEST(0, earned_coins - ?), updated_at = NOW() WHERE user_id = ?")
+            ->execute([$coins, $coins, $coins, $user_id]);
 
         $pdo->commit();
 

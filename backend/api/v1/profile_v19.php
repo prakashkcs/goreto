@@ -36,7 +36,7 @@ function getProfile($userId)
         $pick = fn(array $c) => array_values(array_filter($c, fn($f) => in_array($f, $cols, true)))[0] ?? null;
 
         $selectParts = ['id', 'name', 'username'];
-        foreach (['bio', 'location', 'profile_pic', 'cover_pic', 'total_proposals', 'rating', 'kyc_status', 'subscription_status', 'subscriber_only_dm', 'pay_per_min_enabled', 'pay_per_min_rate', 'ppm_charge_friends', 'privacy_show_name_random_call', 'privacy_direct_random_call', 'privacy_share_distance', 'cross_gender_proposal', 'total_coins_sent', 'gender'] as $col) {
+        foreach (['bio', 'location', 'profile_pic', 'cover_pic', 'total_proposals', 'rating', 'kyc_status', 'subscription_status', 'subscriber_only_dm', 'pay_per_min_enabled', 'pay_per_min_rate', 'ppm_charge_friends', 'privacy_show_name_random_call', 'privacy_direct_random_call', 'privacy_share_distance', 'cross_gender_proposal', 'total_coins_sent', 'gender', 'age', 'dob'] as $col) {
             if (in_array($col, $cols, true))
                 $selectParts[] = $col;
         }
@@ -103,6 +103,24 @@ function getProfile($userId)
         }
         $user['gender'] = in_array($g, ['male', 'female'], true) ? $g : '';
         $user['cover'] = $user['cover_pic'] ?? '';
+
+        // Age: from date of birth when set, else the stored age, else the
+        // match profile's age. 0 = unknown (the app hides it).
+        $ageVal = 0;
+        if (!empty($user['dob']) && ($dobTs = strtotime((string) $user['dob']))) {
+            $ageVal = (int) floor((time() - $dobTs) / 31557600);
+        } elseif (!empty($user['age'])) {
+            $ageVal = (int) $user['age'];
+        } else {
+            try {
+                $ma = $pdo->prepare("SELECT age FROM match_profiles WHERE user_id = ? LIMIT 1");
+                $ma->execute([(int) $userId]);
+                $ageVal = (int) ($ma->fetchColumn() ?: 0);
+            } catch (Throwable $e) {}
+        }
+        $user['age'] = ($ageVal >= 18 && $ageVal < 100) ? $ageVal : 0;
+        // The full date of birth is private: only the owner gets it.
+        $user['dob'] = (goreto_v19_viewer($pdo) === (int) $userId) ? (string) ($user['dob'] ?? '') : '';
 
         // Social links (Edit profile). X / Twitter is stored in the 'website'
         // column; the app reads it as 'x'.

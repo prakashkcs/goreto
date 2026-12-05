@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -569,7 +571,39 @@ class WalletService {
     }
   }
 
+  /// iPhone: iOS has no install referrer, so ask the server once (after
+  /// sign-in) whether this new account came from an invite-link click on the
+  /// same network and iOS version. A found code becomes the pending code.
+  Future<void> _claimIosInstallReferralOnce() async {
+    if (kIsWeb || !Platform.isIOS) return;
+    final prefs = await SharedPreferences.getInstance();
+    const key = 'ios_invite_claim_done';
+    if (prefs.getBool(key) == true) return;
+    try {
+      final m = RegExp(r'(\d+)\.(\d+)').firstMatch(Platform.operatingSystemVersion);
+      final dio = await _apiService.getDioClient();
+      final res = await dio.post(
+        '/api_referral.php',
+        queryParameters: {'action': 'claim_install'},
+        data: {'os_version': m == null ? '' : '${m.group(1)}.${m.group(2)}'},
+        options: Options(
+          responseType: ResponseType.plain,
+          contentType: Headers.formUrlEncodedContentType,
+        ),
+      );
+      final body = _decodeMap(res.data);
+      final code = (body['code'] ?? '').toString().trim();
+      if (code.isNotEmpty && code.toLowerCase() != 'null') {
+        await setPendingInstallReferralCode(code);
+      }
+      await prefs.setBool(key, true);
+    } catch (_) {
+      // Try again next time.
+    }
+  }
+
   Future<void> applyPendingInstallReferralIfAny() async {
+    await _claimIosInstallReferralOnce();
     final pendingCode = await getPendingInstallReferralCode();
     if (pendingCode == null || pendingCode.isEmpty) return;
 

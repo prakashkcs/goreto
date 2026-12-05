@@ -5,6 +5,7 @@
  * POST ?action=apply         { code }  → redeem someone else's referral code
  * GET/POST ?action=settings         → fetch current user's referral code
  * GET/POST ?action=get_plans        → fetch referral plan settings
+ * POST ?action=claim_install { os_version } → iPhone: code from an invite-link click
  */
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
@@ -120,6 +121,39 @@ try {
     }
 
     // ── Get settings / referral code ───────────────────────────────────────────
+    // ── iPhone installs from an invite link ────────────────────────────────────
+    // iOS has no install referrer. invite.php saves each click (IP + iOS
+    // version); a NEW account signing in from the same network and iOS
+    // version within 3 days gets that code back to apply.
+    if ($action === 'claim_install') {
+        $os = preg_replace('/[^0-9.]/', '', (string) ($merged['os_version'] ?? ''));
+        $ip = (string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '');
+        try {
+            $u = $pdo->prepare("SELECT created_at, COALESCE(referral_used, 0) AS used FROM users WHERE id = ?");
+            $u->execute([$userId]);
+            $me = $u->fetch(PDO::FETCH_ASSOC) ?: [];
+            if (!$me || !empty($me['used'])) out(['status' => 'success', 'code' => null]);
+
+            // Only accounts made after the click, and at most 3 days later.
+            $q = $pdo->prepare("SELECT id, code FROM referral_clicks
+                                 WHERE ip = ? AND platform = 'ios' AND claimed_by IS NULL
+                                   AND (? = '' OR os_version = '' OR os_version = ?)
+                                   AND created_at <= ? + INTERVAL 10 MINUTE
+                                   AND created_at >= ? - INTERVAL 3 DAY
+                                   AND created_at >= NOW() - INTERVAL 3 DAY
+                                 ORDER BY created_at DESC LIMIT 1");
+            $q->execute([$ip, $os, $os, $me['created_at'], $me['created_at']]);
+            $click = $q->fetch(PDO::FETCH_ASSOC);
+            if (!$click) out(['status' => 'success', 'code' => null]);
+
+            $pdo->prepare("UPDATE referral_clicks SET claimed_by = ?, claimed_at = NOW() WHERE id = ? AND claimed_by IS NULL")
+                ->execute([$userId, (int) $click['id']]);
+            out(['status' => 'success', 'code' => $click['code']]);
+        } catch (Throwable $e) {
+            out(['status' => 'success', 'code' => null]);
+        }
+    }
+
     if ($action === 'settings' || $action === 'get_plans') {
         $cSt = $pdo->prepare("SELECT COALESCE(referral_code, '') AS referral_code FROM users WHERE id = ?");
         $cSt->execute([$userId]);

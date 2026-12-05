@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:love_vibe_pro/core/theme.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/screens/wallet/redeem_history_screen.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 
 class WithdrawScreen extends StatefulWidget {
@@ -23,7 +24,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
   bool _isLoadingMethods = true;
   bool _withdrawalEnabled = true;
   int _minCoins = 100;
-  double _coinRateNpr = 1;
+  double _coinRateNpr = 0.1; // 10 coins = Rs 1 (admin can change)
+
+  /// Earned coins (gifts, paid chat, subscriptions) — the only coins that can
+  /// be redeemed. Null until the server answers.
+  int? _redeemable;
+  int get _maxRedeem => _redeemable == null ? widget.maxCoins : (_redeemable! < widget.maxCoins ? _redeemable! : widget.maxCoins);
 
   bool _isSubmitting = false;
 
@@ -69,7 +75,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
         _minCoins =
             int.tryParse(settingsMap['min_coins']?.toString() ?? '100') ?? 100;
         _coinRateNpr =
-            double.tryParse(settingsMap['coin_rate_npr']?.toString() ?? '1') ?? 1;
+            double.tryParse(settingsMap['coin_rate_npr']?.toString() ?? '0.1') ?? 0.1;
+        _redeemable = int.tryParse(settingsMap['redeemable_coins']?.toString() ?? '');
         _isLoadingMethods = false;
       });
     } catch (_) {
@@ -121,6 +128,11 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
       NeonToast.error(context, 'Insufficient coin balance');
       return;
     }
+    if (coins > _maxRedeem) {
+      NeonToast.error(context,
+          "You can redeem up to $_maxRedeem earned coins. Coins you bought or got as bonuses can't be redeemed.");
+      return;
+    }
     if (phone.isEmpty || phone.length != 10 || !RegExp(r'^9[78]\d{8}$').hasMatch(phone)) {
       NeonToast.error(context, 'Enter a valid 10-digit phone number');
       return;
@@ -139,7 +151,12 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
 
     if (res['status'] == true) {
       NeonToast.success(context, 'Recharge request submitted!');
-      Navigator.pop(context, true);
+      // Show it in the history right away (the wallet still refreshes).
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const RedeemHistoryScreen()),
+        result: true,
+      );
     } else {
       NeonToast.error(context, res['message'] ?? 'Failed to submit request');
     }
@@ -164,6 +181,17 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
           'Redeem Coins',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const RedeemHistoryScreen()),
+            ),
+            icon: const Icon(Icons.history_rounded, color: Color(0xFF22C55E), size: 19),
+            label: const Text('History',
+                style: TextStyle(color: Color(0xFF22C55E), fontWeight: FontWeight.w800)),
+          ),
+        ],
       ),
       body: _isLoadingMethods
           ? const Center(
@@ -199,17 +227,24 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
-                            'Available Balance',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 16,
-                            ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Redeemable (earned)',
+                                style: TextStyle(color: Colors.white70, fontSize: 15),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                'Wallet balance ${widget.maxCoins}',
+                                style: const TextStyle(color: Colors.white38, fontSize: 12),
+                              ),
+                            ],
                           ),
                           Row(
                             children: [
                               Text(
-                                '${widget.maxCoins}',
+                                '$_maxRedeem',
                                 style: const TextStyle(
                                   color: GalacticTheme.laserPink,
                                   fontSize: 20,
@@ -223,7 +258,22 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 10),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(Icons.info_outline_rounded, color: Colors.white38, size: 15),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Only coins you earned (gifts, paid chat, subscriptions) can be redeemed. '
+                            'Coins you bought or got as bonuses stay in the app.',
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 12, height: 1.35),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 26),
 
                     // Recharge method selection (NTC / Ncell)
                     const Text(
@@ -371,7 +421,8 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                           Builder(builder: (_) {
                             final c = int.tryParse(_amountController.text) ?? 0;
                             if (c <= 0) return const SizedBox.shrink();
-                            final npr = (c * _coinRateNpr).toStringAsFixed(0);
+                            final nprV = c * _coinRateNpr;
+                            final npr = nprV == nprV.roundToDouble() ? nprV.toStringAsFixed(0) : nprV.toStringAsFixed(1);
                             return Text('≈ Rs $npr recharge', style: const TextStyle(color: Color(0xFF06B6D4), fontSize: 13, fontWeight: FontWeight.w600));
                           }),
                         ],

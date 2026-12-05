@@ -65,8 +65,10 @@ void main() {
       // One iOS audio session that mixes with video (no stutter / lag).
       FastAudio.configureSession();
 
-      PaintingBinding.instance.imageCache.maximumSize = 80;
-      PaintingBinding.instance.imageCache.maximumSizeBytes = 25 << 20;
+      // Feed photos decode at full screen width (sharp, not upscaled); keep
+      // enough of them decoded that scrolling back does not re-decode.
+      PaintingBinding.instance.imageCache.maximumSize = 120;
+      PaintingBinding.instance.imageCache.maximumSizeBytes = 90 << 20;
 
       // Start Firebase + connectivity check in parallel — don't block first frame.
       final firebaseFuture = Firebase.initializeApp();

@@ -1058,8 +1058,10 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                               imageUrl: imageUrl,
                               fit: BoxFit.cover,
                               width: double.infinity,
-                              // Width-only decode preserves aspect ratio (both = stretch).
-                              memCacheWidth: 600,
+                              // Decode at the card's real pixel width (600 was
+                              // upscaled on 3x screens and looked soft); width
+                              // only, so the aspect ratio is kept.
+                              memCacheWidth: _feedDecodeWidth(context),
                               placeholder: (p3_0, p3_1) =>
                                   Container(color: const Color(0xFF1E1E1E)),
                               errorWidget: (_, __, error) =>
@@ -1401,7 +1403,7 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                 height: double.infinity,
                 // Only constrain width so the decode preserves aspect ratio.
                 // Setting both forces a square decode that STRETCHES the photo.
-                memCacheWidth: 700,
+                memCacheWidth: _feedDecodeWidth(context),
                 placeholder: (_, __) => Container(color: const Color(0xFF111118)),
                 errorWidget: (_, __, e) => _buildImageError(e, imageUrl),
               );
@@ -3149,4 +3151,11 @@ class _TextPostBackground extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pixel width to decode feed photos at: the screen width in device pixels,
+/// so photos are as sharp as the full-screen view (capped to save memory).
+int _feedDecodeWidth(BuildContext context) {
+  final mq = MediaQuery.of(context);
+  return (mq.size.width * mq.devicePixelRatio).round().clamp(600, 1080);
 }

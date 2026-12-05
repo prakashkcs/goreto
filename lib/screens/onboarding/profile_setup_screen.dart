@@ -9,6 +9,7 @@ import 'package:geocoding/geocoding.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/services/place_name.dart';
 import 'package:love_vibe_pro/screens/onboarding/privacy_setup_screen.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
@@ -134,11 +135,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
           desiredAccuracy: LocationAccuracy.medium);
       final marks = await placemarkFromCoordinates(pos.latitude, pos.longitude);
       if (marks.isNotEmpty && mounted) {
-        final p = marks.first;
-        final parts = [p.locality, p.administrativeArea, p.country]
-            .where((s) => s != null && s.isNotEmpty)
-            .toList();
-        _locationCtrl.text = parts.join(', ');
+        _locationCtrl.text = placeLabel(marks);
       }
     } catch (_) {
       if (mounted) NeonToast.error(context, 'Could not get location');

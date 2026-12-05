@@ -27,7 +27,9 @@ class UserProfile {
   /// Owner's choice for the primary button cross-gender visitors see:
   /// true → "Send Proposal" primary (Follow in the 3-dot), false → reverse.
   final bool crossGenderProposal;
-  final int age; // Added age field
+  final int age; // 0 = unknown
+  /// Date of birth (yyyy-mm-dd); only sent for your own profile.
+  final String dob;
   final List<String> galleryPhotos; // Added galleryPhotos field
   final double rating;
   final int proposalsCount;
@@ -69,7 +71,8 @@ class UserProfile {
     this.isOwnProfile = true,
     this.gender = 'male', // Default for filtering logic if missing
     this.crossGenderProposal = true,
-    this.age = 25, // Default age
+    this.age = 0,
+    this.dob = '',
     this.galleryPhotos = const [],
     this.rating = 0.0,
     this.proposalsCount = 0,
@@ -169,7 +172,8 @@ class UserProfile {
           : (json["cross_gender_proposal"] == 1 ||
               json["cross_gender_proposal"] == '1' ||
               json["cross_gender_proposal"] == true),
-      age: _asInt(json["age"], fallback: 25),
+      age: _asInt(json["age"], fallback: 0),
+      dob: (json["dob"] ?? "").toString() == "null" ? "" : (json["dob"] ?? "").toString(),
       galleryPhotos: List<String>.from(json["gallery_photos"] ?? []),
       rating: _asDouble(json["rating"]),
       proposalsCount: _asInt(
@@ -240,6 +244,7 @@ class UserProfile {
       "gender": gender,
       "cross_gender_proposal": crossGenderProposal ? 1 : 0,
       "age": age,
+      "dob": dob,
       "gallery_photos": galleryPhotos,
       "rating": rating,
       "total_proposals": proposalsCount,
@@ -280,6 +285,7 @@ class UserProfile {
     String? gender,
     bool? crossGenderProposal,
     int? age,
+    String? dob,
     List<String>? galleryPhotos,
     double? rating,
     int? proposalsCount,
@@ -314,6 +320,7 @@ class UserProfile {
       gender: gender ?? this.gender,
       crossGenderProposal: crossGenderProposal ?? this.crossGenderProposal,
       age: age ?? this.age,
+      dob: dob ?? this.dob,
       galleryPhotos: galleryPhotos ?? this.galleryPhotos,
       rating: rating ?? this.rating,
       proposalsCount: proposalsCount ?? this.proposalsCount,

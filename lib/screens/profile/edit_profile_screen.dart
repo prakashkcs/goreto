@@ -1,4 +1,5 @@
-﻿import 'dart:io';
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -12,6 +13,7 @@ import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/creator_ui.dart';
 import 'package:love_vibe_pro/widgets/default_avatar.dart';
+import 'package:love_vibe_pro/services/place_name.dart';
 import 'package:love_vibe_pro/config/app_env.dart';
 
 /// Full screen profile editor
@@ -63,6 +65,83 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   // Match Profile Extensions
   late TextEditingController _ageCtrl;
+
+  // Live username check (same API as Settings > Username).
+  Timer? _unameDebounce;
+  String _unameState = ''; // '', checking, ok, taken, invalid, same
+  String get _origUsername => (widget.currentProfile.username ?? '').trim().toLowerCase();
+
+  void _onUsernameChanged(String v) {
+    _unameDebounce?.cancel();
+    final u = v.trim().toLowerCase().replaceFirst(RegExp(r'^@'), '');
+    if (u.isEmpty) {
+      setState(() => _unameState = '');
+      return;
+    }
+    if (u == _origUsername) {
+      setState(() => _unameState = 'same');
+      return;
+    }
+    if (!RegExp(r'^[a-z0-9_]{3,30}$').hasMatch(u)) {
+      setState(() => _unameState = 'invalid');
+      return;
+    }
+    setState(() => _unameState = 'checking');
+    _unameDebounce = Timer(const Duration(milliseconds: 550), () async {
+      final res = await ApiService().postUsername({'action': 'check', 'username': u});
+      if (!mounted || _usernameCtrl.text.trim().toLowerCase().replaceFirst(RegExp(r'^@'), '') != u) return;
+      setState(() => _unameState = res['available'] == true ? 'ok' : 'taken');
+    });
+  }
+
+  Widget _usernameStatus() {
+    late final IconData icon;
+    late final Color color;
+    late final String text;
+    switch (_unameState) {
+      case 'checking':
+        icon = Icons.more_horiz_rounded;
+        color = Colors.white54;
+        text = 'Checking…';
+        break;
+      case 'ok':
+        icon = Icons.check_circle_rounded;
+        color = const Color(0xFF22C55E);
+        text = 'Available';
+        break;
+      case 'taken':
+        icon = Icons.cancel_rounded;
+        color = const Color(0xFFFF3B5C);
+        text = 'Already taken';
+        break;
+      case 'invalid':
+        icon = Icons.info_rounded;
+        color = const Color(0xFFF59E0B);
+        text = '3–30 letters, numbers or _ only';
+        break;
+      case 'same':
+        icon = Icons.person_rounded;
+        color = Colors.white54;
+        text = 'This is your username';
+        break;
+      default:
+        return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, left: 4),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 14),
+          const SizedBox(width: 5),
+          Text(text, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+  }
+
+  /// Date of birth (saved to the profile; the server keeps it 18+).
+  DateTime? _dob;
+  DateTime? _dobLoaded;
   late TextEditingController _incomeCtrl;
   String _gender = 'male';
   bool _isMatchVisible = true;
@@ -163,6 +242,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
     _ageCtrl = TextEditingController();
     _incomeCtrl = TextEditingController();
+    _dob = DateTime.tryParse(widget.currentProfile.dob);
+    _dobLoaded = _dob;
+    if (_dob != null) _ageCtrl.text = '${_ageOf(_dob!)}';
 
     _loadMatchProfileStatus();
   }
@@ -173,7 +255,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (mounted) {
         if (data['profile'] != null) {
           final p = data['profile'];
-          _ageCtrl.text = (p['age'] ?? '').toString();
+          if (_dob == null) _ageCtrl.text = (p['age'] ?? '').toString();
           _incomeCtrl.text = (p['income'] ?? '').toString();
           _gender = p['gender'] ?? 'male';
           _incomeStatus = p['income_status'] ?? 'none';
@@ -232,6 +314,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _ytCtrl.dispose();
     _xCtrl.dispose();
     _ageCtrl.dispose();
+    _unameDebounce?.cancel();
     _incomeCtrl.dispose();
     super.dispose();
   }
@@ -249,17 +332,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         return;
       }
       final pos = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.medium,
+        desiredAccuracy: LocationAccuracy.high,
       );
       final placemarks = await placemarkFromCoordinates(
         pos.latitude,
         pos.longitude,
       );
       if (placemarks.isNotEmpty && mounted) {
-        final p = placemarks.first;
-        final city = p.locality ?? p.subAdministrativeArea ?? '';
-        final country = p.country ?? '';
-        final loc = [city, country].where((s) => s.isNotEmpty).join(', ');
+        final loc = placeLabel(placemarks);
         setState(() {
           _locationCtrl.text = loc;
         });
@@ -384,6 +464,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Future<void> _save() async {
     if (_isSaving) return;
+    if (_unameState == 'taken' || _unameState == 'invalid') {
+      NeonToast.error(context, _unameState == 'taken' ? 'That username is already taken' : 'Username: 3–30 letters, numbers or _ only');
+      return;
+    }
 
     // Validate match profile selections only if user has started selecting items
     bool matchProfileValid = true;
@@ -465,6 +549,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       // Refresh latest backend profile
       final updated = await service.getMyProfile(forceRefresh: true);
+
+      // Date of birth (only when changed). The server refuses under 18.
+      if (_dob != null && _dob != _dobLoaded) {
+        final d = _dob!;
+        final res = await ApiService().updateProfileFields({
+          'date_of_birth':
+              '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}',
+        });
+        final failed = res['status'] == 'error' || res['success'] == false;
+        if (failed && mounted) {
+          NeonToast.error(context, (res['message'] ?? 'Could not save date of birth').toString());
+        } else {
+          _dobLoaded = _dob;
+        }
+      }
 
       // Update match profile silently (only if selections are valid)
       if (matchProfileValid) {
@@ -688,7 +787,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             children: [
               _buildTextField('Name', _nameCtrl, icon: Icons.badge_outlined),
               const SizedBox(height: 14),
-              _buildTextField('Username', _usernameCtrl, icon: Icons.alternate_email_rounded),
+              NeonField(
+                label: 'Username',
+                controller: _usernameCtrl,
+                icon: Icons.alternate_email_rounded,
+                maxLength: 30,
+                onChanged: _onUsernameChanged,
+              ),
+              _usernameStatus(),
               const SizedBox(height: 14),
               _buildTextField('Bio', _bioCtrl, maxLines: 3, icon: Icons.edit_note_rounded),
             ],
@@ -757,6 +863,93 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         const SizedBox(height: 12),
       ],
+    );
+  }
+
+  static int _ageOf(DateTime dob) {
+    final now = DateTime.now();
+    var a = now.year - dob.year;
+    if (now.month < dob.month || (now.month == dob.month && now.day < dob.day)) a--;
+    return a;
+  }
+
+  Future<void> _pickDob() async {
+    final now = DateTime.now();
+    final last = DateTime(now.year - 18, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _dob != null && _dob!.isBefore(last) ? _dob! : last,
+      firstDate: DateTime(now.year - 90),
+      lastDate: last,
+      helpText: 'Your date of birth',
+      builder: (ctx, child) => Theme(
+        data: Theme.of(ctx).copyWith(
+          colorScheme: const ColorScheme.dark(
+            primary: CreatorColors.pink,
+            onPrimary: Colors.white,
+            surface: Color(0xFF17121F),
+            onSurface: Colors.white,
+          ),
+        ),
+        child: child!,
+      ),
+    );
+    if (picked != null) {
+      setState(() {
+        _dob = picked;
+        _ageCtrl.text = '${_ageOf(picked)}';
+      });
+    }
+  }
+
+  Widget _buildDobPicker() {
+    final d = _dob;
+    final label = d == null
+        ? 'Add your date of birth'
+        : '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return GestureDetector(
+      onTap: _pickDob,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: const Color(0xFF1C1726),
+          border: Border.all(color: const Color(0xFFFFB020).withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.cake_rounded, color: Color(0xFFFFB020), size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Date of birth',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 11.5)),
+                  const SizedBox(height: 2),
+                  Text(label,
+                      style: TextStyle(
+                          color: d == null ? Colors.white54 : Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
+            if (d != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  color: const Color(0xFFFFB020).withValues(alpha: 0.15),
+                ),
+                child: Text('${_ageOf(d)} yrs',
+                    style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12, fontWeight: FontWeight.w800)),
+              ),
+            const SizedBox(width: 6),
+            const Icon(Icons.edit_calendar_rounded, color: Colors.white38, size: 18),
+          ],
+        ),
+      ),
     );
   }
 
@@ -836,7 +1029,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           ),
         ),
         const SizedBox(height: 16),
-        _buildTextField('Age', _ageCtrl, icon: Icons.cake),
+        _buildDobPicker(),
         const SizedBox(height: 16),
         Container(
           width: double.infinity,
