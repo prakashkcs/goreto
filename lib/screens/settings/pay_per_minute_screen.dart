@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:love_vibe_pro/services/chat_package_service.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
@@ -8,6 +7,8 @@ import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
+import 'package:love_vibe_pro/widgets/creator_ui.dart';
+import 'package:love_vibe_pro/screens/settings/kyc_screen.dart';
 
 // Kept for backward-compat navigation — now routes to ChatPackagesScreen.
 class PayPerMinuteScreen extends StatelessWidget {
@@ -97,11 +98,12 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
   }
 
   Future<void> _createPackage() async {
-    final name = _nameCtrl.text.trim();
     final mins = int.tryParse(_minutesCtrl.text.trim()) ?? 0;
+    final typed = _nameCtrl.text.trim();
+    final name = typed.isEmpty && mins > 0 ? '$mins Min Chat' : typed;
     final coins = int.tryParse(_coinsCtrl.text.trim()) ?? 0;
-    if (name.isEmpty || mins <= 0) {
-      NeonToast.error(context, 'Enter a name and valid minutes');
+    if (mins <= 0) {
+      NeonToast.error(context, 'Enter how many minutes');
       return;
     }
     setState(() => _creating = true);
@@ -116,7 +118,7 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
         _nameCtrl.clear();
         _minutesCtrl.clear();
         _coinsCtrl.clear();
-        NeonToast.success(context, 'Package created!');
+        NeonToast.success(context, 'Package created');
         await _load();
       } else {
         NeonToast.error(context, body['message']?.toString() ?? 'Failed');
@@ -128,13 +130,17 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
     }
   }
 
-  Future<void> _deletePackage(int pkgId) async {
+  Future<void> _deletePackage(ChatPackage p) async {
+    final ok = await confirmDialog(context,
+        title: 'Remove "${p.name}"?',
+        message: 'People will no longer be able to buy this package.',
+        confirm: 'Remove');
+    if (!ok) return;
     try {
       final dio = await _api.getDioClient();
-      await dio.post('chat_packages.php?action=delete',
-          data: {'id': pkgId});
+      await dio.post('chat_packages.php?action=delete', data: {'id': p.id});
       if (mounted) {
-        setState(() => _packages.removeWhere((p) => p.id == pkgId));
+        setState(() => _packages.removeWhere((x) => x.id == p.id));
         NeonToast.info(context, 'Package removed');
       }
     } catch (_) {}
@@ -146,284 +152,169 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
     if (!ok && mounted) setState(() => _chargeFriends = !v);
   }
 
+  int get _formMinutes => int.tryParse(_minutesCtrl.text.trim()) ?? 0;
+  int get _formCoins => int.tryParse(_coinsCtrl.text.trim()) ?? 0;
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0A14),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 20),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: const Text('Chat Time Packages',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 18)),
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFFFF007F)))
-          : _buildBody(),
-    );
-  }
-
-  Widget _buildBody() {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        // Info card
-        Container(
-          padding: const EdgeInsets.all(16),
-          margin: const EdgeInsets.only(bottom: 20),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(colors: [
-              Color(0xFF1A1A28),
-              Color(0xFF12121E),
-            ]),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-                color: const Color(0xFFFF007F).withValues(alpha: 0.25)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(children: [
-                Icon(Icons.timer_rounded, color: Color(0xFFFF007F), size: 20),
-                SizedBox(width: 8),
-                Text('How it works',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15)),
+    final cheapest = _packages.where((p) => p.priceCoins > 0).fold<int?>(
+        null, (m, p) => m == null || p.priceCoins < m ? p.priceCoins : m);
+    return CreatorPage(
+      title: 'Chat Time Packages',
+      subtitle: 'Sell minutes of chat with you',
+      glow: CreatorColors.pink,
+      onRefresh: _load,
+      children: _isLoading
+          ? [
+              const SizedBox(height: 120),
+              const Center(child: CircularProgressIndicator(color: CreatorColors.pink)),
+            ]
+          : [
+              CreatorHero(
+                icon: Icons.timer_rounded,
+                title: 'Paid chat, your way',
+                subtitle: 'Everyone gets 5 free minutes with you. After that they buy a package to keep chatting.',
+                pills: [
+                  HeroPill('${_packages.length} ${_packages.length == 1 ? 'package' : 'packages'}',
+                      icon: Icons.inventory_2_rounded),
+                  if (cheapest != null) HeroPill('from $cheapest coins', icon: Icons.sell_rounded),
+                ],
+              ),
+              const CreatorLabel('How it works', icon: Icons.lightbulb_outline_rounded, color: CreatorColors.gold),
+              const StepsCard(steps: [
+                'Everyone gets 5 minutes free with you.',
+                'They buy one of your packages for more minutes.',
+                'A timer counts down live inside the chat.',
+                'When the time ends, chat pauses until they buy again.',
               ]),
-              const SizedBox(height: 10),
-              _bullet('Everyone gets 5 min free per creator'),
-              _bullet('Buy a time package to get more minutes'),
-              _bullet('Timer counts down live inside the chat'),
-              _bullet('Chat is blocked when time runs out'),
+              const CreatorLabel('Settings', icon: Icons.tune_rounded, color: CreatorColors.cyan),
+              GlassSwitchRow(
+                icon: Icons.people_rounded,
+                title: 'Charge friends too',
+                subtitle: 'When on, mutual friends also need a package to message you',
+                value: _chargeFriends,
+                onChanged: _toggleChargeFriends,
+                color: CreatorColors.cyan,
+              ),
+              CreatorLabel('Your packages', icon: Icons.inventory_2_outlined, color: CreatorColors.pink,
+                  trailing: Text('${_packages.length}',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontWeight: FontWeight.w800))),
+              if (_packages.isEmpty)
+                GlassCard(
+                  child: Row(
+                    children: [
+                      const Text('⏳', style: TextStyle(fontSize: 26)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text('No packages yet. Create your first one below.',
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 13)),
+                      ),
+                    ],
+                  ),
+                ),
+              for (final p in _packages) ...[
+                _PackageTicket(
+                  minutes: p.minutes,
+                  name: p.name,
+                  coins: p.priceCoins,
+                  onDelete: () => _deletePackage(p),
+                ),
+                const SizedBox(height: 10),
+              ],
+              const CreatorLabel('Create a package', icon: Icons.add_circle_outline_rounded, color: CreatorColors.purple),
+              if (!_kycVerified) ...[
+                NoticeBanner(
+                  text: 'Verify your identity (KYC) to sell chat packages.',
+                  action: 'Complete KYC',
+                  icon: Icons.verified_user_outlined,
+                  onAction: () async {
+                    await Navigator.push(context, MaterialPageRoute(builder: (_) => const KycScreen()));
+                    _load();
+                  },
+                ),
+                const SizedBox(height: 12),
+              ],
+              GlassCard(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    NeonField(
+                      label: 'Minutes',
+                      hint: 'e.g. 10',
+                      controller: _minutesCtrl,
+                      icon: Icons.timer_outlined,
+                      keyboard: TextInputType.number,
+                      digitsOnly: true,
+                      suffix: 'min',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 10),
+                    QuickChips<int>(
+                      values: const [5, 10, 15, 30, 60],
+                      selected: _formMinutes,
+                      label: (v) => '$v min',
+                      onPick: (v) => setState(() {
+                        _minutesCtrl.text = '$v';
+                        if (_nameCtrl.text.trim().isEmpty || RegExp(r'^\d+ Min Chat$').hasMatch(_nameCtrl.text.trim())) {
+                          _nameCtrl.text = '$v Min Chat';
+                        }
+                      }),
+                    ),
+                    const SizedBox(height: 16),
+                    NeonField(
+                      label: 'Price',
+                      hint: '0 = free',
+                      controller: _coinsCtrl,
+                      icon: Icons.monetization_on_outlined,
+                      keyboard: TextInputType.number,
+                      digitsOnly: true,
+                      suffix: 'coins',
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 10),
+                    QuickChips<int>(
+                      values: const [0, 50, 100, 200, 500],
+                      selected: _coinsCtrl.text.isEmpty ? null : _formCoins,
+                      label: (v) => v == 0 ? 'Free' : '$v',
+                      color: CreatorColors.gold,
+                      onPick: (v) => setState(() => _coinsCtrl.text = '$v'),
+                    ),
+                    const SizedBox(height: 16),
+                    NeonField(
+                      label: 'Package name',
+                      hint: 'e.g. 10 Min Chat',
+                      controller: _nameCtrl,
+                      icon: Icons.label_outline_rounded,
+                      maxLength: 40,
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    if (_formMinutes > 0) ...[
+                      const SizedBox(height: 16),
+                      Text('PREVIEW',
+                          style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.4),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.2)),
+                      const SizedBox(height: 8),
+                      _PackageTicket(
+                        minutes: _formMinutes,
+                        name: _nameCtrl.text.trim().isEmpty ? '$_formMinutes Min Chat' : _nameCtrl.text.trim(),
+                        coins: _formCoins,
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    GradientButton(
+                      label: 'Create package',
+                      icon: Icons.add_rounded,
+                      loading: _creating,
+                      onTap: _kycVerified ? _createPackage : null,
+                    ),
+                  ],
+                ),
+              ),
             ],
-          ),
-        ),
-
-        // Charge friends toggle
-        _sectionHeader('Settings'),
-        _toggleTile(
-          icon: Icons.people_rounded,
-          label: 'Charge friends too',
-          subtitle: 'When ON, mutual friends also need a package to message you',
-          value: _chargeFriends,
-          onChanged: _toggleChargeFriends,
-        ),
-        const SizedBox(height: 24),
-
-        // Existing packages
-        _sectionHeader('Your Packages (${_packages.length})'),
-        if (_packages.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Text(
-              'No packages yet. Create one below.',
-              style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.4), fontSize: 13),
-            ),
-          ),
-        ..._packages.map(_buildPackageCard),
-        const SizedBox(height: 24),
-
-        // Create form
-        _sectionHeader('Create Package'),
-        if (!_kycVerified)
-          Container(
-            padding: const EdgeInsets.all(12),
-            margin: const EdgeInsets.only(bottom: 12),
-            decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
-            ),
-            child: const Row(children: [
-              Icon(Icons.warning_amber_rounded, color: Colors.amber, size: 18),
-              SizedBox(width: 8),
-              Expanded(
-                  child: Text('KYC verification required to create packages',
-                      style: TextStyle(color: Colors.amber, fontSize: 13))),
-            ]),
-          ),
-        _inputField('Package name (e.g. "10 Min Chat")', _nameCtrl,
-            keyboard: TextInputType.text),
-        const SizedBox(height: 10),
-        _inputField('Minutes', _minutesCtrl,
-            keyboard: TextInputType.number),
-        const SizedBox(height: 10),
-        _inputField('Price (coins, 0 = free)', _coinsCtrl,
-            keyboard: TextInputType.number),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          height: 50,
-          child: ElevatedButton(
-            onPressed: (_creating || !_kycVerified) ? null : _createPackage,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFFF007F),
-              disabledBackgroundColor: Colors.grey.shade800,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14)),
-            ),
-            child: _creating
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        color: Colors.white, strokeWidth: 2.5))
-                : const Text('Create Package',
-                    style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15)),
-          ),
-        ),
-        const SizedBox(height: 40),
-      ],
-    );
-  }
-
-  Widget _buildPackageCard(ChatPackage p) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A28),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-            color: const Color(0xFFFF007F).withValues(alpha: 0.25)),
-      ),
-      child: Row(children: [
-        const Icon(Icons.timer_rounded, color: Color(0xFFFF007F), size: 22),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(p.name,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14)),
-              Text('${p.minutes} min • ${p.priceCoins == 0 ? "Free" : "${p.priceCoins} coins"}',
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.5),
-                      fontSize: 12)),
-            ],
-          ),
-        ),
-        if (p.priceCoins > 0)
-          Row(children: [
-            const CoinIcon(size: 16, color: Colors.amber),
-            const SizedBox(width: 4),
-            Text('${p.priceCoins}',
-                style: const TextStyle(
-                    color: Colors.amber, fontWeight: FontWeight.w700)),
-            const SizedBox(width: 10),
-          ]),
-        IconButton(
-          icon: const Icon(Icons.delete_outline_rounded,
-              color: Colors.red, size: 20),
-          onPressed: () => _deletePackage(p.id),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
-        ),
-      ]),
-    );
-  }
-
-  Widget _bullet(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 5),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('• ',
-                style: TextStyle(color: Color(0xFFFF007F), fontSize: 14)),
-            Expanded(
-                child: Text(text,
-                    style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
-                        fontSize: 13))),
-          ],
-        ),
-      );
-
-  Widget _sectionHeader(String text) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Text(text,
-            style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-                fontSize: 14,
-                letterSpacing: 0.5)),
-      );
-
-  Widget _toggleTile({
-    required IconData icon,
-    required String label,
-    required String subtitle,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A28),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-      ),
-      child: Row(children: [
-        Icon(icon, color: const Color(0xFFFF007F), size: 22),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label,
-                  style: const TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w600)),
-              Text(subtitle,
-                  style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.45),
-                      fontSize: 12)),
-            ],
-          ),
-        ),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeColor: const Color(0xFFFF007F),
-        ),
-      ]),
-    );
-  }
-
-  Widget _inputField(String hint, TextEditingController ctrl,
-      {TextInputType keyboard = TextInputType.text}) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1A1A28),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-      ),
-      child: TextField(
-        controller: ctrl,
-        keyboardType: keyboard,
-        style: const TextStyle(color: Colors.white),
-        decoration: InputDecoration(
-          hintText: hint,
-          hintStyle:
-              TextStyle(color: Colors.white.withValues(alpha: 0.3), fontSize: 14),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          border: InputBorder.none,
-        ),
-      ),
     );
   }
 
@@ -437,5 +328,115 @@ class _ChatPackagesScreenState extends State<ChatPackagesScreen> {
       } catch (_) {}
     }
     return {};
+  }
+}
+
+/// A package shown like a ticket: minutes on the left, name and price on
+/// the right, with the coins-per-minute rate.
+class _PackageTicket extends StatelessWidget {
+  final int minutes;
+  final String name;
+  final int coins;
+  final VoidCallback? onDelete;
+  const _PackageTicket({required this.minutes, required this.name, required this.coins, this.onDelete});
+
+  @override
+  Widget build(BuildContext context) {
+    final free = coins <= 0;
+    final rate = minutes > 0 && !free ? (coins / minutes) : 0;
+    return Container(
+      height: 86,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        color: CreatorColors.card,
+        border: Border.all(color: CreatorColors.pink.withValues(alpha: 0.28)),
+        boxShadow: [BoxShadow(color: CreatorColors.pink.withValues(alpha: 0.10), blurRadius: 14, spreadRadius: -4)],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 86,
+            decoration: const BoxDecoration(
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(17)),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [CreatorColors.pink, CreatorColors.purple],
+              ),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text('$minutes',
+                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, height: 1.0)),
+                const Text('MIN',
+                    style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.5)),
+              ],
+            ),
+          ),
+          // Dashed tear line.
+          SizedBox(
+            width: 14,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: List.generate(
+                7,
+                (_) => Container(width: 1.5, height: 5, color: Colors.white.withValues(alpha: 0.12)),
+              ),
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      if (free)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            color: CreatorColors.green.withValues(alpha: 0.18),
+                          ),
+                          child: const Text('FREE',
+                              style: TextStyle(color: CreatorColors.green, fontSize: 11, fontWeight: FontWeight.w900)),
+                        )
+                      else ...[
+                        const CoinIcon(size: 15, color: CreatorColors.gold),
+                        const SizedBox(width: 4),
+                        Text('$coins',
+                            style: const TextStyle(color: CreatorColors.gold, fontSize: 15, fontWeight: FontWeight.w900)),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text('≈ ${rate.toStringAsFixed(rate >= 10 ? 0 : 1)} / min',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11.5)),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (onDelete != null)
+            IconButton(
+              onPressed: onDelete,
+              icon: Icon(Icons.delete_outline_rounded, color: CreatorColors.red.withValues(alpha: 0.85), size: 21),
+            )
+          else
+            const SizedBox(width: 12),
+        ],
+      ),
+    );
   }
 }

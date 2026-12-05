@@ -86,30 +86,22 @@ class _PostsTabsState extends State<PostsTabs>
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(
-            color: Colors.black,
+            color: const Color(0xFF15111F),
             borderRadius: BorderRadius.circular(30),
-            border: Border.all(
-              color: const Color(0xFF00E5FF).withValues(alpha: 0.3),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF00E5FF).withValues(alpha: 0.1),
-                blurRadius: 10,
-              ),
-            ],
+            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
           ),
           child: TabBar(
             controller: _tabController,
             indicator: BoxDecoration(
               gradient: const LinearGradient(
-                colors: [Color(0xFFFF007F), Color(0xFF00E5FF)],
+                colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
               ),
               borderRadius: BorderRadius.circular(28),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFFFF007F).withValues(alpha: 0.4),
-                  blurRadius: 8,
-                  spreadRadius: 1,
+                  color: const Color(0xFFFF007F).withValues(alpha: 0.35),
+                  blurRadius: 10,
+                  spreadRadius: -2,
                 ),
               ],
             ),
@@ -117,10 +109,15 @@ class _PostsTabsState extends State<PostsTabs>
             indicatorPadding: const EdgeInsets.all(4),
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white54,
+            dividerColor: Colors.transparent,
             labelStyle: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w900,
-              letterSpacing: 0.5,
+              letterSpacing: 0.3,
+            ),
+            unselectedLabelStyle: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
             ),
             tabs: _tabs.map((t) => Tab(text: t)).toList(),
           ),

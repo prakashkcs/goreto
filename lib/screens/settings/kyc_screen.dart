@@ -3,11 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
-import 'package:gradient_borders/gradient_borders.dart';
-import 'package:love_vibe_pro/core/theme.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/widgets/creator_ui.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 
 class KycScreen extends StatefulWidget {
   const KycScreen({super.key});
@@ -134,52 +134,15 @@ class _KycScreenState extends State<KycScreen> {
   }
 
   Future<void> _captureLivenessVideo() async {
-    final bool? shouldProceed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: Color(0xFF22C55E), width: 2),
-        ),
-        title: const Text(
-          'Liveness Instructions',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-        ),
-        content: const Text(
-          'Please shake your head 2 times and blink your eyes while recording.',
-          style: TextStyle(color: Colors.white70, fontSize: 16),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF22C55E),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            child: const Text(
-              'Record Video',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ),
-        ],
-      ),
+    final bool shouldProceed = await confirmDialog(
+      context,
+      title: 'Record a short video',
+      message: 'Look at the camera, shake your head 2 times and blink. Keep it under 8 seconds.',
+      confirm: 'Record',
+      color: CreatorColors.green,
     );
 
-    if (shouldProceed != true) return;
+    if (!shouldProceed) return;
 
     final XFile? video = await _picker.pickVideo(
       source: ImageSource.camera,
@@ -300,7 +263,7 @@ class _KycScreenState extends State<KycScreen> {
                     value: done ? null : p,
                     strokeWidth: 7,
                     backgroundColor: Colors.white12,
-                    color: GalacticTheme.laserPink,
+                    color: CreatorColors.pink,
                   ),
                   Center(
                     child: Text(
@@ -339,312 +302,532 @@ class _KycScreenState extends State<KycScreen> {
   }
 
   void _showSuccessDialog() {
+    FeedbackFx.play(Fx.success);
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: Color(0xFF22C55E), width: 2),
-        ),
-        title: const Column(
-          children: [
-            Icon(Icons.check_circle, color: Color(0xFF22C55E), size: 64),
-            SizedBox(height: 16),
-            Text(
-              'KYC Submitted!',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-              ),
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(22, 26, 22, 20),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(26),
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF12301F), Color(0xFF0F0B18)],
             ),
-          ],
-        ),
-        content: const Text(
-          'Your verification documents have been submitted successfully. '
-          'We will review your submission and notify you once verified. '
-          'This usually takes 1-3 business days.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          Center(
-            child: ElevatedButton(
-              onPressed: () => Navigator.pop(context, true),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF22C55E),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 32,
-                  vertical: 14,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                ),
-              ),
-              child: const Text(
-                'Got it!',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
+            border: Border.all(color: CreatorColors.green.withValues(alpha: 0.45)),
           ),
-        ],
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 700),
+                curve: Curves.elasticOut,
+                builder: (_, v, c) => Transform.scale(scale: v, child: c),
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: CreatorColors.green,
+                    boxShadow: [BoxShadow(color: CreatorColors.green.withValues(alpha: 0.5), blurRadius: 22)],
+                  ),
+                  child: const Icon(Icons.check_rounded, color: Colors.white, size: 44),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('KYC sent!',
+                  style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 8),
+              Text(
+                'We will review your documents and let you know once you are verified. This usually takes 1-3 business days.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13.5, height: 1.4),
+              ),
+              const SizedBox(height: 20),
+              GradientButton(
+                label: 'Got it',
+                onTap: () => Navigator.pop(ctx, true),
+                colors: const [CreatorColors.green, Color(0xFF06B6D4)],
+              ),
+            ],
+          ),
+        ),
       ),
     ).then((_) {
-      Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context, true);
     });
   }
 
+  // ── UI ─────────────────────────────────────────────────────────────────
+  bool get _nameDone =>
+      _firstNameController.text.trim().isNotEmpty && _lastNameController.text.trim().isNotEmpty;
+
+  int get _doneCount => [
+        _nameDone,
+        _idFrontImage != null,
+        _idBackImage != null,
+        _selfieImage != null,
+        _livenessVideo != null,
+      ].where((e) => e).length;
+
+  bool get _canSend => _kycStatus != 'verified' && _kycStatus != 'pending';
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0A),
-      body: _isLoading
-          ? (_uploadProgress != null
-              ? _buildUploadProgress()
-              : const Center(
-                  child: CircularProgressIndicator(color: GalacticTheme.laserPink),
-                ))
-          : SafeArea(
-              child: CustomScrollView(
-                physics: const BouncingScrollPhysics(),
-                slivers: [
-                  // Header
-                  SliverToBoxAdapter(child: _buildHeader()),
-
-                  // KYC Status Card
-                  SliverToBoxAdapter(child: _buildStatusCard()),
-
-                  // Instructions
-                  SliverToBoxAdapter(child: _buildInstructions()),
-
-                  if (_kycStatus != 'verified' && _kycStatus != 'pending') ...[
-                    // Personal Info
-                    SliverToBoxAdapter(child: _buildPersonalInfoSection()),
-
-                    // ID Upload Section
-                    SliverToBoxAdapter(child: _buildIdUploadSection()),
-
-                    // Selfie Section
-                    SliverToBoxAdapter(child: _buildSelfieSection()),
-
-                    // Liveness Section
-                    SliverToBoxAdapter(child: _buildLivenessSection()),
-
-                    // Submit Button
-                    SliverToBoxAdapter(child: _buildSubmitButton()),
-                  ],
-
-                  // Bottom padding
-                  const SliverToBoxAdapter(child: SizedBox(height: 40)),
-                ],
-              ),
-            ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1A1A),
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: GalacticTheme.laserPink.withValues(alpha: 0.5),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: GalacticTheme.laserPink.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.arrow_back,
-                color: Colors.white,
-                size: 22,
-              ),
-            ),
-          ),
-          const SizedBox(width: 16),
-          const Text(
-            'KYC Verification',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusCard() {
-    String statusText;
-    Color statusColor;
-    IconData statusIcon;
-    String statusDesc;
-
-    switch (_kycStatus) {
-      case 'verified':
-      case 'approved': // Handle both strings since backend might return 'approved'
-        statusText = 'Verified';
-        statusColor = const Color(0xFF22C55E);
-        statusIcon = Icons.verified;
-        statusDesc = 'Your identity has been verified successfully.';
-        break;
-      case 'pending':
-        statusText = 'Pending Review';
-        statusColor = const Color(0xFFF97316);
-        statusIcon = Icons.hourglass_top;
-        statusDesc =
-            'Your documents are being reviewed. This usually takes 1-3 business days.';
-        break;
-      case 'rejected':
-        statusText = 'Rejected';
-        statusColor = const Color(0xFFEF4444);
-        statusIcon = Icons.cancel;
-        statusDesc = 'Your verification was rejected. Please submit valid documents and try again.';
-        break;
-      default:
-        statusText = 'Not Submitted';
-        statusColor = const Color(0xFFFF007F);
-        statusIcon = Icons.error_outline;
-        statusDesc = 'Complete the verification below to enable subscriptions.';
+    if (_isLoading && _uploadProgress != null) {
+      return Scaffold(backgroundColor: CreatorColors.bg, body: _buildUploadProgress());
     }
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            statusColor.withValues(alpha: 0.2),
-            statusColor.withValues(alpha: 0.05),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: statusColor.withValues(alpha: 0.4)),
-        boxShadow: [
-          BoxShadow(color: statusColor.withValues(alpha: 0.15), blurRadius: 16),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    if (_isLoading) {
+      return const Scaffold(
+        backgroundColor: CreatorColors.bg,
+        body: Center(child: CircularProgressIndicator(color: CreatorColors.pink)),
+      );
+    }
+    return CreatorPage(
+      title: 'Identity verification',
+      subtitle: 'KYC · needed to earn on Goreto',
+      glow: _statusColor,
+      onRefresh: _loadSettings,
+      children: [
+        _statusHero(),
+        if (_canSend) ...[
+          const SizedBox(height: 16),
+          _progressCard(),
+          const CreatorLabel('1 · Your legal name', icon: Icons.badge_outlined, color: CreatorColors.pink),
+          GlassCard(
+            child: Column(
+              children: [
+                NeonField(
+                  label: 'First name',
+                  hint: 'As on your ID',
+                  controller: _firstNameController,
+                  icon: Icons.person_outline_rounded,
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: 12),
+                NeonField(
+                  label: 'Last name',
+                  hint: 'As on your ID',
+                  controller: _lastNameController,
+                  icon: Icons.person_outline_rounded,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+            ),
+          ),
+          const CreatorLabel('2 · ID card photos', icon: Icons.credit_card_rounded, color: CreatorColors.cyan),
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: statusColor.withValues(alpha: 0.5),
-                    width: 2,
-                  ),
-                ),
-                child: Icon(statusIcon, color: statusColor, size: 28),
-              ),
-              const SizedBox(width: 16),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      statusText,
-                      style: TextStyle(
-                        color: statusColor,
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      statusDesc,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+                child: _captureTile(
+                  label: 'Front side',
+                  icon: Icons.credit_card_rounded,
+                  file: _idFrontImage,
+                  onTap: _pickIdFront,
+                  color: CreatorColors.cyan,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _captureTile(
+                  label: 'Back side',
+                  icon: Icons.flip_rounded,
+                  file: _idBackImage,
+                  onTap: _pickIdBack,
+                  color: CreatorColors.cyan,
                 ),
               ),
             ],
           ),
-          if (_kycStatus == 'pending') ...[
-            const SizedBox(height: 16),
-            ElevatedButton(
-              onPressed: () => _showCancelDialog(),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF1E1E1E),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: const BorderSide(color: Color(0xFF333333)),
-                ),
-              ),
-              child: const Text(
-                'Cancel Request',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+          const SizedBox(height: 8),
+          Text('Citizenship, passport or driving licence. All corners visible, no glare.',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.45), fontSize: 11.5)),
+          const CreatorLabel('3 · Selfie', icon: Icons.face_retouching_natural_rounded, color: CreatorColors.purple),
+          _selfieTile(),
+          const CreatorLabel('4 · Liveness video', icon: Icons.videocam_outlined, color: CreatorColors.green),
+          _videoTile(),
+          const CreatorLabel('Tips', icon: Icons.lightbulb_outline_rounded, color: CreatorColors.gold),
+          const StepsCard(color: CreatorColors.gold, steps: [
+            'Use good light and hold the phone steady.',
+            'Your face must match the photo on your ID.',
+            'The name you type must match your ID.',
+          ]),
+          const SizedBox(height: 18),
+          GradientButton(
+            label: _doneCount == 5 ? 'Submit for review' : 'Complete all steps ($_doneCount/5)',
+            icon: Icons.send_rounded,
+            onTap: _doneCount == 5 ? _submitKyc : null,
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.lock_outline_rounded, color: Colors.white.withValues(alpha: 0.4), size: 13),
+              const SizedBox(width: 5),
+              Text('Reviewed by the Goreto team for verification',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 11.5)),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Color get _statusColor {
+    switch (_kycStatus) {
+      case 'verified':
+      case 'approved':
+        return CreatorColors.green;
+      case 'pending':
+        return const Color(0xFFF59E0B);
+      case 'rejected':
+        return CreatorColors.red;
+      default:
+        return CreatorColors.pink;
+    }
+  }
+
+  Widget _statusHero() {
+    final c = _statusColor;
+    late final IconData icon;
+    late final String title;
+    late final String desc;
+    switch (_kycStatus) {
+      case 'verified':
+      case 'approved':
+        icon = Icons.verified_rounded;
+        title = 'You are verified';
+        desc = 'Your identity is confirmed. You can sell subscription plans and paid chat.';
+        break;
+      case 'pending':
+        icon = Icons.hourglass_top_rounded;
+        title = 'Under review';
+        desc = 'We are checking your documents. This usually takes 1-3 business days.';
+        break;
+      case 'rejected':
+        icon = Icons.error_outline_rounded;
+        title = 'Not approved';
+        desc = 'Your documents could not be verified. Please send clear photos and try again.';
+        break;
+      default:
+        icon = Icons.shield_outlined;
+        title = 'Verify to start earning';
+        desc = 'A quick check (about 2 minutes) unlocks subscription plans and paid chat.';
+    }
+    return Column(
+      children: [
+        CreatorHero(
+          icon: icon,
+          title: title,
+          subtitle: desc,
+          colors: [c, Color.lerp(c, const Color(0xFF5B21B6), 0.55)!, const Color(0xFF1E1036)],
+          pills: const [
+            HeroPill('Subscription plans', icon: Icons.workspace_premium_rounded),
+            HeroPill('Paid chat', icon: Icons.timer_rounded),
+          ],
+        ),
+        if (_kycStatus == 'pending') ...[
+          const SizedBox(height: 10),
+          GestureDetector(
+            onTap: _showCancelDialog,
+            child: GlassCard(
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.close_rounded, color: Colors.white.withValues(alpha: 0.7), size: 17),
+                  const SizedBox(width: 6),
+                  Text('Cancel request',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontWeight: FontWeight.w700)),
+                ],
               ),
             ),
-          ],
+          ),
         ],
+      ],
+    );
+  }
+
+  Widget _progressCard() {
+    final p = _doneCount / 5;
+    return GlassCard(
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Text('Your progress',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13, fontWeight: FontWeight.w700)),
+              const Spacer(),
+              Text('$_doneCount of 5',
+                  style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w900)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: p),
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, __) => Stack(
+                children: [
+                  Container(height: 8, color: Colors.white.withValues(alpha: 0.08)),
+                  FractionallySizedBox(
+                    widthFactor: v,
+                    child: Container(
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(colors: [CreatorColors.pink, CreatorColors.purple, CreatorColors.cyan]),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              _dot('Name', _nameDone),
+              _dot('Front', _idFrontImage != null),
+              _dot('Back', _idBackImage != null),
+              _dot('Selfie', _selfieImage != null),
+              _dot('Video', _livenessVideo != null),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _dot(String label, bool done) => Column(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: done ? CreatorColors.green : Colors.white.withValues(alpha: 0.08),
+            ),
+            child: done ? const Icon(Icons.check_rounded, color: Colors.white, size: 12) : null,
+          ),
+          const SizedBox(height: 4),
+          Text(label,
+              style: TextStyle(
+                  color: done ? Colors.white : Colors.white38, fontSize: 10, fontWeight: FontWeight.w700)),
+        ],
+      );
+
+  Widget _doneBadge() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(8), color: CreatorColors.green),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.check_rounded, color: Colors.white, size: 12),
+            SizedBox(width: 3),
+            Text('Done', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w900)),
+          ],
+        ),
+      );
+
+  Widget _retakeChip() => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), color: Colors.black.withValues(alpha: 0.55)),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.refresh_rounded, color: Colors.white, size: 12),
+            SizedBox(width: 3),
+            Text('Retake', style: TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+          ],
+        ),
+      );
+
+  Widget _captureTile({
+    required String label,
+    required IconData icon,
+    required File? file,
+    required VoidCallback onTap,
+    required Color color,
+  }) {
+    final done = file != null;
+    return GestureDetector(
+      onTap: () {
+        FeedbackFx.play(Fx.tap);
+        onTap();
+      },
+      child: AspectRatio(
+        aspectRatio: 1.4,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            color: CreatorColors.card,
+            border: Border.all(
+              color: done ? CreatorColors.green.withValues(alpha: 0.7) : color.withValues(alpha: 0.35),
+              width: done ? 1.6 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(15),
+            child: done
+                ? Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.file(file, fit: BoxFit.cover, cacheWidth: 500),
+                      Positioned(top: 6, left: 6, child: _doneBadge()),
+                      Positioned(bottom: 6, right: 6, child: _retakeChip()),
+                    ],
+                  )
+                : Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: color.withValues(alpha: 0.15),
+                        ),
+                        child: Icon(icon, color: color, size: 21),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(label,
+                          style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Text('Tap to take photo',
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 10.5)),
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _selfieTile() {
+    final done = _selfieImage != null;
+    return GestureDetector(
+      onTap: () {
+        FeedbackFx.play(Fx.tap);
+        _pickSelfie();
+      },
+      child: GlassCard(
+        borderColor: done ? CreatorColors.green.withValues(alpha: 0.6) : CreatorColors.purple.withValues(alpha: 0.35),
+        child: Row(
+          children: [
+            Container(
+              width: 74,
+              height: 74,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: done
+                      ? const [CreatorColors.green, CreatorColors.cyan]
+                      : const [CreatorColors.pink, CreatorColors.purple],
+                ),
+              ),
+              child: ClipOval(
+                child: done
+                    ? Image.file(_selfieImage!, fit: BoxFit.cover, cacheWidth: 300)
+                    : Container(
+                        color: CreatorColors.card,
+                        child: const Icon(Icons.face_rounded, color: CreatorColors.purple, size: 34),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(done ? 'Selfie taken' : 'Take a selfie',
+                          style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                      if (done) ...[const SizedBox(width: 8), _doneBadge()],
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(done ? 'Tap to retake' : 'Face the camera in good light, no sunglasses or mask.',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12)),
+                ],
+              ),
+            ),
+            Icon(done ? Icons.refresh_rounded : Icons.photo_camera_front_rounded,
+                color: Colors.white.withValues(alpha: 0.5), size: 22),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _videoTile() {
+    final done = _livenessVideo != null;
+    return GestureDetector(
+      onTap: () {
+        FeedbackFx.play(Fx.tap);
+        _captureLivenessVideo();
+      },
+      child: GlassCard(
+        tint: done
+            ? [CreatorColors.green.withValues(alpha: 0.16), CreatorColors.green.withValues(alpha: 0.04)]
+            : null,
+        borderColor: done ? CreatorColors.green.withValues(alpha: 0.6) : CreatorColors.green.withValues(alpha: 0.3),
+        child: Row(
+          children: [
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: LinearGradient(
+                  colors: done
+                      ? const [CreatorColors.green, CreatorColors.cyan]
+                      : [CreatorColors.green.withValues(alpha: 0.25), CreatorColors.green.withValues(alpha: 0.10)],
+                ),
+              ),
+              child: Icon(done ? Icons.check_rounded : Icons.videocam_rounded,
+                  color: done ? Colors.white : CreatorColors.green, size: 28),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(done ? 'Video recorded' : 'Record a short video',
+                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text(done ? 'Tap to record again' : 'Shake your head twice and blink · up to 8 seconds',
+                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12)),
+                ],
+              ),
+            ),
+            Icon(done ? Icons.refresh_rounded : Icons.fiber_manual_record_rounded,
+                color: done ? Colors.white54 : CreatorColors.red, size: 20),
+          ],
+        ),
       ),
     );
   }
 
   Future<void> _showCancelDialog() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A1A),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Cancel Verification?',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: const Text(
-          'Are you sure you want to cancel your ongoing KYC verification? You will need to submit all documents again.',
-          style: TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text(
-              'Keep it',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Cancel Request',
-              style: TextStyle(color: Color(0xFFFF007F)),
-            ),
-          ),
-        ],
-      ),
+    final confirmed = await confirmDialog(
+      context,
+      title: 'Cancel verification?',
+      message: 'Your submitted documents will be removed and you will need to send them again.',
+      confirm: 'Cancel request',
     );
 
-    if (confirmed == true && mounted) {
+    if (confirmed && mounted) {
       _cancelKycRequest();
     }
   }
@@ -667,591 +850,5 @@ class _KycScreenState extends State<KycScreen> {
         NeonToast.error(context, 'Failed to cancel KYC request');
       }
     }
-  }
-
-  Widget _buildInstructions() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: const Color(0xFFD946EF).withValues(alpha: 0.3),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: GalacticTheme.laserPink.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.info_outline,
-                  color: Color(0xFFD946EF),
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Text(
-                'Instructions',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          _buildInstructionItem(
-            '1. Upload clear photos of your ID card (front and back)',
-          ),
-          _buildInstructionItem(
-            '2. Record a short video following the on-screen action',
-          ),
-          _buildInstructionItem(
-            '3. Submit for review - verification takes 1-3 days',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInstructionItem(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(Icons.check_circle, color: Color(0xFF22C55E), size: 16),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(color: Colors.white70, fontSize: 13),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildIdUploadSection() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212),
-        borderRadius: BorderRadius.circular(20),
-        border: const GradientBoxBorder(
-          gradient: LinearGradient(
-            colors: [Color(0xFFD946EF), Color(0xFF06B6D4)],
-          ),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFD946EF).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.badge_outlined,
-                    color: Color(0xFFD946EF),
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Text(
-                  'ID Document',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            height: 1,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  Color(0xFFD946EF),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _buildIdUploadCard(
-                        'Front',
-                        _idFrontImage,
-                        _pickIdFront,
-                        const Color(0xFFD946EF),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _buildIdUploadCard(
-                        'Back',
-                        _idBackImage,
-                        _pickIdBack,
-                        const Color(0xFF06B6D4),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSelfieSection() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212),
-        borderRadius: BorderRadius.circular(20),
-        border: const GradientBoxBorder(
-          gradient: LinearGradient(
-            colors: [Color(0xFF22C55E), Color(0xFFD946EF)],
-          ),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF22C55E).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.face,
-                    color: Color(0xFF22C55E),
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Text(
-                  'Your Selfie Pic',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            height: 1,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  Color(0xFF22C55E),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: _buildIdUploadCard(
-              'Selfie',
-              _selfieImage,
-              _pickSelfie,
-              const Color(0xFF22C55E),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildIdUploadCard(
-    String label,
-    File? image,
-    VoidCallback onTap,
-    Color color,
-  ) {
-    return GestureDetector(
-      onTap: _kycStatus == 'pending' || _kycStatus == 'verified' ? null : onTap,
-      child: Container(
-        height: 140,
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: image != null ? color : color.withValues(alpha: 0.3),
-            width: 1.5,
-          ),
-          boxShadow: image != null
-              ? [BoxShadow(color: color.withValues(alpha: 0.2), blurRadius: 12)]
-              : null,
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (image != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: Image.file(
-                  image,
-                  width: 80,
-                  height: 60,
-                  fit: BoxFit.cover,
-                  // Decode at preview size, not the full 1600 px photo.
-                  cacheWidth: 240,
-                  gaplessPlayback: true,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Icon(Icons.check_circle, color: color, size: 20),
-            ] else ...[
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: color.withValues(alpha: 0.3)),
-                ),
-                child: Icon(Icons.add_a_photo, color: color, size: 24),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label == 'Selfie' ? 'Take Selfie' : 'ID $label',
-                style: TextStyle(color: color, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLivenessSection() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212),
-        borderRadius: BorderRadius.circular(20),
-        border: const GradientBoxBorder(
-          gradient: LinearGradient(
-            colors: [Color(0xFF22C55E), Color(0xFF06B6D4)],
-          ),
-          width: 1,
-        ),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF22C55E).withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.videocam,
-                    color: Color(0xFF22C55E),
-                    size: 20,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Text(
-                    'Liveness Check',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            height: 1,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  Color(0xFF22C55E),
-                  Colors.transparent,
-                ],
-              ),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                // Action text removed as requested, replaced with static instruction
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  child: const Text(
-                    'Upload your selfie video for liveness check',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                const SizedBox(height: 16),
-                // Video preview or capture button
-                GestureDetector(
-                  onTap: _kycStatus == 'pending' || _kycStatus == 'verified'
-                      ? null
-                      : _captureLivenessVideo,
-                  child: Container(
-                    height: 160,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF22C55E).withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: _livenessVideo != null
-                            ? const Color(0xFF22C55E)
-                            : const Color(0xFF22C55E).withValues(alpha: 0.3),
-                        width: 1.5,
-                      ),
-                      boxShadow: _livenessVideo != null
-                          ? [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFF22C55E,
-                                ).withValues(alpha: 0.2),
-                                blurRadius: 12,
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Center(
-                      child: _livenessVideo != null
-                          ? Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF22C55E,
-                                    ).withValues(alpha: 0.2),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: const Color(0xFF22C55E),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.videocam,
-                                    color: Color(0xFF22C55E),
-                                    size: 32,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Icon(
-                                  Icons.check_circle,
-                                  color: Color(0xFF22C55E),
-                                  size: 24,
-                                ),
-                                const SizedBox(height: 4),
-                                const Text(
-                                  'Video captured',
-                                  style: TextStyle(
-                                    color: Color(0xFF22C55E),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: const Color(
-                                      0xFF22C55E,
-                                    ).withValues(alpha: 0.15),
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: const Color(
-                                        0xFF22C55E,
-                                      ).withValues(alpha: 0.3),
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.videocam,
-                                    color: Color(0xFF22C55E),
-                                    size: 32,
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'Record Video',
-                                  style: TextStyle(
-                                    color: Color(0xFF22C55E),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Tap to record a 3-5 second video',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.5),
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSubmitButton() {
-    final canSubmit =
-        _firstNameController.text.trim().isNotEmpty &&
-        _lastNameController.text.trim().isNotEmpty &&
-        _idFrontImage != null &&
-        _idBackImage != null &&
-        _selfieImage != null &&
-        _livenessVideo != null &&
-        (_kycStatus != 'pending' && _kycStatus != 'verified');
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: ElevatedButton(
-        onPressed: canSubmit ? _submitKyc : null,
-        style: ElevatedButton.styleFrom(
-          backgroundColor: const Color(0xFF22C55E),
-          disabledBackgroundColor: const Color(0xFF2A2A2A),
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-        ),
-        child: Text(
-          _kycStatus == 'verified' || _kycStatus == 'approved'
-              ? 'Already Verified'
-              : _kycStatus == 'pending'
-              ? 'Under Review'
-              : 'Submit for Verification',
-          style: TextStyle(
-            color:
-                canSubmit ||
-                    (_kycStatus == 'verified' || _kycStatus == 'pending')
-                ? Colors.white
-                : Colors.white38,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildPersonalInfoSection() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Personal Information',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-            ),
-          ),
-          const SizedBox(height: 16),
-          _buildTextField('First Name', _firstNameController),
-          const SizedBox(height: 12),
-          _buildTextField('Last Name', _lastNameController),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextField(String label, TextEditingController controller) {
-    bool isReadOnly = _kycStatus == 'pending' || _kycStatus == 'verified';
-    return TextField(
-      controller: controller,
-      readOnly: isReadOnly,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: const TextStyle(color: Colors.white54),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.05),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFD946EF)),
-        ),
-      ),
-    );
   }
 }

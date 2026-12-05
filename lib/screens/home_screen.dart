@@ -57,6 +57,7 @@ import 'package:love_vibe_pro/services/eye_blink_service.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/widgets/default_avatar.dart';
+import 'package:love_vibe_pro/widgets/streak_chip.dart';
 import 'package:love_vibe_pro/services/usage_tracker.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -245,40 +246,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Compact daily-streak chip for the feed header. Tap → shows remaining time.
-  Widget _buildStreakChip() {
-    return GestureDetector(
-      onTap: () {
-        final left = _streakSecondsLeft > 0
-            ? 'Resets in ${_fmtStreakLeft(_streakSecondsLeft)} — open daily to keep it.'
-            : 'Open the app daily to keep your streak.';
-        NeonToast.info(context, '🔥 $_dailyStreak-day streak. $left');
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-        decoration: BoxDecoration(
-          color: const Color(0xFFFF6B35).withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: const Color(0xFFFF6B35).withValues(alpha: 0.5),
-            width: 0.8,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.local_fire_department_rounded,
-                color: Color(0xFFFF6B35), size: 15),
-            const SizedBox(width: 3),
-            Text('$_dailyStreak',
-                style: const TextStyle(
-                    color: Color(0xFFFF6B35),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800)),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildStreakChip() => StreakChip(
+        days: _dailyStreak,
+        secondsLeft: _streakSecondsLeft,
+        formatLeft: _fmtStreakLeft,
+      );
 
   Future<void> _initBlinkService() async {
     final store = await SettingsStore.getInstance();

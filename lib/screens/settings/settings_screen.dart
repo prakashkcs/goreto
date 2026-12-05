@@ -393,39 +393,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       SliverToBoxAdapter(
                         child: _buildSection(
-                          title: 'Wallet & Earnings',
+                          title: 'Wallet',
                           icon: Icons.account_balance_wallet_outlined,
-                          color: const Color(0xFF22C55E),
+                          color: const Color(0xFFFFC83D),
+                          children: [_buildWalletBalanceCard()],
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Creator & Subscriptions',
+                          icon: Icons.workspace_premium_outlined,
+                          color: const Color(0xFFD946EF),
                           children: [
-                            _buildWalletBalanceCard(),
-                            _buildNavigationTile(
-                              icon: Icons.account_balance_wallet,
-                              label: 'Wallet',
-                              subtitle: 'Manage your funds',
-                              color: const Color(0xFF22C55E),
-                              onTap: () async {
-                                await Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const WalletScreen(),
-                                  ),
-                                );
-                                _loadSettings();
-                              },
-                            ),
-                            _buildStatusCard(
-                              title: 'Subscription Status',
-                              status: _monetizationDisabled
-                                  ? 'Disabled by admin'
-                                  : !_kycVerified
-                                      ? 'KYC Required'
-                                      : _subscriptionStatus == 'active'
-                                          ? 'Active'
-                                          : 'Inactive',
-                              isActive: _monetizationOpen,
-                              isWarning: !_monetizationOpen,
-                              icon: Icons.workspace_premium,
-                            ),
+                            _buildCreatorStatusCard(),
                             _buildNavigationTile(
                               icon: Icons.manage_accounts,
                               label: 'Manage Subscription Plans',
@@ -483,7 +463,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 },
                               ),
                             ),
-                            _buildKycStatusCard(),
                             _buildNavigationTile(
                               icon: Icons.upload_file,
                               label: 'Complete KYC',
@@ -1073,205 +1052,284 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _buildStatusCard({
-    required String title,
-    required String status,
-    required bool isActive,
-    required IconData icon,
-    bool isWarning = false,
-  }) {
-    final color = isActive
-        ? const Color(0xFF22C55E)
-        : isWarning
-            ? const Color(0xFFF59E0B)
-            : const Color(0xFFFF007F);
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withValues(alpha: 0.22), width: 1),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color.withValues(alpha: 0.8), size: 16),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(color: Colors.white60, fontSize: 13),
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: color.withValues(alpha: 0.35)),
-            ),
-            child: Text(
-              status,
-              style: TextStyle(
-                color: color,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+  Future<void> _openWallet() async {
+    FeedbackFx.play(Fx.open);
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen()));
+    _loadSettings();
   }
 
-  Widget _buildKycStatusCard() {
-    String statusText;
-    Color statusColor;
-    IconData statusIcon;
-
-    switch (_kycStatus) {
-      case 'verified':
-      case 'approved':
-        statusText = 'Verified';
-        statusColor = const Color(0xFF22C55E);
-        statusIcon = Icons.verified;
-        break;
-      case 'pending':
-        statusText = 'Pending Review';
-        statusColor = const Color(0xFFF97316);
-        statusIcon = Icons.hourglass_top;
-        break;
-      case 'rejected':
-        statusText = 'Rejected';
-        statusColor = const Color(0xFFEF4444);
-        statusIcon = Icons.cancel_outlined;
-        break;
-      default:
-        statusText = 'Not Submitted';
-        statusColor = const Color(0xFFFF007F);
-        statusIcon = Icons.error_outline;
-    }
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            statusColor.withValues(alpha: 0.15),
-            statusColor.withValues(alpha: 0.05),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: statusColor.withValues(alpha: 0.3)),
-        boxShadow: [
-          BoxShadow(color: statusColor.withValues(alpha: 0.1), blurRadius: 12),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-              border: Border.all(color: statusColor.withValues(alpha: 0.5)),
+  /// Wallet: balance in a golden glass card; tap to open the wallet.
+  Widget _buildWalletBalanceCard() {
+    const gold = Color(0xFFFFC83D);
+    return Padding(
+      padding: const EdgeInsets.all(10),
+      child: GestureDetector(
+        onTap: _openWallet,
+        child: Container(
+          height: 132,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF3A2A06), Color(0xFF1A1208), Color(0xFF2A0F24)],
             ),
-            child: Icon(statusIcon, color: statusColor, size: 24),
+            border: Border.all(color: gold.withValues(alpha: 0.35)),
+            boxShadow: [
+              BoxShadow(color: gold.withValues(alpha: 0.15), blurRadius: 18, spreadRadius: -4),
+            ],
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Stack(
               children: [
-                const Text(
-                  'KYC Status',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                // Big faint coin.
+                Positioned(
+                  right: -18,
+                  top: -14,
+                  child: Opacity(
+                    opacity: 0.16,
+                    child: CoinIcon(size: 130, color: gold),
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  statusText,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('WALLET BALANCE',
+                          style: TextStyle(
+                              color: gold.withValues(alpha: 0.85),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.3)),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          const CoinIcon(size: 26, color: gold),
+                          const SizedBox(width: 7),
+                          TweenAnimationBuilder<double>(
+                            tween: Tween(begin: 0, end: _walletBalance),
+                            duration: const Duration(milliseconds: 900),
+                            curve: Curves.easeOutCubic,
+                            builder: (_, v, __) => Text(
+                              v == v.roundToDouble() && _walletBalance == _walletBalance.roundToDouble()
+                                  ? v.round().toString()
+                                  : v.toStringAsFixed(2),
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 30,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.0),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Text('coins',
+                                style: TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12.5)),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          Text('Buy coins · Earnings · History',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 11.5)),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              gradient: const LinearGradient(colors: [Color(0xFFFFD873), gold]),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('Open wallet',
+                                    style: TextStyle(
+                                        color: Color(0xFF2A1A00),
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w900)),
+                                SizedBox(width: 2),
+                                Icon(Icons.chevron_right_rounded, color: Color(0xFF2A1A00), size: 16),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildWalletBalanceCard() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF22C55E), Color(0xFF06B6D4)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+  /// Creator status: the three steps to earn (KYC sent → KYC approved →
+  /// monetization on) with a progress line and a clear status.
+  Widget _buildCreatorStatusCard() {
+    final kyc = _kycStatus.toLowerCase();
+    final kycSent = kyc == 'pending' || kyc == 'verified' || kyc == 'approved' || _kycVerified;
+    final kycOk = _kycVerified || kyc == 'verified' || kyc == 'approved';
+    final kycRejected = kyc == 'rejected';
+    final monetOn = _monetizationOpen;
+
+    final Color accent;
+    final String headline;
+    final String sub;
+    if (_monetizationDisabled) {
+      accent = const Color(0xFFFF3B5C);
+      headline = 'Monetization turned off';
+      sub = 'An admin turned it off for your account.';
+    } else if (monetOn) {
+      accent = const Color(0xFF22C55E);
+      headline = 'You can earn';
+      sub = 'Plans, subscribers and paid chat are on.';
+    } else if (kycRejected) {
+      accent = const Color(0xFFFF3B5C);
+      headline = 'KYC was rejected';
+      sub = 'Check the reason and send it again.';
+    } else if (kycSent && !kycOk) {
+      accent = const Color(0xFFF59E0B);
+      headline = 'KYC under review';
+      sub = 'Usually within 24 hours.';
+    } else if (kycOk) {
+      accent = const Color(0xFFF59E0B);
+      headline = 'Almost there';
+      sub = 'Monetization turns on shortly after approval.';
+    } else {
+      accent = const Color(0xFFD946EF);
+      headline = 'Start earning on Goreto';
+      sub = 'Verify your identity (KYC) to sell plans and paid chat.';
+    }
+
+    Widget step(String label, bool done, bool current, IconData icon) {
+      final c = done ? const Color(0xFF22C55E) : (current ? accent : Colors.white24);
+      return Expanded(
+        child: Column(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: done ? c : c.withValues(alpha: 0.12),
+                border: Border.all(color: c, width: 1.5),
+                boxShadow: done || current
+                    ? [BoxShadow(color: c.withValues(alpha: 0.4), blurRadius: 8)]
+                    : null,
+              ),
+              child: Icon(done ? Icons.check_rounded : icon,
+                  color: done ? Colors.white : c, size: 16),
+            ),
+            const SizedBox(height: 5),
+            Text(label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: done || current ? Colors.white : Colors.white38,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700)),
+          ],
         ),
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF22C55E).withValues(alpha: 0.3),
-            blurRadius: 12,
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.account_balance_wallet,
-              color: Colors.white,
-              size: 24,
+      );
+    }
+
+    Widget line(bool done) => Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 18),
+            child: Container(
+              height: 2,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(1),
+                gradient: done
+                    ? const LinearGradient(colors: [Color(0xFF22C55E), Color(0xFF22C55E)])
+                    : LinearGradient(colors: [Colors.white12, Colors.white.withValues(alpha: 0.06)]),
+              ),
             ),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        );
+
+    return Padding(
+      padding: const EdgeInsets.all(10),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [accent.withValues(alpha: 0.20), accent.withValues(alpha: 0.05)],
+          ),
+          border: Border.all(color: accent.withValues(alpha: 0.35)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                const Text(
-                  'Wallet Balance',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    color: accent.withValues(alpha: 0.2),
+                  ),
+                  child: Icon(
+                    monetOn ? Icons.workspace_premium_rounded : Icons.rocket_launch_rounded,
+                    color: accent,
+                    size: 20,
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const CoinIcon(
-                      color: Colors.amber,
-                      size: 26,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _walletBalance.toStringAsFixed(2),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(headline,
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 15.5, fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Text(sub,
+                          style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 12)),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    color: accent.withValues(alpha: 0.18),
+                    border: Border.all(color: accent.withValues(alpha: 0.45)),
+                  ),
+                  child: Text(
+                    _monetizationDisabled ? 'Off' : (monetOn ? 'Active' : 'Inactive'),
+                    style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800),
+                  ),
                 ),
               ],
             ),
-          ),
-          const Icon(Icons.chevron_right, color: Colors.white54),
-        ],
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                step('Send KYC', kycSent, !kycSent || kycRejected, Icons.badge_outlined),
+                line(kycSent && !kycRejected),
+                step('Approved', kycOk, kycSent && !kycOk && !kycRejected, Icons.verified_outlined),
+                line(kycOk),
+                step('Earning', monetOn, kycOk && !monetOn, Icons.payments_outlined),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
+
 
   String _getKycSubtitle() {
     switch (_kycStatus) {

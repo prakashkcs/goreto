@@ -15,15 +15,38 @@ try {
 $action = $_GET['action'] ?? 'list';
 
 if ($action === 'list') {
-    $sql = "SELECT gr.id, gr.gift_id, gr.sender_id, gr.qty, gr.message, gr.created_at,
-                   u.name as sender_name, u.profile_pic as sender_avatar,
-                   g.name as gift_name, g.coin_price, g.gif_url, g.thumb_image
-            FROM gifts_received gr
-            LEFT JOIN users u ON gr.sender_id = u.id
-            LEFT JOIN gifts g ON gr.gift_id = g.id
-            WHERE gr.receiver_id = ?
-            ORDER BY gr.created_at DESC
-            LIMIT 20";
+    // Every gift this user received (newest first) with the sender, the gift
+    // (emoji / image), its value, where it was sent (post / reel / live /
+    // chat) and, for posts, the post thumbnail. The gift screen groups these
+    // by sender and shows a full preview of each.
+    $limit = max(1, min(300, (int)($_GET['limit'] ?? 300)));
+    $sql = "SELECT gt.id, gt.gift_id, gt.sender_id, gt.coins, gt.context_type, gt.context_id, gt.created_at,
+                   u.name AS sender_name, u.username AS sender_username, u.profile_pic AS sender_avatar,
+                   COALESCE(u.gender, '') AS sender_gender,
+                   g.name AS gift_name, g.coin_price, g.gif_url, g.thumb_image, g.emoji,
+                   (SELECT gr.message FROM gifts_received gr
+                     WHERE gr.sender_id = gt.sender_id AND gr.receiver_id = gt.receiver_id
+                       AND gr.gift_id = gt.gift_id
+                       AND ABS(TIMESTAMPDIFF(SECOND, gr.created_at, gt.created_at)) <= 10
+                     ORDER BY gr.id DESC LIMIT 1) AS message,
+                   CASE WHEN gt.context_type IN ('post','photo','image','video','reel')
+                        THEN (SELECT COALESCE(NULLIF(p.thumbnail_url, ''), p.file_url)
+                                FROM posts p WHERE p.id = gt.context_id LIMIT 1)
+                        ELSE NULL END AS context_thumb
+            FROM gift_transactions gt
+            LEFT JOIN users u ON gt.sender_id = u.id
+            LEFT JOIN gifts g ON gt.gift_id = g.id
+            WHERE gt.receiver_id = ?
+            ORDER BY gt.created_at DESC, gt.id DESC
+            LIMIT $limit";
+
+    $base = 'https://goreto.org/ekloadmin/';
+    $norm = function ($u) use ($base) {
+        $u = trim((string)$u);
+        if ($u === '') return '';
+        if (preg_match('~^https?://~i', $u)) return $u;
+        return $base . ltrim($u, '/');
+    };
 
     try {
         $stmt = $pdo->prepare($sql);
@@ -31,27 +54,36 @@ if ($action === 'list') {
         $notifications = [];
 
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $coins = (int)($row['coins'] ?? 0);
+            if ($coins <= 0) $coins = (int)($row['coin_price'] ?? 0);
+            $img = $norm($row['gif_url'] ?: ($row['thumb_image'] ?? ''));
             $notifications[] = [
-                'id'           => (string)$row['id'],
-                'gift_id'      => (string)$row['gift_id'],
-                'sender_id'    => (string)$row['sender_id'],
-                'sender_name'  => $row['sender_name'] ?? '',
-                'sender_avatar'=> $row['sender_avatar'] ?? '',
-                'name'         => $row['gift_name'] ?? '',
-                'gift_name'    => $row['gift_name'] ?? '',
-                'qty'          => (int)$row['qty'],
-                'coin_price'   => (int)$row['coin_price'],
-                'price'        => (int)$row['coin_price'],
-                'gif_url'      => $row['gif_url'] ?? '',
-                'thumb_image'  => $row['thumb_image'] ?? '',
-                'message'      => $row['message'] ?? '',
-                'created_at'   => $row['created_at'] ?? '',
+                'id'              => (string)$row['id'],
+                'gift_id'         => (string)$row['gift_id'],
+                'sender_id'       => (string)$row['sender_id'],
+                'sender_name'     => $row['sender_name'] ?: ($row['sender_username'] ?: 'User'),
+                'sender_username' => $row['sender_username'] ?? '',
+                'sender_avatar'   => $norm($row['sender_avatar'] ?? ''),
+                'sender_gender'   => $row['sender_gender'] ?? '',
+                'name'            => $row['gift_name'] ?? '',
+                'gift_name'       => $row['gift_name'] ?? '',
+                'emoji'           => $row['emoji'] ?? '',
+                'qty'             => 1,
+                'coin_price'      => $coins,
+                'price'           => $coins,
+                'gif_url'         => $img,
+                'thumb_image'     => $img,
+                'message'         => $row['message'] ?? '',
+                'context_type'    => $row['context_type'] ?? '',
+                'context_id'      => (string)($row['context_id'] ?? ''),
+                'context_thumb'   => $norm($row['context_thumb'] ?? ''),
+                'created_at'      => $row['created_at'] ?? '',
             ];
         }
 
         echo json_encode(['status' => true, 'data' => $notifications]);
     } catch (\PDOException $e) {
-        echo json_encode(["status" => false, "message" => "Database error: " . $e->getMessage()]);
+        echo json_encode(["status" => false, "message" => "Could not load gifts."]);
     }
 } elseif ($action === 'post_gifts') {
     // Gifts shown on a post/reel overlay. Gifts may be recorded with

@@ -37,6 +37,9 @@ import 'package:chewie/chewie.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/widgets/gift_thanks.dart';
+import 'package:love_vibe_pro/widgets/reaction_bar.dart';
+import 'package:love_vibe_pro/services/gift_catalog.dart';
 import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -44,11 +47,15 @@ class ChatScreen extends StatefulWidget {
   final String userName;
   final String? userAvatar;
 
+  /// Sent automatically once the chat opens (e.g. a gift thank-you).
+  final String? initialMessage;
+
   const ChatScreen({
     super.key,
     required this.userId,
     required this.userName,
     this.userAvatar,
+    this.initialMessage,
   });
 
   @override
@@ -158,6 +165,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _loadTargetPpmSettings().then((_) {
       if (mounted) _checkInitialRestriction();
     });
+    final first = widget.initialMessage?.trim() ?? '';
+    if (first.isNotEmpty) {
+      GiftCatalog.load(); // so a gift thank-you shows its picture
+      Future.delayed(const Duration(milliseconds: 650), () {
+        if (!mounted) return;
+        _messageController.text = first;
+        _sendTextMessage();
+      });
+    }
   }
 
   Future<void> _loadTargetPpmSettings() async {
@@ -1922,18 +1938,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             if (message.reaction != null && message.reaction!.isNotEmpty)
               Transform.translate(
                 offset: const Offset(0, -6),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1A1A28),
-                    borderRadius: BorderRadius.circular(12),
-                    border:
-                        Border.all(color: Colors.white.withValues(alpha: 0.12)),
-                  ),
-                  child:
-                      Text(message.reaction!, style: const TextStyle(fontSize: 13)),
-                ),
+                child: PopReactionBadge(emoji: message.reaction!),
               ),
           ],
         ),
@@ -1972,36 +1977,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 Padding(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: ['❤️', '😂', '👍', '😮', '😢', '🙏'].map((e) {
-                      final selected =
-                          message.reaction == e && message.reactionBy == myId;
-                      return GestureDetector(
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _applyLocalReaction(message, e); // instant locally
-                          _chatService.reactMessage(message.id, e); // persist
-                          final updated = _messages.firstWhere(
-                              (m) => m.id == message.id,
-                              orElse: () => message);
-                          _socket.sendMessageAction({
-                            'receiver_id': widget.userId,
-                            'action': 'reaction',
-                            'message_id': message.id,
-                            'emoji': updated.reaction ?? '',
-                          }); // realtime to peer
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.all(7),
-                          decoration: selected
-                              ? const BoxDecoration(
-                                  color: Colors.white24, shape: BoxShape.circle)
-                              : null,
-                          child: Text(e, style: const TextStyle(fontSize: 26)),
-                        ),
-                      );
-                    }).toList(),
+                  child: Center(
+                    child: AnimatedReactionBar(
+                      emojis: const ['❤️', '😂', '👍', '😮', '😢', '🙏'],
+                      selected: message.reactionBy == myId ? message.reaction : null,
+                      onPick: (e) {
+                        Navigator.pop(ctx);
+                        _applyLocalReaction(message, e); // instant locally
+                        _chatService.reactMessage(message.id, e); // persist
+                        final updated = _messages.firstWhere(
+                            (m) => m.id == message.id,
+                            orElse: () => message);
+                        _socket.sendMessageAction({
+                          'receiver_id': widget.userId,
+                          'action': 'reaction',
+                          'message_id': message.id,
+                          'emoji': updated.reaction ?? '',
+                        }); // realtime to peer
+                      },
+                    ),
                   ),
                 ),
               if (isMe) ...[
@@ -2461,6 +2455,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         return _buildCallMessage(message, isMe);
       case MessageType.text:
       default:
+        final gift = GiftThanks.parse(message.content);
+        if (gift != null) return GiftChatCard(info: gift, isMe: isMe);
         return ChatLinkText(
           message.content ?? '',
           style: const TextStyle(

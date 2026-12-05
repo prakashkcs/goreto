@@ -96,7 +96,7 @@ class ProfileHeader extends StatelessWidget {
                     height: coverHeight,
                     child: ClipRRect(
                       borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(24),
+                        bottom: Radius.circular(30),
                       ),
                       // Tap the cover to see it full screen (own or others').
                       child: GestureDetector(
@@ -138,14 +138,16 @@ class ProfileHeader extends StatelessWidget {
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           borderRadius: const BorderRadius.vertical(
-                            bottom: Radius.circular(24),
+                            bottom: Radius.circular(30),
                           ),
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
+                            stops: const [0.0, 0.45, 1.0],
                             colors: [
-                              Colors.black.withValues(alpha: 0.12),
-                              Colors.black.withValues(alpha: 0.35),
+                              Colors.black.withValues(alpha: 0.30),
+                              Colors.transparent,
+                              Colors.black.withValues(alpha: 0.85),
                             ],
                           ),
                         ),
@@ -214,43 +216,11 @@ class ProfileHeader extends StatelessWidget {
                         child: Stack(
                           clipBehavior: Clip.none,
                           children: [
-                            // Neon ring + border (red when the user is live)
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  colors: isLive
-                                      ? const [
-                                          Color(0xFFFF1744),
-                                          Color(0xFFFF6D00),
-                                        ]
-                                      : const [
-                                          Color(0xFFFF007F),
-                                          Color(0xFF00E5FF),
-                                        ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: (isLive
-                                            ? const Color(0xFFFF1744)
-                                            : const Color(0xFFFF007F))
-                                        .withValues(alpha: 0.6),
-                                    blurRadius: 25,
-                                    spreadRadius: 2,
-                                  ),
-                                  BoxShadow(
-                                    color: const Color(0xFF00E5FF)
-                                        .withValues(alpha: 0.4),
-                                    blurRadius: 30,
-                                    spreadRadius: -5,
-                                  ),
-                                ],
-                              ),
+                            // Rotating neon ring (red when the user is live).
+                            _AvatarRing(
+                              live: isLive,
                               child: Container(
-                                padding: const EdgeInsets.all(2),
+                                padding: const EdgeInsets.all(3),
                                 decoration: const BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: Colors.black,
@@ -266,7 +236,9 @@ class ProfileHeader extends StatelessWidget {
                                   width: 32,
                                   height: 32,
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFFF007F),
+                                    gradient: const LinearGradient(
+                                      colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                                    ),
                                     shape: BoxShape.circle,
                                     border: Border.all(
                                         color: Colors.black, width: 3),
@@ -279,9 +251,9 @@ class ProfileHeader extends StatelessWidget {
                                     ],
                                   ),
                                   child: const Icon(
-                                    Icons.edit,
+                                    Icons.photo_camera_rounded,
                                     color: Colors.white,
-                                    size: 16,
+                                    size: 15,
                                   ),
                                 ),
                               ),
@@ -333,26 +305,35 @@ class ProfileHeader extends StatelessWidget {
 
         // Name & Username
         const SizedBox(height: 10),
-        Text(
-          profile.name.isNotEmpty ? profile.name : 'User',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 26, // Increased size
-            fontWeight: FontWeight.w900, // Heavier weight
-            letterSpacing: -0.5,
-            shadows: [
-              Shadow(color: Color(0xFFFF007F), blurRadius: 15),
-              Shadow(color: Color(0xFFFF007F), blurRadius: 5),
-            ],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          child: Text(
+            profile.name.isNotEmpty ? profile.name : 'User',
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 25,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -0.3,
+              shadows: [Shadow(color: Color(0x88FF007F), blurRadius: 18)],
+            ),
           ),
         ),
         if (profile.username != null && profile.username!.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            profile.username!,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
-              fontSize: 14,
+          const SizedBox(height: 3),
+          ShaderMask(
+            shaderCallback: (r) => const LinearGradient(
+              colors: [Color(0xFFFF4FA3), Color(0xFF7DD3FC)],
+            ).createShader(r),
+            child: Text(
+              profile.username!.startsWith('@') ? profile.username! : '@${profile.username!}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
             ),
           ),
         ],
@@ -456,11 +437,18 @@ class ProfileHeader extends StatelessWidget {
             profile.streak > 0 &&
             profile.streakSecondsLeft > 0)
           Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(
-              '🔥 Streak resets in ${_fmtStreakLeft(profile.streakSecondsLeft)}',
-              style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.55), fontSize: 12),
+            padding: const EdgeInsets.only(top: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: const Color(0xFFFF6B35).withValues(alpha: 0.10),
+                border: Border.all(color: const Color(0xFFFF6B35).withValues(alpha: 0.25)),
+              ),
+              child: Text(
+                '🔥 Streak resets in ${_fmtStreakLeft(profile.streakSecondsLeft)}',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 11.5),
+              ),
             ),
           ),
 
@@ -469,80 +457,77 @@ class ProfileHeader extends StatelessWidget {
         // Public Relationship Badge
         _buildRelationshipBadge(context),
 
-        // Bio with edit
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  profile.bio.isNotEmpty
-                      ? profile.bio
-                      : (profile.isOwnProfile ? 'Add a bio...' : ''),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white.withValues(
-                      alpha: profile.bio.isNotEmpty ? 0.8 : 0.4,
-                    ),
-                    fontSize: 13,
-                    height: 1.4,
-                  ),
+        // Bio
+        if (profile.bio.isNotEmpty || profile.isOwnProfile)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: GestureDetector(
+              onTap: profile.isOwnProfile ? onEditBio : null,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: Colors.white.withValues(alpha: 0.04),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
                 ),
+                child: profile.bio.isNotEmpty
+                    ? Text(
+                        profile.bio,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.85),
+                          fontSize: 13.5,
+                          height: 1.45,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.edit_note_rounded, color: Color(0xFFFF4FA3), size: 18),
+                          const SizedBox(width: 6),
+                          Text('Add a bio so people know you',
+                              style: TextStyle(color: Colors.white.withValues(alpha: 0.55), fontSize: 13)),
+                        ],
+                      ),
               ),
-            ],
+            ),
           ),
-        ),
 
         const SizedBox(height: 16),
 
-        // Stats Row — compact inline
+        // Stats — three glass cards
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.04),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.07),
+          child: Row(
+            children: [
+              Expanded(
+                child: _statCard(
+                  _formatCount(profile.followersCount),
+                  'Followers',
+                  const [Color(0xFFFF007F), Color(0xFFFF6FB5)],
+                  onFollowersTap,
+                ),
               ),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: onFollowersTap,
-                    behavior: HitTestBehavior.opaque,
-                    child: _buildStatItem(
-                      _formatCount(profile.followersCount),
-                      'Followers',
-                      const Color(0xFFFF007F),
-                    ),
-                  ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _statCard(
+                  _formatCount(profile.followingCount),
+                  'Following',
+                  const [Color(0xFF8B5CF6), Color(0xFFD946EF)],
+                  onFollowingTap,
                 ),
-                Container(width: 1, height: 28, color: Colors.white.withValues(alpha: 0.1)),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: onFollowingTap,
-                    behavior: HitTestBehavior.opaque,
-                    child: _buildStatItem(
-                      _formatCount(profile.followingCount),
-                      'Following',
-                      const Color(0xFF7C3AED),
-                    ),
-                  ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _statCard(
+                  _formatCount(profile.postsCount),
+                  'Posts',
+                  const [Color(0xFF06B6D4), Color(0xFF7DD3FC)],
+                  null,
                 ),
-                Container(width: 1, height: 28, color: Colors.white.withValues(alpha: 0.1)),
-                Expanded(
-                  child: _buildStatItem(
-                    _formatCount(profile.postsCount),
-                    'Posts',
-                    const Color(0xFF00E5FF),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
 
@@ -827,29 +812,37 @@ class ProfileHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildStatItem(String value, String label, Color accent) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            shadows: [Shadow(color: accent.withValues(alpha: 0.5), blurRadius: 6)],
+  Widget _statCard(String value, String label, List<Color> colors, VoidCallback? onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [colors.first.withValues(alpha: 0.16), Colors.white.withValues(alpha: 0.03)],
           ),
+          border: Border.all(color: colors.first.withValues(alpha: 0.28)),
         ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: TextStyle(
-            color: accent.withValues(alpha: 0.75),
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-          ),
+        child: Column(
+          children: [
+            ShaderMask(
+              shaderCallback: (r) => LinearGradient(colors: colors).createShader(r),
+              child: Text(
+                value,
+                style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, height: 1.1),
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(label,
+                style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6), fontSize: 11, fontWeight: FontWeight.w600)),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -860,31 +853,25 @@ class ProfileHeader extends StatelessWidget {
     bool isVerified = false,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E1E2A), // Elegant dark background
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-            spreadRadius: 1,
-          ),
-        ],
+        borderRadius: BorderRadius.circular(14),
+        gradient: LinearGradient(
+          colors: [color.withValues(alpha: 0.18), color.withValues(alpha: 0.06)],
+        ),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(width: 6),
+          Icon(icon, color: color, size: 14),
+          const SizedBox(width: 5),
           Text(
             label,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.95),
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
             ),
           ),
           if (isVerified) ...[
@@ -1372,4 +1359,55 @@ String _fmtStreakLeft(int seconds) {
   }
   if (h > 0) return m > 0 ? '${h}h ${m}m' : '${h}h';
   return '${m}m';
+}
+
+/// Slowly rotating neon ring around the profile photo (red / orange when
+/// the user is live).
+class _AvatarRing extends StatefulWidget {
+  final bool live;
+  final Widget child;
+  const _AvatarRing({required this.live, required this.child});
+
+  @override
+  State<_AvatarRing> createState() => _AvatarRingState();
+}
+
+class _AvatarRingState extends State<_AvatarRing> with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 6),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _spin.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = widget.live
+        ? const [Color(0xFFFF1744), Color(0xFFFF6D00), Color(0xFFFF1744)]
+        : const [Color(0xFFFF007F), Color(0xFFD946EF), Color(0xFF00E5FF), Color(0xFFFF007F)];
+    final glow = widget.live ? const Color(0xFFFF1744) : const Color(0xFFFF007F);
+    return AnimatedBuilder(
+      animation: _spin,
+      builder: (_, child) => Container(
+        padding: const EdgeInsets.all(3.5),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: SweepGradient(
+            colors: colors,
+            transform: GradientRotation(_spin.value * 6.283185307),
+          ),
+          boxShadow: [
+            BoxShadow(color: glow.withValues(alpha: 0.45), blurRadius: 22, spreadRadius: 1),
+            BoxShadow(color: const Color(0xFF00E5FF).withValues(alpha: 0.25), blurRadius: 28, spreadRadius: -6),
+          ],
+        ),
+        child: child,
+      ),
+      child: widget.child,
+    );
+  }
 }

@@ -1,10 +1,39 @@
-import 'package:flutter/material.dart';
 import 'dart:convert';
-import 'package:love_vibe_pro/services/subscription_plan_service.dart';
-import 'package:love_vibe_pro/widgets/neon_toast.dart';
-import 'package:love_vibe_pro/widgets/coin_icon.dart';
 
-/// Screen for creators to manage their subscription plans (max 2)
+import 'package:flutter/material.dart';
+
+import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/services/subscription_plan_service.dart';
+import 'package:love_vibe_pro/widgets/coin_icon.dart';
+import 'package:love_vibe_pro/widgets/creator_ui.dart';
+import 'package:love_vibe_pro/widgets/neon_toast.dart';
+
+const _planGradients = [
+  [Color(0xFFFF007F), Color(0xFFB026D9), Color(0xFF5B21B6)],
+  [Color(0xFFFFB020), Color(0xFFFF6B35), Color(0xFFFF007F)],
+];
+
+List<String> _features(dynamic raw) {
+  if (raw == null) return [];
+  try {
+    final List<dynamic> list = raw is String ? jsonDecode(raw) : raw as List;
+    return list.map((e) => e.toString().trim()).where((e) => e.isNotEmpty).toList();
+  } catch (_) {
+    return [];
+  }
+}
+
+String _durationLabel(int days) {
+  if (days == 7) return 'week';
+  if (days == 30 || days == 31) return 'month';
+  if (days == 90) return '3 months';
+  if (days == 180) return '6 months';
+  if (days == 365) return 'year';
+  return '$days days';
+}
+
+/// Creators manage their subscription plans (max 2). Subscribers unlock the
+/// creator's subscriber-only posts.
 class ManagePlansScreen extends StatefulWidget {
   const ManagePlansScreen({super.key});
 
@@ -34,49 +63,30 @@ class _ManagePlansScreenState extends State<ManagePlansScreen> {
     }
   }
 
-  Future<void> _showPlanDialog({Map<String, dynamic>? existing}) async {
-    final result = await showDialog<bool>(
+  Future<void> _openEditor({Map<String, dynamic>? existing}) async {
+    FeedbackFx.play(Fx.open);
+    final result = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) =>
-          _PlanEditorDialog(existing: existing, service: _service),
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _PlanEditorSheet(
+        existing: existing,
+        service: _service,
+        gradient: _planGradients[existing == null
+            ? _plans.length.clamp(0, 1)
+            : _plans.indexOf(existing).clamp(0, 1)],
+      ),
     );
-    if (result == true) {
-      _loadPlans();
-    }
+    if (result == true) _loadPlans();
   }
 
   Future<void> _deletePlan(Map<String, dynamic> plan) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF111118),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Delete Plan?',
-          style: TextStyle(color: Colors.white),
-        ),
-        content: Text(
-          'Delete "${plan['name']}"? Existing subscribers will keep access until their subscription expires.',
-          style: const TextStyle(color: Colors.white70),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text(
-              'Cancel',
-              style: TextStyle(color: Colors.white54),
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete "${plan['name']}"?',
+      message: 'Existing subscribers keep access until their subscription ends.',
     );
-    if (confirm != true) return;
-
+    if (!ok) return;
     final result = await _service.deletePlan(int.parse(plan['id'].toString()));
     if (!mounted) return;
     if (result['status'] == 'success') {
@@ -87,385 +97,251 @@ class _ManagePlansScreenState extends State<ManagePlansScreen> {
     }
   }
 
-  Widget _buildField(
-    TextEditingController ctrl,
-    String hint,
-    IconData icon, {
-    bool isNumber = false,
-  }) {
-    return TextField(
-      controller: ctrl,
-      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35)),
-        prefixIcon: Icon(icon, color: const Color(0xFFFF007F), size: 20),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.06),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
-        ),
-      ),
+  @override
+  Widget build(BuildContext context) {
+    return CreatorPage(
+      title: 'Subscription Plans',
+      subtitle: 'Up to 2 plans for your fans',
+      glow: CreatorColors.purple,
+      onRefresh: _loadPlans,
+      children: _isLoading
+          ? [
+              const SizedBox(height: 120),
+              const Center(child: CircularProgressIndicator(color: CreatorColors.pink)),
+            ]
+          : [
+              CreatorHero(
+                icon: Icons.workspace_premium_rounded,
+                title: 'Your fans, your plans',
+                subtitle: 'Subscribers unlock your Subscriber-only posts and the perks you list.',
+                pills: [
+                  HeroPill('${_plans.length} of 2 plans', icon: Icons.layers_rounded),
+                ],
+              ),
+              CreatorLabel('Your plans', icon: Icons.star_rounded, color: CreatorColors.pink),
+              for (var i = 0; i < _plans.length; i++) ...[
+                _PlanCard(
+                  plan: _plans[i],
+                  gradient: _planGradients[i.clamp(0, 1)],
+                  onEdit: () => _openEditor(existing: _plans[i]),
+                  onDelete: () => _deletePlan(_plans[i]),
+                ),
+                const SizedBox(height: 14),
+              ],
+              if (_plans.length < 2)
+                GestureDetector(
+                  onTap: () => _openEditor(),
+                  child: GlassCard(
+                    padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 16),
+                    borderColor: CreatorColors.pink.withValues(alpha: 0.35),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 46,
+                          height: 46,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: const LinearGradient(colors: [CreatorColors.pink, CreatorColors.purple]),
+                            boxShadow: [
+                              BoxShadow(color: CreatorColors.pink.withValues(alpha: 0.45), blurRadius: 14),
+                            ],
+                          ),
+                          child: const Icon(Icons.add_rounded, color: Colors.white, size: 26),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(_plans.isEmpty ? 'Create your first plan' : 'Add a second plan',
+                            style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 3),
+                        Text('Set a price, how long it lasts and its perks',
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.5), fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                const NoticeBanner(
+                  text: 'You have the maximum of 2 plans. Edit one to change it.',
+                  icon: Icons.check_circle_outline_rounded,
+                  color: CreatorColors.cyan,
+                ),
+              const CreatorLabel('Tips', icon: Icons.lightbulb_outline_rounded, color: CreatorColors.gold),
+              const StepsCard(color: CreatorColors.gold, steps: [
+                'Post Subscriber-only photos and reels often; that is what people pay for.',
+                'A cheaper monthly plan and a better-value longer plan work well together.',
+                'List clear perks, like priority replies or free chat time.',
+              ]),
+            ],
     );
   }
+}
+
+/// A plan shown like a premium membership card.
+class _PlanCard extends StatelessWidget {
+  final Map<String, dynamic> plan;
+  final List<Color> gradient;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
+
+  const _PlanCard({required this.plan, required this.gradient, this.onEdit, this.onDelete});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF05030A),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF05030A),
-        leading: const BackButton(color: Colors.white),
-        title: const Text(
-          'Subscription Plans',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
-        ),
-      ),
-      body: SafeArea(
-        child: _isLoading
-            ? const Center(
-                child: CircularProgressIndicator(color: Color(0xFFFF007F)),
-              )
-            : RefreshIndicator(
-                color: const Color(0xFFFF007F),
-                onRefresh: _loadPlans,
-                child: Builder(
-                  builder: (context) {
-                    final listItems = <Widget>[
-                      // Info banner
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              const Color(0xFFFF007F).withValues(alpha: 0.12),
-                              const Color(0xFF9C27B0).withValues(alpha: 0.06),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(0xFFFF007F).withValues(alpha: 0.3),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.star_rounded,
-                              color: Color(0xFFFF007F),
-                              size: 28,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                'Create up to 2 subscription plans. Subscribers unlock your exclusive "Subscriber Only" posts.',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.8),
-                                  fontSize: 13,
-                                  height: 1.4,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Plans list
-                      ..._plans.map((plan) => _buildPlanCard(plan)),
-
-                      // Add plan button (only if < 2)
-                      if (_plans.length < 2) ...[
-                        const SizedBox(height: 16),
-                        GestureDetector(
-                          onTap: () => _showPlanDialog(),
-                          child: Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.04),
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.15),
-                                style: BorderStyle.solid,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  width: 36,
-                                  height: 36,
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        Color(0xFFFF007F),
-                                        Color(0xFF9C27B0),
-                                      ],
-                                    ),
-                                  ),
-                                  child: const Icon(
-                                    Icons.add,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                const Text(
-                                  'Add New Plan',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-
-                      if (_plans.length >= 2) ...[
-                        const SizedBox(height: 16),
-                        Center(
-                          child: Text(
-                            'Maximum 2 plans reached',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.4),
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ];
-                    return ListView.builder(
-                      padding: const EdgeInsets.all(20),
-                      itemCount: listItems.length,
-                      itemBuilder: (context, index) => listItems[index],
-                    );
-                  },
-                ),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildPlanCard(Map<String, dynamic> plan) {
-    final name = plan['name'] ?? 'Plan';
-    final price = int.tryParse(plan['price_coins'].toString()) ?? 0;
-    final duration = int.tryParse(plan['duration_days'].toString()) ?? 30;
+    final name = (plan['name'] ?? 'Plan').toString();
+    final price = int.tryParse('${plan['price_coins']}') ?? 0;
+    final days = int.tryParse('${plan['duration_days']}') ?? 30;
+    final features = _features(plan['custom_features']);
+    final subsOnlyChat = plan['can_message_first'] == 1 ||
+        plan['can_message_first'] == true ||
+        plan['can_message_first'] == '1';
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.white.withValues(alpha: 0.06),
-            Colors.white.withValues(alpha: 0.02),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-          color: const Color(0xFFFF007F).withValues(alpha: 0.25),
-        ),
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: gradient),
+        boxShadow: [BoxShadow(color: gradient.first.withValues(alpha: 0.35), blurRadius: 22, spreadRadius: -8)],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF007F).withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.workspace_premium,
-                  color: Color(0xFFFF007F),
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        const CoinIcon(size: 14, color: Color(0xFFFF007F)),
-                        const SizedBox(width: 4),
-                        Text(
-                          '$price / $duration days',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.8),
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: Stack(
+          children: [
+            Positioned(
+              right: -30,
+              top: -30,
+              child: Icon(Icons.workspace_premium_rounded, size: 160, color: Colors.white.withValues(alpha: 0.10)),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(8),
+                          color: Colors.black.withValues(alpha: 0.22),
                         ),
-                      ],
+                        child: const Text('MEMBERSHIP',
+                            style: TextStyle(
+                                color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 1.3)),
+                      ),
+                      const Spacer(),
+                      if (onEdit != null) _miniBtn(Icons.edit_rounded, onEdit!),
+                      if (onDelete != null) ...[const SizedBox(width: 6), _miniBtn(Icons.delete_outline_rounded, onDelete!)],
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 6),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      const CoinIcon(size: 22, color: Colors.white),
+                      const SizedBox(width: 5),
+                      Text('$price',
+                          style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900, height: 1.0)),
+                      const SizedBox(width: 6),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 3),
+                        child: Text('/ ${_durationLabel(days)}',
+                            style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontSize: 13, fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                  ...[
+                    const SizedBox(height: 14),
+                    Container(height: 1, color: Colors.white.withValues(alpha: 0.2)),
+                    const SizedBox(height: 12),
+                    _perk(Icons.lock_open_rounded, 'Subscriber-only posts'),
+                    for (final f in features) _perk(Icons.check_circle_rounded, f),
+                    _perk(
+                      subsOnlyChat ? Icons.lock_rounded : Icons.chat_bubble_rounded,
+                      subsOnlyChat ? 'Only subscribers can message you first' : 'Free chat for everyone',
                     ),
                   ],
-                ),
-              ),
-              // Edit
-              IconButton(
-                icon: Icon(
-                  Icons.edit_outlined,
-                  color: Colors.white.withValues(alpha: 0.6),
-                  size: 20,
-                ),
-                onPressed: () => _showPlanDialog(existing: plan),
-              ),
-              // Delete
-              IconButton(
-                icon: Icon(
-                  Icons.delete_outline,
-                  color: Colors.redAccent.withValues(alpha: 0.7),
-                  size: 20,
-                ),
-                onPressed: () => _deletePlan(plan),
-              ),
-            ],
-          ),
-          if (plan['can_message_first'] == 1 ||
-              plan['can_message_first'] == true) ...[
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: const Color(0xFF9C27B0).withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.lock_outline, color: Color(0xFF9C27B0), size: 14),
-                  SizedBox(width: 6),
-                  Text(
-                    'Only Subscribers can message you first',
-                    style: TextStyle(
-                      color: Color(0xFF9C27B0),
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
                 ],
               ),
             ),
           ],
-          if (plan['custom_features'] != null)
-            ...(() {
-              try {
-                final List<dynamic> features = plan['custom_features'] is String
-                    ? jsonDecode(plan['custom_features'])
-                    : plan['custom_features'];
-
-                if (features.isEmpty) return <Widget>[];
-
-                return [
-                  const SizedBox(height: 14),
-                  const Divider(color: Colors.white10, height: 1),
-                  const SizedBox(height: 12),
-                  ...features.map(
-                    (f) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Icon(
-                            Icons.check_circle,
-                            color: Color(0xFFFF007F),
-                            size: 16,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              f.toString(),
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.8),
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ];
-              } catch (e) {
-                return <Widget>[];
-              }
-            })(),
-        ],
+        ),
       ),
     );
   }
+
+  Widget _miniBtn(IconData icon, VoidCallback onTap) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.22)),
+          child: Icon(icon, color: Colors.white, size: 16),
+        ),
+      );
+
+  Widget _perk(IconData icon, String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: Colors.white, size: 16),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(text,
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.92), fontSize: 13, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ),
+      );
 }
 
-class _PlanEditorDialog extends StatefulWidget {
+/// Create / edit a plan, with a live preview of the card.
+class _PlanEditorSheet extends StatefulWidget {
   final Map<String, dynamic>? existing;
   final SubscriptionPlanService service;
+  final List<Color> gradient;
 
-  const _PlanEditorDialog({this.existing, required this.service});
+  const _PlanEditorSheet({this.existing, required this.service, required this.gradient});
 
   @override
-  State<_PlanEditorDialog> createState() => _PlanEditorDialogState();
+  State<_PlanEditorSheet> createState() => _PlanEditorSheetState();
 }
 
-class _PlanEditorDialogState extends State<_PlanEditorDialog> {
-  late TextEditingController _nameCtrl;
-  late TextEditingController _priceCtrl;
-  late TextEditingController _durationCtrl;
-
+class _PlanEditorSheetState extends State<_PlanEditorSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _priceCtrl;
+  late final TextEditingController _durationCtrl;
   final List<TextEditingController> _featureCtrls = [];
   bool _freeUnlimitedChat = true;
+  bool _saving = false;
+
+  static const _suggestions = [
+    'Exclusive photos',
+    'Exclusive reels',
+    'Priority replies',
+    'Free chat time',
+    'Behind the scenes',
+    'Live shout-out',
+  ];
 
   @override
   void initState() {
     super.initState();
-    _nameCtrl = TextEditingController(text: widget.existing?['name'] ?? '');
-    _priceCtrl = TextEditingController(
-      text: (widget.existing?['price_coins'] ?? '').toString(),
-    );
-    _durationCtrl = TextEditingController(
-      text: (widget.existing?['duration_days'] ?? '30').toString(),
-    );
-
-    // Inverted: free_unlimited_chat ON means can_message_first = 0 (no restriction)
-    _freeUnlimitedChat = !(widget.existing?['can_message_first'] == 1 ||
-        widget.existing?['can_message_first'] == true);
-
-    if (widget.existing?['custom_features'] != null) {
-      try {
-        final List<dynamic> features =
-            widget.existing?['custom_features'] is String
-                ? jsonDecode(widget.existing!['custom_features'])
-                : widget.existing!['custom_features'];
-        for (var f in features) {
-          _featureCtrls.add(TextEditingController(text: f.toString()));
-        }
-      } catch (e) {
-        // ignore parsing error
-      }
+    final e = widget.existing;
+    _nameCtrl = TextEditingController(text: (e?['name'] ?? '').toString());
+    _priceCtrl = TextEditingController(text: (e?['price_coins'] ?? '').toString());
+    _durationCtrl = TextEditingController(text: (e?['duration_days'] ?? '30').toString());
+    // free_unlimited_chat ON means can_message_first = 0 (no restriction).
+    _freeUnlimitedChat = !(e?['can_message_first'] == 1 ||
+        e?['can_message_first'] == true ||
+        e?['can_message_first'] == '1');
+    for (final f in _features(e?['custom_features'])) {
+      _featureCtrls.add(TextEditingController(text: f));
     }
-
-    if (_featureCtrls.isEmpty) {
-      _featureCtrls.add(TextEditingController());
-    }
+    if (_featureCtrls.isEmpty) _featureCtrls.add(TextEditingController());
   }
 
   @override
@@ -473,339 +349,262 @@ class _PlanEditorDialogState extends State<_PlanEditorDialog> {
     _nameCtrl.dispose();
     _priceCtrl.dispose();
     _durationCtrl.dispose();
-    for (var c in _featureCtrls) {
+    for (final c in _featureCtrls) {
       c.dispose();
     }
     super.dispose();
   }
 
-  Widget _buildField(
-    TextEditingController ctrl,
-    String hint,
-    IconData? icon, {
-    bool isNumber = false,
-  }) {
-    return TextField(
-      controller: ctrl,
-      keyboardType: isNumber ? TextInputType.number : TextInputType.text,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35)),
-        prefixIcon: icon == null
-            ? const Padding(
-                padding: EdgeInsets.all(12),
-                child: CoinIcon(size: 20, color: Color(0xFFFF007F)),
-              )
-            : Icon(icon, color: const Color(0xFFFF007F), size: 20),
-        filled: true,
-        fillColor: Colors.white.withValues(alpha: 0.06),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide.none,
-        ),
-      ),
-    );
+  int get _price => int.tryParse(_priceCtrl.text.trim()) ?? 0;
+  int get _days => int.tryParse(_durationCtrl.text.trim()) ?? 30;
+  List<String> get _featureList =>
+      _featureCtrls.map((c) => c.text.trim()).where((s) => s.isNotEmpty).toList();
+
+  void _addFeature([String text = '']) {
+    setState(() {
+      final empty = _featureCtrls.where((c) => c.text.trim().isEmpty).toList();
+      if (text.isNotEmpty && empty.isNotEmpty) {
+        empty.first.text = text;
+      } else {
+        _featureCtrls.add(TextEditingController(text: text));
+      }
+    });
+  }
+
+  Future<void> _save() async {
+    final name = _nameCtrl.text.trim();
+    if (name.isEmpty) {
+      NeonToast.error(context, 'Plan name is required');
+      return;
+    }
+    if (_price <= 0) {
+      NeonToast.error(context, 'Price must be more than 0');
+      return;
+    }
+    setState(() => _saving = true);
+    final Map<String, dynamic> result;
+    if (widget.existing != null) {
+      result = await widget.service.updatePlan(
+        planId: int.parse(widget.existing!['id'].toString()),
+        name: name,
+        priceCoins: _price,
+        durationDays: _days,
+        customFeatures: _featureList,
+        canMessageFirst: !_freeUnlimitedChat,
+      );
+    } else {
+      result = await widget.service.createPlan(
+        name: name,
+        priceCoins: _price,
+        durationDays: _days,
+        customFeatures: _featureList,
+        canMessageFirst: !_freeUnlimitedChat,
+      );
+    }
+    if (!mounted) return;
+    setState(() => _saving = false);
+    final ok = result['status'] == 'success';
+    if (ok) {
+      FeedbackFx.play(Fx.success);
+      Navigator.pop(context, true);
+      NeonToast.success(context, result['message'] ?? 'Saved');
+    } else {
+      NeonToast.error(context, result['message'] ?? 'Failed');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existing != null;
-
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.all(20),
+    final insets = MediaQuery.of(context).viewInsets.bottom;
+    final preview = <String, dynamic>{
+      'name': _nameCtrl.text.trim().isEmpty ? 'Plan name' : _nameCtrl.text.trim(),
+      'price_coins': _price,
+      'duration_days': _days,
+      'custom_features': _featureList,
+      'can_message_first': !_freeUnlimitedChat,
+    };
+    return Padding(
+      padding: EdgeInsets.only(bottom: insets),
       child: Container(
-        width: double.infinity,
-        constraints: const BoxConstraints(maxHeight: 600),
-        decoration: BoxDecoration(
-          color: const Color(0xFF111118),
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.92),
+        decoration: const BoxDecoration(
+          color: Color(0xFF110D18),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header
+            const SizedBox(height: 10),
+            Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+            ),
             Padding(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 4),
               child: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFF007F).withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: const Icon(
-                      Icons.star,
-                      color: Color(0xFFFF007F),
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Text(
-                    isEdit ? 'Edit Plan' : 'Create Premium Plan',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  Text(isEdit ? 'Edit plan' : 'New plan',
+                      style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w900)),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close_rounded, color: Colors.white70),
                   ),
                 ],
               ),
             ),
-
-            // Scrollable Content
             Flexible(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
                 shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
                 children: [
-                  _buildField(
-                    _nameCtrl,
-                    'Plan Name (e.g. VIP Access)',
-                    Icons.label_outline,
+                  _PlanCard(plan: preview, gradient: widget.gradient),
+                  const SizedBox(height: 18),
+                  NeonField(
+                    label: 'Plan name',
+                    hint: 'e.g. VIP Access',
+                    controller: _nameCtrl,
+                    icon: Icons.label_outline_rounded,
+                    maxLength: 40,
+                    onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 14),
+                  NeonField(
+                    label: 'Price',
+                    hint: 'e.g. 300',
+                    controller: _priceCtrl,
+                    icon: Icons.monetization_on_outlined,
+                    keyboard: TextInputType.number,
+                    digitsOnly: true,
+                    suffix: 'coins',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  QuickChips<int>(
+                    values: const [100, 300, 500, 1000, 2000],
+                    selected: _priceCtrl.text.isEmpty ? null : _price,
+                    label: (v) => '$v',
+                    color: CreatorColors.gold,
+                    onPick: (v) => setState(() => _priceCtrl.text = '$v'),
+                  ),
+                  const SizedBox(height: 14),
+                  NeonField(
+                    label: 'Lasts for',
+                    hint: '30',
+                    controller: _durationCtrl,
+                    icon: Icons.calendar_month_outlined,
+                    keyboard: TextInputType.number,
+                    digitsOnly: true,
+                    suffix: 'days',
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: 10),
+                  QuickChips<int>(
+                    values: const [7, 30, 90, 365],
+                    selected: _days,
+                    label: (v) => v == 7 ? '1 week' : (v == 30 ? '1 month' : (v == 90 ? '3 months' : '1 year')),
+                    color: CreatorColors.cyan,
+                    onPick: (v) => setState(() => _durationCtrl.text = '$v'),
+                  ),
+                  const SizedBox(height: 18),
                   Row(
                     children: [
-                      Expanded(
-                        child: _buildField(
-                          _priceCtrl,
-                          'Price',
-                          null, // Signals _buildField to use CoinIcon
-                          isNumber: true,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: _buildField(
-                          _durationCtrl,
-                          'Days',
-                          Icons.calendar_today_outlined,
-                          isNumber: true,
+                      Text('Perks',
+                          style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.6), fontSize: 12, fontWeight: FontWeight.w700)),
+                      const Spacer(),
+                      GestureDetector(
+                        onTap: () => _addFeature(),
+                        child: const Row(
+                          children: [
+                            Icon(Icons.add_rounded, color: CreatorColors.pink, size: 17),
+                            Text('Add',
+                                style: TextStyle(color: CreatorColors.pink, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  const Text(
-                    'Plan Features',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
                   const SizedBox(height: 8),
-                  ..._featureCtrls.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final c = entry.value;
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+                  for (var i = 0; i < _featureCtrls.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
                       child: Row(
                         children: [
                           Expanded(
-                            child: TextField(
-                              controller: c,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 14,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                color: const Color(0xFF1C1726),
+                                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
                               ),
-                              decoration: InputDecoration(
-                                hintText: 'Feature',
-                                hintStyle: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.3),
-                                ),
-                                prefixIcon: const Icon(
-                                  Icons.check_circle_outline,
-                                  color: Color(0xFF9C27B0),
-                                  size: 18,
-                                ),
-                                filled: true,
-                                fillColor: Colors.white.withValues(alpha: 0.04),
-                                isDense: true,
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                  borderSide: BorderSide.none,
+                              child: TextField(
+                                controller: _featureCtrls[i],
+                                onChanged: (_) => setState(() {}),
+                                style: const TextStyle(color: Colors.white, fontSize: 14),
+                                decoration: InputDecoration(
+                                  hintText: 'Perk',
+                                  hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+                                  prefixIcon: const Icon(Icons.check_circle_outline_rounded,
+                                      color: CreatorColors.purple, size: 18),
+                                  isDense: true,
+                                  contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                                  border: InputBorder.none,
                                 ),
                               ),
                             ),
                           ),
                           if (_featureCtrls.length > 1)
                             IconButton(
-                              icon: const Icon(
-                                Icons.remove_circle_outline,
-                                color: Colors.white54,
-                                size: 20,
-                              ),
-                              onPressed: () =>
-                                  setState(() => _featureCtrls.removeAt(index)),
+                              onPressed: () => setState(() => _featureCtrls.removeAt(i).dispose()),
+                              icon: const Icon(Icons.remove_circle_outline_rounded, color: Colors.white38, size: 20),
                             ),
                         ],
                       ),
-                    );
-                  }),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => setState(
-                        () => _featureCtrls.add(TextEditingController()),
-                      ),
-                      icon: const Icon(
-                        Icons.add,
-                        color: Color(0xFFFF007F),
-                        size: 18,
-                      ),
-                      label: const Text(
-                        'Add Feature',
-                        style: TextStyle(color: Color(0xFFFF007F)),
-                      ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.03),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'Free unlimited chat time',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: const Text(
-                        'Let anyone message without buying a subscription',
-                        style: TextStyle(color: Colors.white54, fontSize: 11),
-                      ),
-                      activeThumbColor: const Color(0xFFFF007F),
-                      value: _freeUnlimitedChat,
-                      onChanged: (val) =>
-                          setState(() => _freeUnlimitedChat = val),
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-              ),
-            ),
-
-            // Footer Actions
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text(
-                        'Cancel',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        backgroundColor: const Color(0xFFFF007F),
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                      ),
-                      onPressed: () async {
-                        final name = _nameCtrl.text.trim();
-                        final price = int.tryParse(_priceCtrl.text.trim()) ?? 0;
-                        final duration =
-                            int.tryParse(_durationCtrl.text.trim()) ?? 30;
-
-                        final List<String> features = _featureCtrls
-                            .map((c) => c.text.trim())
-                            .where((s) => s.isNotEmpty)
-                            .toList();
-
-                        if (name.isEmpty) {
-                          NeonToast.error(context, 'Plan name is required');
-                          return;
-                        }
-                        if (price <= 0) {
-                          NeonToast.error(
-                            context,
-                            'Price must be greater than 0',
-                          );
-                          return;
-                        }
-
-                        Map<String, dynamic> result;
-                        if (isEdit) {
-                          result = await widget.service.updatePlan(
-                            planId: int.parse(
-                              widget.existing!['id'].toString(),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final s in _suggestions.where((s) => !_featureList.contains(s)))
+                        GestureDetector(
+                          onTap: () {
+                            FeedbackFx.play(Fx.tick);
+                            _addFeature(s);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(10),
+                              color: CreatorColors.purple.withValues(alpha: 0.10),
+                              border: Border.all(color: CreatorColors.purple.withValues(alpha: 0.30)),
                             ),
-                            name: name,
-                            priceCoins: price,
-                            durationDays: duration,
-                            customFeatures: features,
-                            canMessageFirst: !_freeUnlimitedChat,
-                          );
-                        } else {
-                          result = await widget.service.createPlan(
-                            name: name,
-                            priceCoins: price,
-                            durationDays: duration,
-                            customFeatures: features,
-                            canMessageFirst: !_freeUnlimitedChat,
-                          );
-                        }
-
-                        if (!context.mounted) return;
-                        Navigator.pop(context, result['status'] == 'success');
-
-                        if (result['status'] == 'success') {
-                          NeonToast.success(
-                            context,
-                            result['message'] ?? 'Done',
-                          );
-                        } else {
-                          NeonToast.error(
-                            context,
-                            result['message'] ?? 'Failed',
-                          );
-                        }
-                      },
-                      child: Text(
-                        isEdit ? 'Save Changes' : 'Create Plan',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                            child: Text('+ $s',
+                                style: const TextStyle(color: Colors.white70, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                          ),
                         ),
-                      ),
-                    ),
+                    ],
                   ),
+                  const SizedBox(height: 16),
+                  GlassSwitchRow(
+                    icon: Icons.chat_bubble_outline_rounded,
+                    title: 'Free chat for everyone',
+                    subtitle: 'Off: only subscribers can message you first',
+                    value: _freeUnlimitedChat,
+                    onChanged: (v) => setState(() => _freeUnlimitedChat = v),
+                    color: CreatorColors.cyan,
+                  ),
+                  const SizedBox(height: 18),
+                  GradientButton(
+                    label: isEdit ? 'Save changes' : 'Create plan',
+                    icon: isEdit ? Icons.check_rounded : Icons.add_rounded,
+                    loading: _saving,
+                    onTap: _save,
+                    colors: widget.gradient.take(2).toList(),
+                  ),
+                  SizedBox(height: MediaQuery.of(context).padding.bottom),
                 ],
               ),
             ),
