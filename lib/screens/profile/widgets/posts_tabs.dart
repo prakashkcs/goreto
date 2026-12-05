@@ -7,6 +7,7 @@ import 'package:love_vibe_pro/services/thumbnail_cache.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
+import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
 
 /// Posts section with tabs: Photos | Reels | Gifts
 class PostsTabs extends StatefulWidget {
@@ -616,10 +617,8 @@ class _PostsTabsState extends State<PostsTabs>
 
   // ─────────────────────────── HELPERS ──────────────────────────
 
-  /// View count badge: shows total views and unique views side by side
+  /// View count badge: eye icon + compact count (unique views if known)
   Widget _viewBadge(int total, {int uniqueViews = 0, bool small = true}) {
-    final displayTotal = _formatViews(total);
-    final displayUnique = _formatViews(uniqueViews);
     final fontSize = small ? 9.0 : 10.0;
 
     return Container(
@@ -628,11 +627,11 @@ class _PostsTabsState extends State<PostsTabs>
         color: Colors.black.withValues(alpha: 0.65),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(
-        uniqueViews > 0
-            ? '$displayUnique Views'
-            : (total > 0 ? '$displayTotal Views' : '0 Views'),
-        style: TextStyle(color: Colors.white70, fontSize: fontSize),
+      child: ViewsCount(
+        views: uniqueViews > 0 ? uniqueViews : total,
+        size: fontSize,
+        color: Colors.white,
+        iconColor: Colors.white70,
       ),
     );
   }
@@ -655,12 +654,6 @@ class _PostsTabsState extends State<PostsTabs>
         ],
       ),
     );
-  }
-
-  String _formatViews(int views) {
-    if (views >= 1000000) return '${(views / 1000000).toStringAsFixed(1)}M';
-    if (views >= 1000) return '${(views / 1000).toStringAsFixed(1)}K';
-    return views.toString();
   }
 }
 

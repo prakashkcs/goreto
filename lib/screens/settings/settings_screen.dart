@@ -27,6 +27,7 @@ import 'package:love_vibe_pro/screens/settings/deactivate_account_screen.dart';
 import 'package:love_vibe_pro/screens/settings/legal_screen.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/video_call/beauty_filter.dart';
+import 'package:love_vibe_pro/screens/settings/beauty_filter_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -678,8 +679,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  /// One switch for the natural beauty filter in the camera (reels,
-  /// photos), live streams and video calls.
+  /// Beauty filter: switch here, tap to adjust it with a live preview
+  /// (camera, reels, photos, live streams and video calls).
   Widget _buildBeautyFilterTile() {
     const color = Color(0xFFD946EF);
     return ValueListenableBuilder<bool>(
@@ -691,15 +692,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           borderRadius: BorderRadius.circular(14),
           border: Border.all(color: color.withValues(alpha: 0.15)),
         ),
-        child: SwitchListTile(
-          value: on,
-          onChanged: (_) {
+        child: ListTile(
+          onTap: () {
             _hapticFeedback();
-            BeautyFilter.toggle();
+            Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const BeautyFilterScreen()));
           },
-          activeThumbColor: Colors.white,
-          activeTrackColor: color,
-          secondary: Container(
+          trailing: Switch(
+            value: on,
+            onChanged: (_) {
+              _hapticFeedback();
+              BeautyFilter.toggle();
+            },
+            activeThumbColor: Colors.white,
+            activeTrackColor: color,
+          ),
+          leading: Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.15),
@@ -710,7 +718,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           title: const Text('Beauty filter',
               style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
-          subtitle: const Text('Natural look in camera, reels, live and video calls',
+          subtitle: const Text('Tap to adjust with live camera preview',
               style: TextStyle(color: Colors.white54, fontSize: 12)),
         ),
       ),

@@ -1205,7 +1205,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Own profile on the Profile tab (no app bar): small icons on top.
             if (!canPop && widget.onBack != null && _isOwnProfileView)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 6,
+                top: _topIconsY(context),
                 left: 12,
                 child: Tooltip(
                   message: 'Back',
@@ -1226,7 +1226,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             if (!canPop && _profile != null && _isOwnProfileView)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 6,
+                top: _topIconsY(context),
                 right: 12,
                 child: Row(mainAxisSize: MainAxisSize.min, children: _ownProfileActions()),
               ),
@@ -1234,6 +1234,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
+  }
+
+  /// Y of the small top icons (back, insights, eye, edit, logout).
+  /// iPhones with a notch or Dynamic Island report a tall top inset (47-59)
+  /// that already has room under the cut-out, so +6 put the icons visibly
+  /// low. There they sit 10pt higher, still clear of the cut-out.
+  double _topIconsY(BuildContext context) {
+    final top = MediaQuery.of(context).padding.top;
+    if (Platform.isIOS && top > 40) return top - 10;
+    return top + 6;
   }
 
   /// Viewers (eye), Edit and Logout as small glass icons.

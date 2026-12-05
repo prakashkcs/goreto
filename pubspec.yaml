@@ -2,7 +2,7 @@ name: love_vibe_pro
 description: "Eklo - Nepali Social App"
 publish_to: 'none'
 
-version: 1.1.0+11
+version: 1.1.1+12
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -62,6 +62,8 @@ dependencies:
   sqflite: ^2.3.0
   flutter_blue_plus: ^1.32.0
   zego_uikit_prebuilt_live_streaming: ^3.15.6
+  # Low-light enhancement for the beauty filter (already used by zego_uikit).
+  zego_express_engine: ^3.23.0
   # Signaling plugin enables co-host invitations (add audience as guest on live).
   # Must be >= 2.8.21. Up to 2.8.20 this package declared zego_zim ^2.21.1+1,
   # which happily resolves to 2.28.0 — where onMessageReactionsChanged changed

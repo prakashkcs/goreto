@@ -291,11 +291,11 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
       if (widget.isVideoCall) {
         await engine.enableVideo();
         if (!widget.isAudience) {
-          // Fixed natural beauty filter (ON/OFF only), before the preview.
+          // Beauty filter (Settings: on/off + levels), before the preview.
           await BeautyFilter.load();
           if (!mounted || _engine == null) return;
           await BeautyFilter.applyAgora(engine);
-          BeautyFilter.enabled.addListener(_onBeautyToggled);
+          BeautyFilter.changes.addListener(_onBeautyToggled);
           await engine.startPreview();
         }
       } else {
@@ -332,7 +332,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
   @override
   void dispose() {
     // Detach before release() so a toggle can never reach a released engine.
-    BeautyFilter.enabled.removeListener(_onBeautyToggled);
+    BeautyFilter.changes.removeListener(_onBeautyToggled);
     // Unregister so the provider never calls back into a disposed State.
     if (identical(widget.owner._micHandler, _setMic)) widget.owner._micHandler = null;
     if (identical(widget.owner._videoHandler, _setVideo)) widget.owner._videoHandler = null;

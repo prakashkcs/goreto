@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
 import 'package:provider/provider.dart';
 import 'package:love_vibe_pro/providers/auth_provider.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
@@ -448,12 +449,11 @@ class _HomeFeedGuestViewState extends State<HomeFeedGuestView> {
                   ),
                 ),
                 const Spacer(),
-                Text(
-                  '${post['views_unique'] ?? 0} views',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
-                    fontSize: 12,
-                  ),
+                ViewsCount(
+                  views: feedViewCount(post),
+                  size: 12,
+                  color: Colors.white.withValues(alpha: 0.6),
+                  iconColor: Colors.white.withValues(alpha: 0.5),
                 ),
               ],
             ),

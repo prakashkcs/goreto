@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
 import 'package:love_vibe_pro/models/user_post.dart';
 import 'package:love_vibe_pro/services/sound_service.dart';
 
@@ -87,12 +88,11 @@ class PostCard extends StatelessWidget {
             // Stats row
             Row(
               children: [
-                Text(
-                  '${_formatCount(post.viewsUnique)} Views',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
-                    fontSize: 12,
-                  ),
+                ViewsCount(
+                  views: post.viewsUnique,
+                  size: 12,
+                  color: Colors.white.withValues(alpha: 0.8),
+                  iconColor: Colors.white.withValues(alpha: 0.7),
                 ),
                 const SizedBox(width: 16),
                 _buildStat(

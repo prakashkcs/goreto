@@ -1,16 +1,51 @@
 import 'package:flutter/material.dart';
 
-/// Compact "1.2K" style count.
+/// Compact count: 999, 1.2K, 10K, 100K, 1M, 2.5M, 1B. Rounds down, so it
+/// never shows more than the real number.
 String formatFeedCount(int n) {
-  if (n >= 1000000) {
-    final v = n / 1000000;
-    return '${v.toStringAsFixed(v >= 10 ? 0 : 1).replaceAll('.0', '')}M';
+  String unit(int div, String suffix) {
+    final v = n / div;
+    if (v >= 10) return '${v.floor()}$suffix';
+    final one = (v * 10).floor() / 10;
+    final txt = one == one.floorToDouble() ? one.toInt().toString() : one.toString();
+    return '$txt$suffix';
   }
-  if (n >= 1000) {
-    final v = n / 1000;
-    return '${v.toStringAsFixed(v >= 10 ? 0 : 1).replaceAll('.0', '')}K';
+
+  if (n >= 1000000000) return unit(1000000000, 'B');
+  if (n >= 1000000) return unit(1000000, 'M');
+  if (n >= 1000) return unit(1000, 'K');
+  return n < 0 ? '0' : '$n';
+}
+
+/// Small eye icon + compact count ("👁 2K"), no "views" word.
+class ViewsCount extends StatelessWidget {
+  final int views;
+  final double size;
+  final Color color;
+  final Color iconColor;
+  const ViewsCount({
+    super.key,
+    required this.views,
+    this.size = 11,
+    this.color = Colors.white,
+    this.iconColor = Colors.white,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(Icons.visibility_outlined, color: iconColor, size: size + 1),
+        SizedBox(width: size * 0.3),
+        Text(
+          formatFeedCount(views),
+          style: TextStyle(
+              color: color, fontSize: size, fontWeight: FontWeight.w700, height: 1.1),
+        ),
+      ],
+    );
   }
-  return '$n';
 }
 
 /// Reads the view count from whichever key the API used.
@@ -24,7 +59,7 @@ int feedViewCount(Map post) {
   return int.tryParse('$raw') ?? 0;
 }
 
-/// Small glass pill: eye icon + "1.2K views".
+/// Small glass pill: eye icon + "1.2K".
 class FeedViewsPill extends StatelessWidget {
   final int views;
   const FeedViewsPill({super.key, required this.views});
@@ -32,30 +67,13 @@ class FeedViewsPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.38),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+        color: Colors.black.withValues(alpha: 0.35),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.remove_red_eye_rounded,
-              color: Color(0xFF06B6D4), size: 13),
-          const SizedBox(width: 5),
-          Text(
-            formatFeedCount(views),
-            style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(width: 3),
-          Text(views == 1 ? 'view' : 'views',
-              style: const TextStyle(color: Colors.white60, fontSize: 11.5)),
-        ],
-      ),
+      child: ViewsCount(views: views, size: 11, iconColor: const Color(0xFF06B6D4)),
     );
   }
 }

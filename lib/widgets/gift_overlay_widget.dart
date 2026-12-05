@@ -479,29 +479,32 @@ class _TopGifterChipState extends State<TopGifterChip>
     final t = _sorted[_index];
     final total = _sorted.length;
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 420),
-      switchInCurve: Curves.easeOutBack,
-      switchOutCurve: Curves.easeIn,
-      transitionBuilder: (child, anim) => FadeTransition(
-        opacity: anim,
-        child: SlideTransition(
-          position: Tween<Offset>(
-            begin: const Offset(-0.25, 0),
-            end: Offset.zero,
-          ).animate(anim),
-          child: ScaleTransition(
-            scale: Tween(begin: 0.85, end: 1.0).animate(anim),
-            alignment: Alignment.centerLeft,
+    // Left-aligned so the pill keeps its own small width even when the
+    // parent stretches it (the video card positions it with left + right).
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 380),
+        switchInCurve: Curves.easeOutBack,
+        switchOutCurve: Curves.easeIn,
+        transitionBuilder: (child, anim) => FadeTransition(
+          opacity: anim,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.45),
+              end: Offset.zero,
+            ).animate(anim),
             child: child,
           ),
         ),
+        child: _chip(t, total,
+            key: ValueKey('${t.senderId}_${t.giftName}_$_index')),
       ),
-      child: _chip(t, total,
-          key: ValueKey('${t.senderId}_${t.giftName}_$_index')),
     );
   }
 
+  /// Small pill, about 32px tall:
+  /// [floating gift] [avatar] name · coins [+N] [Follow]
   Widget _chip(GiftTx t, int total, {Key? key}) {
     final name =
         t.senderName.trim().isEmpty ? 'Someone' : t.senderName.split(' ').first;
@@ -511,214 +514,139 @@ class _TopGifterChipState extends State<TopGifterChip>
         widget.currentUserId != null && t.senderId == widget.currentUserId;
     final tier = _tierColor(t.coinPrice);
 
-    return AnimatedBuilder(
+    final gift = SizedBox(
+      width: 16,
+      height: 16,
+      child: (t.gifUrl.isNotEmpty && t.gifUrl.startsWith('http'))
+          ? CachedNetworkImage(
+              imageUrl: t.gifUrl,
+              fit: BoxFit.contain,
+              errorWidget: (_, __, ___) => Center(
+                  child: Text(t.emoji, style: const TextStyle(fontSize: 11))),
+            )
+          : Center(child: Text(t.emoji, style: const TextStyle(fontSize: 11))),
+    );
+
+    return GestureDetector(
       key: key,
-      animation: _loop,
-      builder: (context, _) {
-        final v = _loop.value; // 0..1
-        final wave = math.sin(v * 2 * math.pi); // -1..1
-        return GestureDetector(
-          onTap: widget.onTap,
-          child: Container(
-            padding: const EdgeInsets.all(1.6),
+      onTap: widget.onTap,
+      child: AnimatedBuilder(
+        animation: _loop,
+        child: gift,
+        builder: (context, giftChild) {
+          final wave = math.sin(_loop.value * 2 * math.pi); // -1..1
+          return Container(
+            height: 24,
+            padding: const EdgeInsets.fromLTRB(4, 2, 3, 2),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(28),
-              gradient: SweepGradient(
-                transform: GradientRotation(v * 2 * math.pi),
-                colors: [
-                  tier,
-                  tier.withValues(alpha: 0.15),
-                  const Color(0xFF06B6D4).withValues(alpha: 0.6),
-                  tier.withValues(alpha: 0.15),
-                  tier,
-                ],
-              ),
+              color: const Color(0xCC0E0A16),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: tier.withValues(alpha: 0.5), width: 0.8),
               boxShadow: [
                 BoxShadow(
-                  color: tier.withValues(alpha: 0.32 + 0.14 * wave),
-                  blurRadius: 18,
+                  color: tier.withValues(alpha: 0.22 + 0.10 * wave),
+                  blurRadius: 7,
                   spreadRadius: -2,
                 ),
               ],
             ),
-            child: Container(
-              padding: const EdgeInsets.fromLTRB(5, 5, 8, 5),
-              decoration: BoxDecoration(
-                color: const Color(0xE6100B1A),
-                borderRadius: BorderRadius.circular(27),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Floating gift with a pulsing glow + total badge.
-                  SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 42,
-                          height: 42,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: RadialGradient(colors: [
-                              tier.withValues(alpha: 0.45 + 0.15 * wave),
-                              tier.withValues(alpha: 0.0),
-                            ]),
-                          ),
-                        ),
-                        Transform.translate(
-                          offset: Offset(0, -2.5 * wave),
-                          child: Transform.rotate(
-                            angle: 0.06 * wave,
-                            child: SizedBox(
-                              width: 38,
-                              height: 38,
-                              child: (t.gifUrl.isNotEmpty &&
-                                      t.gifUrl.startsWith('http'))
-                                  ? CachedNetworkImage(
-                                      imageUrl: t.gifUrl,
-                                      fit: BoxFit.contain,
-                                      errorWidget: (_, __, ___) => Center(
-                                        child: Text(t.emoji,
-                                            style:
-                                                const TextStyle(fontSize: 24)),
-                                      ),
-                                    )
-                                  : Center(
-                                      child: Text(t.emoji,
-                                          style: const TextStyle(fontSize: 24)),
-                                    ),
-                            ),
-                          ),
-                        ),
-                        if (total > 1)
-                          Positioned(
-                            right: -3,
-                            top: -3,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 5, vertical: 1.5),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(colors: [
-                                  Color(0xFFFF007F),
-                                  Color(0xFFD946EF)
-                                ]),
-                                borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                    color: const Color(0xFF100B1A), width: 1.2),
-                              ),
-                              child: Text('$total',
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 9,
-                                      fontWeight: FontWeight.w900)),
-                            ),
-                          ),
-                      ],
-                    ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Gift gently bobs and tilts.
+                Transform.translate(
+                  offset: Offset(0, -1.0 * wave),
+                  child: Transform.rotate(angle: 0.08 * wave, child: giftChild),
+                ),
+                const SizedBox(width: 2),
+                CircleAvatar(
+                  radius: 7.5,
+                  backgroundColor: tier,
+                  child: CircleAvatar(
+                    radius: 6.5,
+                    backgroundColor: const Color(0xFF2A1A3E),
+                    backgroundImage:
+                        hasAvatar ? CachedNetworkImageProvider(avatar) : null,
+                    child: hasAvatar
+                        ? null
+                        : Text(name[0].toUpperCase(),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 7,
+                                fontWeight: FontWeight.w800)),
                   ),
-                  const SizedBox(width: 5),
-                  // Gifter avatar with a tier-coloured ring.
+                ),
+                const SizedBox(width: 4),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 60),
+                  child: Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700)),
+                ),
+                const SizedBox(width: 4),
+                CoinIcon(size: 8, color: tier),
+                const SizedBox(width: 2),
+                Text('${t.coinPrice}',
+                    style: TextStyle(
+                        color: tier, fontSize: 9, fontWeight: FontWeight.w800)),
+                if (total > 1) ...[
+                  const SizedBox(width: 3),
                   Container(
-                    padding: const EdgeInsets.all(1.6),
-                    decoration:
-                        BoxDecoration(shape: BoxShape.circle, color: tier),
-                    child: CircleAvatar(
-                      radius: 15,
-                      backgroundColor: const Color(0xFF2A1A3E),
-                      backgroundImage:
-                          hasAvatar ? CachedNetworkImageProvider(avatar) : null,
-                      child: hasAvatar
-                          ? null
-                          : Text(name[0].toUpperCase(),
-                              style: const TextStyle(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 3, vertical: 0.5),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text('+${total - 1}',
+                        style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 7.5,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                ],
+                if (!isSelf) ...[
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    onTap: () => _toggleFollow(t.senderId),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      height: 16,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      decoration: BoxDecoration(
+                        gradient: _following
+                            ? null
+                            : const LinearGradient(colors: [
+                                Color(0xFFFF007F),
+                                Color(0xFFD946EF)
+                              ]),
+                        color: _following
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : null,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: _following
+                          ? const Icon(Icons.check_rounded,
+                              color: Colors.white, size: 10)
+                          : const Text('Follow',
+                              style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 11,
+                                  fontSize: 8.5,
                                   fontWeight: FontWeight.w800)),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 130),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800)),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                'sent ${t.giftName.isNotEmpty ? t.giftName : 'a gift'}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.7),
-                                    fontSize: 11),
-                              ),
-                            ),
-                            const SizedBox(width: 5),
-                            CoinIcon(size: 11, color: tier),
-                            const SizedBox(width: 2),
-                            Text('${t.coinPrice}',
-                                style: TextStyle(
-                                    color: tier,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800)),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (!isSelf) ...[
-                    const SizedBox(width: 10),
-                    GestureDetector(
-                      onTap: () => _toggleFollow(t.senderId),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          gradient: _following
-                              ? null
-                              : const LinearGradient(colors: [
-                                  Color(0xFFFF007F),
-                                  Color(0xFFD946EF)
-                                ]),
-                          color: _following
-                              ? Colors.white.withValues(alpha: 0.14)
-                              : null,
-                          borderRadius: BorderRadius.circular(14),
-                          border: _following
-                              ? Border.all(
-                                  color: Colors.white.withValues(alpha: 0.3))
-                              : null,
-                        ),
-                        child: Text(_following ? 'Following' : 'Follow',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800)),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ] else
+                  const SizedBox(width: 3),
+              ],
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }

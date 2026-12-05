@@ -73,7 +73,7 @@ $title = $row ? $row['title'] : 'Goreto — Legal';
   </ul>
 <?php endif; ?>
   <footer>
-    Goreto Nepali Dating App by Goreto · Contact and child-safety reports:
+    Goreto - Nepali Dating App by Goreto · Contact and child-safety reports:
     <a href="mailto:help@goreto.org">help@goreto.org</a>
   </footer>
 </div>

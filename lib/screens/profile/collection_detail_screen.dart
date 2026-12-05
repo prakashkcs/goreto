@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:love_vibe_pro/models/collection.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
@@ -290,12 +291,10 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                     color: Colors.black.withValues(alpha: 0.6),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    '${_fmt(views)} Views',
-                    style: const TextStyle(
-                      color: Colors.white60,
-                      fontSize: 8,
-                    ),
+                  child: ViewsCount(
+                    views: views,
+                    size: 8.5,
+                    iconColor: Colors.white70,
                   ),
                 ),
               ),
@@ -317,9 +316,4 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
     );
   }
 
-  String _fmt(int v) {
-    if (v >= 1000000) return '${(v / 1000000).toStringAsFixed(1)}M';
-    if (v >= 1000) return '${(v / 1000).toStringAsFixed(1)}K';
-    return v.toString();
-  }
 }

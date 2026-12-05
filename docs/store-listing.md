@@ -1,11 +1,14 @@
-# Goreto: store listing pack (Google Play + App Store)
+# Goreto - Nepali Dating App: store listing pack (Google Play + App Store)
 
 Copy these into Play Console and App Store Connect. The reviewer login is **not** in this file; it is given to you separately. Paste it only into the review-notes fields.
 
-- **App name:** Goreto
+- **App name on Google Play:** Goreto - Nepali Dating App (exactly as the Play listing shows it)
+- **App name on the App Store:** Goreto Nepali Dating App (as set in App Store Connect)
+  - https://goreto.org/child-safety must name the app exactly as the Play listing does ("Goreto - Nepali Dating App"). Google rejects the Child Safety declaration if the two differ. If the Play name ever changes, change that page the same day.
+- **Developer name:** Goreto
 - **Android package / iOS bundle ID:** `com.nex.ekloapp`
 - **Version:** 1.1.0 (Android versionCode 11)
-- **Category:** Social (Play) · Social Networking (Apple)
+- **Category:** Dating (Play) · Social Networking, secondary Lifestyle (Apple)
 - **Contact email:** use the support address you check daily (both stores show it publicly)
 
 **Links:**
@@ -21,17 +24,17 @@ Copy these into Play Console and App Store Connect. The reviewer login is **not*
 ## Listing text
 
 **Short description (Play, max 80):**
-Short videos, live streams and chat with people near you. Made in Nepal.
+Meet Nepali singles near you. Chat, video call, go live and share short videos.
 
 **Subtitle (Apple, max 30):**
-Videos, live & people near you
+Meet Nepali singles nearby
 
 **Promotional text (Apple, max 170):**
-Watch short videos made for you, go live, send gifts, and meet people nearby. Creators see what works with Creator Insights.
+Meet new people near you, send a proposal, chat and video call. Watch short videos made for you, go live and send gifts. Adults 18+ only.
 
 **Full description (both stores):**
 
-Goreto is a social app from Nepal for short videos, live streams and real connections.
+Goreto - Nepali Dating App is a place for Nepali adults (18+) to meet new people, make friends and find a match, with short videos, live streams and chat.
 
 **Watch videos made for you.** The For You feed learns what you enjoy: the creators, sounds and topics you watch to the end. Tap "Not Interested" and you see less of it.
 
@@ -39,7 +42,7 @@ Goreto is a social app from Nepal for short videos, live streams and real connec
 
 **Go live.** Stream to your followers, invite guests, and receive gifts.
 
-**Meet people nearby.** Discover people near you while you use the app. Your exact location is never shown to others, and you can turn nearby discovery off anytime.
+**Meet people and find a match.** Discover people near you while you use the app, send a proposal, and start chatting when they accept. Your exact location is never shown to others, and you can turn nearby discovery off anytime.
 
 **Chat and call.** Send messages, voice notes, and make audio and video calls.
 
@@ -52,7 +55,7 @@ Goreto is a social app from Nepal for short videos, live streams and real connec
 - Delete your account anytime from Settings.
 
 **Keywords (Apple, max 100, comma separated):**
-nepal,short video,reels,live,video chat,nearby,friends,creator,gifts,nepali
+nepal,nepali,dating,meet,match,friends,nearby,short video,live,video chat,reels
 
 ---
 
@@ -93,7 +96,7 @@ Consumable products. The IDs must match exactly (`lib/services/store_billing_ser
 - **Ads:** **No**, the app does not contain ads.
 - **App access:** Some functionality is restricted → add the reviewer login (email + password) with the note: "Log in with email and password on the first screen. Guest mode also works without login."
 - **Target audience:** 18 and over.
-- **Content rating questionnaire (IARC):** Category: Social / communication. Answer **Yes** to:
+- **Content rating questionnaire (IARC):** Category: Social or communication (dating). Answer **Yes** to:
   - users can interact / exchange content
   - shares user location with other users (approximate distance only)
   - digital purchases (coins)
@@ -172,7 +175,8 @@ The expected result is **17+** (because of open UGC, chat and live with stranger
 ### App Review notes (paste, then add the login)
 
 ```
-Thank you for reviewing Goreto.
+Thank you for reviewing Goreto Nepali Dating App. The app is for adults
+(18+); date of birth is checked at sign-up.
 
 Sign in: tap "Log in", enter the email and password below. You can also
 tap "Continue as Guest" to browse without an account.

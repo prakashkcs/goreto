@@ -74,6 +74,18 @@ class _WalletScreenState extends State<WalletScreen> {
     _settingsStore ??= await SettingsStore.getInstance();
     _withdrawalsEnabled = await _settingsStore?.getWithdrawalsEnabled() ?? false;
     if (mounted) setState(() => _isLoading = true);
+    // Redeem (NTC / Ncell recharge) follows the admin panel switch
+    // (Wallet Settings > withdraw_enabled), served by withdraw_methods.php.
+    // Cached so the button does not flicker on the next open.
+    ApiService().fetchWithdrawMethods().then((data) {
+      final s = data['settings'];
+      if (s is! Map || s['withdrawal_enabled'] == null) return;
+      final on = s['withdrawal_enabled'] == true;
+      _settingsStore?.setWithdrawalsEnabled(on);
+      if (mounted && on != _withdrawalsEnabled) {
+        setState(() => _withdrawalsEnabled = on);
+      }
+    });
 
     try {
       final results = await Future.wait<dynamic>([
