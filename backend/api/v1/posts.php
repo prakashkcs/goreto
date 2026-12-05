@@ -482,7 +482,7 @@ try {
       if ($vr) $vid = (int)$vr['id'];
 
       // Must count the same tables the feed and like/comment actions write to.
-      $stmt = $pdo->prepare("SELECT p.*, u.name AS author_name, u.username AS author_username, u.profile_pic AS author_avatar,
+      $stmt = $pdo->prepare("SELECT p.*, u.name AS author_name, u.username AS author_username, u.profile_pic AS author_avatar, COALESCE(u.gender, '') AS author_gender,
         COALESCE((SELECT COUNT(*) FROM $likesTbl WHERE post_id = p.id),0) AS likes_count,
         COALESCE((SELECT COUNT(*) FROM $commentsTbl WHERE post_id = p.id),0) AS comments_count,
         COALESCE((SELECT COUNT(*) FROM $viewsTbl WHERE post_id = p.id),0) AS views_total,
@@ -518,6 +518,7 @@ try {
         'author_name'  => $row['author_name'] ?? '',
         'author_username'=> $row['author_username'] ?? '',
         'author_avatar'=> $avatar,
+        'author_gender'=> (string)($row['author_gender'] ?? ''),
       ];
       out_json(200, ['status' => true, 'post' => $post]);
     }
@@ -605,6 +606,8 @@ try {
     $select[] = ($uName ? "u.$uName AS author_name" : "'' AS author_name");
     $select[] = ($uUsername ? "u.$uUsername AS author_username" : "'' AS author_username");
     $select[] = ($uAvatar ? "u.$uAvatar AS author_avatar" : "'' AS author_avatar");
+    // For the male / female default avatar when there is no profile photo.
+    $select[] = "COALESCE(u.gender, '') AS author_gender";
   }
   $select[] = ($viewerId > 0) ? "CASE WHEN ul.user_id IS NULL THEN 0 ELSE 1 END AS is_liked" : "0 AS is_liked";
   // Feed cards switch Follow -> Subscribe only for creators with a plan; the
@@ -801,6 +804,7 @@ try {
       'author_name' => (string) ($r['author_name'] ?? ''),
       'author_username' => (string) ($r['author_username'] ?? ''),
       'author_avatar' => $avatar,
+      'author_gender' => (string) ($r['author_gender'] ?? ''),
       'repost_of' => intval($r['repost_of'] ?? 0),
       'is_repost' => (intval($r['repost_of'] ?? 0) > 0 ? 1 : 0),
       'original_user_id' => (string) ($r['original_user_id'] ?? ''),

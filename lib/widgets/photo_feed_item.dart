@@ -33,6 +33,7 @@ import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
 class PhotoFeedItem extends StatefulWidget {
@@ -1138,19 +1139,9 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                                               userAvatar),
                                       radius: 16,
                                     )
-                                  : CircleAvatar(
-                                      radius: 16,
-                                      backgroundColor: const Color(0xFF3B82F6),
-                                      child: Text(
-                                        (username.toString().isNotEmpty
-                                                ? username.toString()[0]
-                                                : '?')
-                                            .toUpperCase(),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
+                                  : DefaultAvatar.of(
+                                      size: 32,
+                                      gender: widget.post['author_gender'],
                                     ),
                             ),
                           ),

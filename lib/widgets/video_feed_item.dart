@@ -32,6 +32,7 @@ import 'package:love_vibe_pro/services/analytics_service.dart';
 import 'package:love_vibe_pro/screens/insights/post_insights_sheet.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
 class VideoFeedItem extends StatefulWidget {
@@ -1197,9 +1198,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                                     ),
                                     child: userAvatar.isNotEmpty && userAvatar.startsWith('http')
                                         ? CircleAvatar(backgroundImage: CachedNetworkImageProvider(userAvatar), radius: 13)
-                                        : CircleAvatar(radius: 13, backgroundColor: const Color(0xFF3B82F6),
-                                            child: Text(username.isNotEmpty ? username[0].toUpperCase() : '?',
-                                                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold))),
+                                        : DefaultAvatar.of(size: 26, gender: widget.post['author_gender']),
                                   ),
                                 ),
                               ],
@@ -1332,20 +1331,9 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                                   backgroundImage: NetworkImage(userAvatar),
                                   radius: 14,
                                 )
-                              : CircleAvatar(
-                                  radius: 14,
-                                  backgroundColor: const Color(0xFF3B82F6),
-                                  child: Text(
-                                    (username.toString().isNotEmpty
-                                            ? username.toString()[0]
-                                            : '?')
-                                        .toUpperCase(),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 11,
-                                    ),
-                                  ),
+                              : DefaultAvatar.of(
+                                  size: 28,
+                                  gender: widget.post['author_gender'],
                                 ),
                         ),
                         const SizedBox(width: 8),
@@ -1515,8 +1503,8 @@ class _VideoFeedItemState extends State<VideoFeedItem>
     return GestureDetector(
       onTap: _toggleMute,
       child: Container(
-        width: 42,
-        height: 42,
+        width: 34,
+        height: 34,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.32),
@@ -1526,7 +1514,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
         child: Icon(
           _isMuted ? Icons.volume_off_rounded : Icons.music_note,
           color: _isMuted ? Colors.white54 : Colors.white,
-          size: 20,
+          size: 16,
         ),
       ),
     );

@@ -21,7 +21,6 @@ import 'package:love_vibe_pro/screens/profile_screen.dart';
 import 'package:love_vibe_pro/screens/reels_screen.dart';
 import 'package:love_vibe_pro/screens/story_view_screen.dart';
 import 'package:love_vibe_pro/services/sound_service.dart';
-import 'package:simple_gradient_text/simple_gradient_text.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:love_vibe_pro/screens/publish_post_screen.dart';
 import 'package:love_vibe_pro/services/upload_manager.dart';
@@ -57,6 +56,7 @@ import 'package:love_vibe_pro/widgets/discovery_strip.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/services/usage_tracker.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -631,31 +631,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               ? CachedNetworkImage(
                                   imageUrl: callerAvatar,
                                   fit: BoxFit.cover,
-                                  placeholder: (_, __) => Container(
-                                    color: const Color(0xFF2A2A2A),
-                                    child: const Icon(
-                                      Icons.person,
-                                      color: Colors.white38,
-                                      size: 24,
-                                    ),
-                                  ),
-                                  errorWidget: (_, __, ___) => Container(
-                                    color: const Color(0xFF2A2A2A),
-                                    child: const Icon(
-                                      Icons.person,
-                                      color: Colors.white38,
-                                      size: 24,
-                                    ),
-                                  ),
+                                  placeholder: (_, __) => const DefaultAvatar(),
+                                  errorWidget: (_, __, ___) => const DefaultAvatar(),
                                 )
-                              : Container(
-                                  color: const Color(0xFF2A2A2A),
-                                  child: const Icon(
-                                    Icons.person,
-                                    color: Colors.white38,
-                                    size: 24,
-                                  ),
-                                ),
+                              : const DefaultAvatar(),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -1757,7 +1736,14 @@ class _HomeScreenState extends State<HomeScreen> {
       case 3:
         return _chatListScreen; // persistent — keeps polling timer alive
       case 4:
-        return _profileScreen; // single persistent instance
+        // The body above is already padded below the status bar, so tell the
+        // profile there is no top inset left; otherwise its top icons were
+        // pushed down a second status-bar height.
+        return MediaQuery.removePadding(
+          context: context,
+          removeTop: true,
+          child: _profileScreen, // single persistent instance
+        );
       default:
         return _buildHomeContent();
     }
@@ -2037,16 +2023,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      GradientText(
+                      // App logo + name in the logo's pink.
+                      Image.asset(
+                        'assets/images/goreto.png',
+                        width: 28,
+                        height: 28,
+                        cacheWidth: 96,
+                        filterQuality: FilterQuality.medium,
+                      ),
+                      const SizedBox(width: 7),
+                      const Text(
                         'Goreto',
-                        style: const TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
+                        style: TextStyle(
+                          color: Color(0xFFF2078F),
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                          height: 1.0,
                         ),
-                        colors: const [
-                          Color(0xFFD946EF),
-                          Color(0xFF06B6D4),
-                        ], // Pink to Cyan
                       ),
                       if (_dailyStreak > 0) ...[
                         const SizedBox(width: 10),
@@ -2273,151 +2267,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 : (profile?.profilePicUrl ?? '');
 
             return Padding(
-              padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-              child: Column(
-                children: [
-                  // --- 1. NEON INPUT ROW ---
-                  Row(
-                    children: [
-                      // --- UPDATED PROFILE PIC WITH NEON BORDER ---
-                      GestureDetector(
-                        onTap: () => _onTabTapped(4),
-                        child: Container(
-                          padding: const EdgeInsets.all(
-                            3,
-                          ), // Space between border and image
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(
-                                0xFFD946EF,
-                              ).withValues(alpha: 0.9),
-                              width: 2,
-                            ), // Neon Border
-                            boxShadow: [
-                              BoxShadow(
-                                color: const Color(
-                                  0xFFD946EF,
-                                ).withValues(alpha: 0.4),
-                                blurRadius: 10,
-                                spreadRadius: 1,
-                              ), // Neon Glow
-                            ],
-                          ),
-                          child: CircleAvatar(
-                            radius: 22,
-                            backgroundColor: const Color(0xFF1A1A1A),
-                            backgroundImage: photoUrl.isNotEmpty &&
-                                    photoUrl.startsWith('http')
-                                ? CachedNetworkImageProvider(photoUrl)
-                                : (photoUrl.isNotEmpty
-                                    ? FileImage(File(photoUrl)) as ImageProvider
-                                    : null),
-                            child: photoUrl.isEmpty
-                                ? const Icon(
-                                    Icons.person,
-                                    color: Colors.white70,
-                                  )
-                                : null,
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(width: 12),
-
-                      // Input Field (Existing Neon Style)
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: _showCreatePostOptions,
-                          child: Container(
-                            height: 58,
-                            margin: const EdgeInsets.only(right: 36),
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF151515),
-                              borderRadius: BorderRadius.circular(30),
-                              border: Border.all(
-                                color: const Color(
-                                  0xFFD946EF,
-                                ).withValues(alpha: 0.8),
-                                width: 1.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(
-                                    0xFFD946EF,
-                                  ).withValues(alpha: 0.25),
-                                  blurRadius: 12,
-                                  spreadRadius: -2,
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    "What's on your mind, $firstName?",
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.7,
-                                      ),
-                                      fontSize: 15,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  // --- 2. NEON BUTTONS ROW ---
-                  // Photos â†’ instant picker, Video â†’ picker, Live â†’ options menu
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          // Task 2: Skip menu â€” open image picker immediately
-                          onTap: () => _handleUpload('image'),
-                          child: _buildNeonBtn(
-                            Icons.photo_library,
-                            "Photos",
-                            const Color(0xFF22C55E),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () => _handleUpload('reel'),
-                          child: _buildNeonBtn(
-                            Icons.movie_filter,
-                            "Reels",
-                            const Color(0xFF3B82F6),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: _openLivePreview,
-                          child: _buildNeonBtn(
-                            Icons.wifi_tethering,
-                            "Live",
-                            const Color(0xFFF43F5E),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+              child: _buildComposerCard(
+                firstName: firstName,
+                photoUrl: photoUrl,
+                gender: profile?.gender,
               ),
             );
           },
@@ -2426,7 +2280,238 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  // --- UPDATED CREATE STORY CARD (Pink Neon) ---
+  /// "What's on your mind" card: avatar with a neon ring, the prompt, a "+"
+  /// button, and Photo / Reel / Live chips underneath.
+  Widget _buildComposerCard({
+    required String firstName,
+    required String photoUrl,
+    String? gender,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFFF007F).withValues(alpha: 0.55),
+            const Color(0xFFD946EF).withValues(alpha: 0.25),
+            const Color(0xFF06B6D4).withValues(alpha: 0.45),
+          ],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFD946EF).withValues(alpha: 0.14),
+            blurRadius: 18,
+            spreadRadius: -4,
+          ),
+        ],
+      ),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF120E1A),
+          borderRadius: BorderRadius.circular(21),
+        ),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                GestureDetector(
+                  onTap: () => _onTabTapped(4),
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFFF007F), Color(0xFF06B6D4)],
+                      ),
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(2),
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Color(0xFF120E1A),
+                      ),
+                      child: photoUrl.isNotEmpty && !photoUrl.startsWith('http')
+                          ? ClipOval(
+                              child: Image.file(File(photoUrl),
+                                  width: 40, height: 40, fit: BoxFit.cover),
+                            )
+                          : ProfileAvatar(url: photoUrl, size: 40, gender: gender),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      FeedbackFx.play(Fx.open);
+                      _showCreatePostOptions();
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "What's on your mind, $firstName?",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          'Share a photo, a reel or go live',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.45),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GestureDetector(
+                  onTap: () {
+                    FeedbackFx.play(Fx.open);
+                    _showCreatePostOptions();
+                  },
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFFFF007F).withValues(alpha: 0.45),
+                          blurRadius: 12,
+                          spreadRadius: -2,
+                        ),
+                      ],
+                    ),
+                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                  ),
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 11),
+              child: Container(height: 1, color: Colors.white.withValues(alpha: 0.06)),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: _buildComposerChip(
+                    icon: Icons.photo_library_rounded,
+                    label: 'Photo',
+                    color: const Color(0xFF22C55E),
+                    onTap: () => _handleUpload('image'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildComposerChip(
+                    icon: Icons.movie_filter_rounded,
+                    label: 'Reel',
+                    color: const Color(0xFF3B82F6),
+                    onTap: () => _handleUpload('reel'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _buildComposerChip(
+                    icon: Icons.sensors_rounded,
+                    label: 'Live',
+                    color: const Color(0xFFF43F5E),
+                    live: true,
+                    onTap: _openLivePreview,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComposerChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+    bool live = false,
+  }) {
+    return GestureDetector(
+      onTap: () {
+        FeedbackFx.play(Fx.tap);
+        onTap();
+      },
+      child: Container(
+        height: 38,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(13),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              color.withValues(alpha: 0.20),
+              color.withValues(alpha: 0.07),
+            ],
+          ),
+          border: Border.all(color: color.withValues(alpha: 0.38)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 24,
+              height: 24,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.22),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, color: color, size: 15),
+            ),
+            const SizedBox(width: 7),
+            Text(
+              label,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            if (live) ...[
+              const SizedBox(width: 5),
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  boxShadow: [BoxShadow(color: color, blurRadius: 6)],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  // --- CREATE STORY CARD ---
   Widget _buildCreateStoryCard() {
     return ValueListenableBuilder<UserProfile?>(
       valueListenable: _profileService.currentProfileNotifier,
@@ -2439,141 +2524,108 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? profile!.avatar
                 : (profile?.profilePicUrl ?? '');
 
+            final hasPhoto = photoUrl.isNotEmpty;
             return GestureDetector(
-              onTap: _handleCreateStory,
+              onTap: () {
+                FeedbackFx.play(Fx.open);
+                _handleCreateStory();
+              },
               child: Container(
-                width: 110,
+                width: 104,
+                padding: const EdgeInsets.all(1.2),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF151515),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: const Color(0xFFD946EF),
-                    width: 1.5,
+                  borderRadius: BorderRadius.circular(18),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFFFF007F), Color(0xFFD946EF), Color(0xFF06B6D4)],
                   ),
-                  boxShadow: const [
+                  boxShadow: [
                     BoxShadow(
-                      color: Color(0xFFD946EF),
+                      color: const Color(0xFFFF007F).withValues(alpha: 0.28),
                       blurRadius: 14,
-                      spreadRadius: -1,
+                      spreadRadius: -3,
                     ),
                   ],
                 ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    Column(
-                      children: [
-                        Expanded(
-                          flex: 65,
-                          child: ClipRRect(
-                            borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(18),
-                            ),
-                            child: ColoredBox(
-                              color: const Color(0xFF0D0D0D),
-                              child: SizedBox.expand(
-                                child: _safeStoryImage(
-                                  photoUrl,
-                                  fit: BoxFit.cover,
-                                  // width-only decode preserves aspect ratio
-                                  // (passing both stretches the preview photo).
-                                  memCacheWidth: 220,
-                                ),
-                              ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(17),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      // Your photo fills the card (default face if none).
+                      if (hasPhoto)
+                        _safeStoryImage(photoUrl, fit: BoxFit.cover, memCacheWidth: 220)
+                      else
+                        DecoratedBox(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0xFF2A1640), Color(0xFF120E1A)],
                             ),
                           ),
-                        ),
-                        Expanded(
-                          flex: 35,
-                          child: Container(
-                            width: double.infinity,
-                            alignment: Alignment.bottomCenter,
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: const Text(
-                              "Create story",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
+                          child: Align(
+                            alignment: const Alignment(0, -0.35),
+                            child: DefaultAvatar.of(size: 58, gender: profile?.gender),
                           ),
                         ),
-                      ],
-                    ),
-                    Positioned(
-                      bottom: 50,
-                      child: Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: const BoxDecoration(
-                          color: Color(0xFF151515),
-                          shape: BoxShape.circle,
-                        ),
-                        child: Container(
-                          height: 32,
-                          width: 32,
-                          decoration: BoxDecoration(
-                            color: Colors.transparent,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: const Color(0xFFF43F5E),
-                              width: 2,
-                            ), // Red Ring
-                          ),
-                          child: const Icon(
-                            Icons.add,
-                            color: Color(0xFFF43F5E),
-                            size: 20,
+                      // Shade for the label.
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            stops: [0.45, 1.0],
+                            colors: [Colors.transparent, Color(0xE6000000)],
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 10,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 32,
+                              height: 32,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                                ),
+                                border: Border.all(color: Colors.white, width: 2),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFFF007F).withValues(alpha: 0.6),
+                                    blurRadius: 10,
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'Create story',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );
           },
         );
       },
-    );
-  }
-
-  // Helper Widget for Neon Buttons (Refined)
-  Widget _buildNeonBtn(IconData icon, String label, Color neonColor) {
-    return Container(
-      height: 45,
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212), // Very Dark
-        borderRadius: BorderRadius.circular(50), // Perfect Pill/Stadium
-        border: Border.all(color: neonColor, width: 2.0),
-        boxShadow: [
-          BoxShadow(
-            color: neonColor, // Inner Glow (Tight)
-            blurRadius: 4,
-            spreadRadius: 0,
-          ),
-          BoxShadow(
-            color: neonColor.withValues(alpha: 0.5), // Outer Glow (Wide)
-            blurRadius: 16,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: neonColor, size: 20),
-          const SizedBox(width: 8),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 13,
-            ),
-          ),
-        ],
-      ),
     );
   }
 

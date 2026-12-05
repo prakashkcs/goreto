@@ -1184,7 +1184,7 @@ class _ReelsScreenState extends State<ReelsScreen>
                       right: 10,
                       bottom: navPad,
                       child: PostActionRail(
-                        gap: 14,
+                        gap: 12,
                         children: [
                           PostActionButton.like(
                             liked: _isReelLiked(reel),
@@ -1732,7 +1732,7 @@ class _ReelsScreenState extends State<ReelsScreen>
     final avatar = normalizeMediaUrl(rawAvatar,
         baseUrl: AppEnv.baseUrl, folder: 'profiles');
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: const EdgeInsets.all(2),
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(
@@ -1752,11 +1752,11 @@ class _ReelsScreenState extends State<ReelsScreen>
         children: [
           avatar.isNotEmpty
               ? CircleAvatar(
-                  radius: 16,
+                  radius: 12,
                   backgroundImage: CachedNetworkImageProvider(avatar),
                 )
               : const CircleAvatar(
-                  radius: 16,
+                  radius: 12,
                   backgroundColor: Color(0xFF7C3AED),
                   child: Icon(Icons.music_note, color: Colors.white, size: 14),
                 ),
@@ -1765,8 +1765,8 @@ class _ReelsScreenState extends State<ReelsScreen>
             bottom: -2,
             right: -2,
             child: Container(
-              width: 16,
-              height: 16,
+              width: 13,
+              height: 13,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: const LinearGradient(
@@ -1782,7 +1782,7 @@ class _ReelsScreenState extends State<ReelsScreen>
               child: const Icon(
                 Icons.music_note,
                 color: Colors.white,
-                size: 10,
+                size: 8,
               ),
             ),
           ),

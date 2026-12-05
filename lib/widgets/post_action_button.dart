@@ -137,8 +137,8 @@ class _PostActionButtonState extends State<PostActionButton>
             scale: _scale,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 220),
-              width: 42,
-              height: 42,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: active
@@ -159,7 +159,7 @@ class _PostActionButtonState extends State<PostActionButton>
                   if (active)
                     BoxShadow(
                       color: widget.activeGradient.first.withValues(alpha: 0.55),
-                      blurRadius: 14,
+                      blurRadius: 10,
                       spreadRadius: -1,
                     )
                   else if (ring != null)
@@ -172,18 +172,18 @@ class _PostActionButtonState extends State<PostActionButton>
               ),
               child: Icon(
                 widget.icon,
-                size: 22,
+                size: 18,
                 color: active ? Colors.white : widget.iconColor,
               ),
             ),
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 2),
           Text(
             widget.label,
             maxLines: 1,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 11,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
               shadows: [Shadow(color: Colors.black, blurRadius: 6)],
             ),
@@ -198,7 +198,7 @@ class _PostActionButtonState extends State<PostActionButton>
 class PostActionRail extends StatelessWidget {
   final List<Widget> children;
   final double gap;
-  const PostActionRail({super.key, required this.children, this.gap = 12});
+  const PostActionRail({super.key, required this.children, this.gap = 10});
 
   @override
   Widget build(BuildContext context) {

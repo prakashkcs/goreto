@@ -14,6 +14,7 @@ import 'package:love_vibe_pro/screens/chat/group_chat_list_tab.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 class ChatListScreen extends StatefulWidget {
@@ -760,10 +761,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
     );
   }
 
-  Widget _avatarPlaceholder() => Container(
-    width: 52, height: 52, color: const Color(0xFF2A2A2A),
-    child: const Icon(Icons.person, color: Colors.white38),
-  );
+  Widget _avatarPlaceholder() => const DefaultAvatar(size: 52);
 }
 
 class _MessageRequestsScreen extends StatelessWidget {
@@ -846,10 +844,7 @@ class _RequestItem extends StatelessWidget {
                       imageUrl: conv.otherUserAvatar!,
                       width: 52, height: 52, fit: BoxFit.cover,
                     )
-                  : Container(
-                      width: 52, height: 52, color: const Color(0xFF2A2A2A),
-                      child: const Icon(Icons.person, color: Colors.white38),
-                    ),
+                  : const DefaultAvatar(size: 52),
             ),
             const SizedBox(width: 12),
             Expanded(

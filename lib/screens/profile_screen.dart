@@ -1236,20 +1236,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Y of the small top icons (back, insights, eye, edit, logout): right
-  /// under the status bar, as high as is safe.
-  ///  * iPhone with Dynamic Island (inset ~59): the island is centred and the
-  ///    icons sit at the sides, so they can rise to just below the clock.
-  ///  * iPhone with a notch (inset ~47): a little less.
-  ///  * Android: the inset is exactly the status bar, so start right there.
+  /// Y of the small top icons (back, insights, eye, edit, logout).
+  /// On the Profile tab the home screen has already moved this page below the
+  /// status bar (and removes the top inset), so [top] is 0 there and the icons
+  /// sit at the very top of the cover. Elsewhere they sit right under the
+  /// status bar; iPhones with a notch / Dynamic Island report a tall inset
+  /// with room beside the cut-out, so the icons can rise into it.
   double _topIconsY(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
+    if (top <= 0) return 8;
     if (Platform.isIOS) {
       if (top > 50) return top - 16;
       if (top > 40) return top - 10;
-      return top + 2;
     }
-    return top + 2;
+    return top + 4;
   }
 
   /// Viewers (eye), Edit and Logout as small glass icons.

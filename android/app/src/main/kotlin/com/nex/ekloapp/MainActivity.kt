@@ -27,6 +27,8 @@ class MainActivity : FlutterActivity() {
         private const val CALL_CHANNEL     = "com.nex.ekloapp/call"
         private const val SPLASH_CHANNEL   = "com.nex.ekloapp/splash"
         private const val REFERRER_CHANNEL = "love_vibe/install_referrer"
+        private const val SYSTEM_UI_CHANNEL = "com.nex.ekloapp/system_ui"
+        private const val PREF_HIDE_NAV = "hide_nav_bar"
         var pendingCallIntent: Intent? = null
     }
 
@@ -46,6 +48,22 @@ class MainActivity : FlutterActivity() {
                     flutterReady = true
                 }
                 result.success(null)
+            }
+
+        // Settings > General > Hide navigation bar.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_UI_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getHideNavBar" -> result.success(hideNavPref())
+                    "setHideNavBar" -> {
+                        val hide = call.arguments as? Boolean ?: true
+                        getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+                            .edit().putBoolean(PREF_HIDE_NAV, hide).apply()
+                        hideNavigationBar()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
             }
 
         // FLAG_SECURE toggle for subscriber-only content.
@@ -189,7 +207,7 @@ class MainActivity : FlutterActivity() {
         // navigation bar back for good, hide it again. A swipe-revealed bar is
         // transient and not reported as visible, so it is left alone.
         ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
-            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars())) {
+            if (hideNavPref() && insets.isVisible(WindowInsetsCompat.Type.navigationBars())) {
                 v.post { hideNavigationBar() }
             }
             ViewCompat.onApplyWindowInsets(v, insets)
@@ -334,18 +352,26 @@ class MainActivity : FlutterActivity() {
 
     /**
      * Hides the Back / Home / Recents bar (or the gesture pill) while Goreto
-     * is open. The status bar stays. A swipe up from the bottom edge shows
+     * is open, unless turned off in Settings > General. The status bar stays. A swipe up from the bottom edge shows
      * the bar for a moment, so Back and Home are always reachable; it hides
      * again by itself.
      */
     private fun hideNavigationBar() {
         try {
             val controller = WindowCompat.getInsetsController(window, window.decorView)
+            if (!hideNavPref()) {
+                controller.show(WindowInsetsCompat.Type.navigationBars())
+                return
+            }
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } catch (_: Exception) {}
     }
+
+    /** Settings > General > Hide navigation bar (on by default). */
+    private fun hideNavPref(): Boolean =
+        getSharedPreferences("app_prefs", Context.MODE_PRIVATE).getBoolean(PREF_HIDE_NAV, true)
 
     /**
      * Runs the app at the screen's highest refresh rate (90 / 120 Hz on

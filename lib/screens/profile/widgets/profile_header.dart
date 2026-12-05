@@ -8,6 +8,7 @@ import 'package:love_vibe_pro/screens/match/proposals_screen.dart';
 import 'package:love_vibe_pro/screens/profile_screen.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/full_screen_photo_viewer.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/widgets/gifter_badge.dart';
 
 /// Profile header with cover photo, avatar, bio, and action buttons
@@ -707,6 +708,9 @@ class ProfileHeader extends StatelessWidget {
   }
 
   Widget _buildAvatar(String avatarUrl) {
+    if (avatarUrl.trim().isEmpty) {
+      return DefaultAvatar.of(size: 104, gender: profile.gender);
+    }
     return CircleAvatar(
       radius: 52,
       backgroundColor: const Color(0xFF1A1A1A),

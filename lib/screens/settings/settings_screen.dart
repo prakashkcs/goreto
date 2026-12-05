@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
-import 'package:gradient_borders/gradient_borders.dart';
 import 'package:love_vibe_pro/core/theme.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/kyc_status_controller.dart';
@@ -29,6 +28,9 @@ import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/video_call/beauty_filter.dart';
 import 'package:love_vibe_pro/screens/settings/beauty_filter_screen.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/services/system_ui_prefs.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
+import 'package:love_vibe_pro/models/user_profile.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -47,7 +49,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   String _kycStatus = 'not_submitted';
   double _walletBalance = 0.0;
   String _referralCode = '';
-
 
   void _onKycStatusChanged() async {
     if (_settingsStore == null) return;
@@ -83,6 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _loadSettings() async {
     _settingsStore = await SettingsStore.getInstance();
     BeautyFilter.load();
+    SystemUiPrefs.load();
 
     // Show screen immediately using locally-stored values — no network needed.
     final local = await Future.wait([
@@ -95,10 +97,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (mounted) {
       setState(() {
         _subscriptionStatus = local[0] as String;
-        _kycStatus          = local[1] as String;
-        _kycVerified        = local[2] as bool;
-        _walletBalance      = local[3] as double;
-        _referralCode       = local[4] as String;
+        _kycStatus = local[1] as String;
+        _kycVerified = local[2] as bool;
+        _walletBalance = local[3] as double;
+        _referralCode = local[4] as String;
         _isLoading = false;
       });
     }
@@ -136,9 +138,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) {
         setState(() {
           _subscriptionStatus = fresh[0] as String;
-          _kycStatus          = fresh[1] as String;
-          _kycVerified        = fresh[2] as bool;
-          _referralCode       = fresh[3] as String;
+          _kycStatus = fresh[1] as String;
+          _kycVerified = fresh[2] as bool;
+          _referralCode = fresh[3] as String;
         });
       }
     } catch (_) {}
@@ -188,7 +190,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           side: const BorderSide(color: Color(0xFFFF0055), width: 1.2),
         ),
         title: Text(
-          _monetizationDisabled ? 'Monetization turned off' : 'Monetization Locked',
+          _monetizationDisabled
+              ? 'Monetization turned off'
+              : 'Monetization Locked',
           style: const TextStyle(color: Colors.white),
         ),
         content: Text(
@@ -210,411 +214,465 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0A0A0A),
+      backgroundColor: const Color(0xFF0B0911),
       body: _isLoading
           ? const Center(
               child: CircularProgressIndicator(color: GalacticTheme.laserPink),
             )
-          : SafeArea(
-              child: CustomScrollView(
-                physics: const BouncingScrollPhysics(),
-                slivers: [
-                  // â”€â”€ Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                  SliverToBoxAdapter(child: _buildHeader()),
+          : Stack(
+              children: [
+                // Soft neon glow behind the header.
+                Positioned(
+                  top: -120,
+                  left: -60,
+                  right: -60,
+                  height: 300,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [
+                            const Color(0xFFD946EF).withValues(alpha: 0.18),
+                            Colors.transparent,
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  bottom: false,
+                  child: CustomScrollView(
+                    physics: const BouncingScrollPhysics(),
+                    slivers: [
+                      SliverToBoxAdapter(child: _buildHeader()),
+                      SliverToBoxAdapter(child: _buildProfileCard()),
 
-                  // â”€â”€ Account Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'Account',
-                      icon: Icons.person_outline,
-                      children: [
-                        _buildNavigationTile(
-                          icon: Icons.person,
-                          label: 'Profile Settings',
-                          subtitle: 'Edit your profile information',
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'General',
+                          icon: Icons.tune_rounded,
+                          color: const Color(0xFF06B6D4),
+                          children: [
+                            if (SystemUiPrefs.supported)
+                              _buildFxSwitch(
+                                SystemUiPrefs.hideNavBar,
+                                icon: Icons.fullscreen_rounded,
+                                title: 'Hide navigation bar',
+                                subtitle:
+                                    'Hide Back / Home / Recents while using Goreto. Swipe up to show.',
+                                color: const Color(0xFF8B5CF6),
+                                onChanged: SystemUiPrefs.setHideNavBar,
+                              ),
+                            _buildFxSwitch(
+                              FeedbackFx.soundOn,
+                              icon: Icons.music_note_rounded,
+                              title: 'Sound effects',
+                              subtitle:
+                                  'Soft sounds for likes, sends, gifts and taps',
+                              color: const Color(0xFF06B6D4),
+                            ),
+                            _buildFxSwitch(
+                              FeedbackFx.hapticsOn,
+                              icon: Icons.vibration_rounded,
+                              title: 'Vibration',
+                              subtitle: 'Light vibration when you tap and like',
+                              color: const Color(0xFFFF007F),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Account',
+                          icon: Icons.person_outline_rounded,
                           color: const Color(0xFFD946EF),
-                          // Open the Profile TAB (with bottom nav) — the latest
-                          // profile UI — instead of pushing a bare screen.
-                          onTap: () {
-                            if (HomeScreen.switchToProfileTab != null) {
-                              Navigator.popUntil(context, (r) => r.isFirst);
-                              HomeScreen.switchToProfileTab!();
-                            } else {
-                              Navigator.push(
+                          children: [
+                            _buildNavigationTile(
+                              icon: Icons.person,
+                              label: 'Profile Settings',
+                              subtitle: 'Edit your profile information',
+                              color: const Color(0xFFD946EF),
+                              // Open the Profile TAB (with bottom nav) — the latest
+                              // profile UI — instead of pushing a bare screen.
+                              onTap: () {
+                                if (HomeScreen.switchToProfileTab != null) {
+                                  Navigator.popUntil(context, (r) => r.isFirst);
+                                  HomeScreen.switchToProfileTab!();
+                                } else {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => const ProfileScreen(),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.alternate_email,
+                              label: 'Username',
+                              subtitle: 'Set your unique @username',
+                              color: const Color(0xFFD946EF),
+                              onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const ProfileScreen(),
+                                  builder: (_) => const UsernameScreen(),
                                 ),
-                              );
-                            }
-                          },
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.alternate_email,
-                          label: 'Username',
-                          subtitle: 'Set your unique @username',
-                          color: const Color(0xFFD946EF),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const UsernameScreen(),
+                              ),
                             ),
-                          ),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.security,
-                          label: 'Account Security',
-                          subtitle: 'Change email, password & sessions',
-                          color: const Color(0xFF06B6D4),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const AccountSecurityScreen(),
+                            _buildNavigationTile(
+                              icon: Icons.security,
+                              label: 'Account Security',
+                              subtitle: 'Change email, password & sessions',
+                              color: const Color(0xFF06B6D4),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const AccountSecurityScreen(),
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                        _buildNavigationTile(
-                          icon: Icons.lock_outline,
-                          label: 'Privacy Controls',
-                          subtitle: 'Manage your privacy settings',
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Privacy & Safety',
+                          icon: Icons.shield_outlined,
                           color: const Color(0xFFF97316),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const PrivacyControlsScreen(),
+                          children: [
+                            _buildNavigationTile(
+                              icon: Icons.lock_outline,
+                              label: 'Privacy Controls',
+                              subtitle: 'Manage your privacy settings',
+                              color: const Color(0xFFF97316),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const PrivacyControlsScreen(),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.block,
-                          label: 'Blocked Users',
-                          subtitle: 'Manage blocked accounts',
-                          color: const Color(0xFFEF4444),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const BlockedUsersScreen(),
+                            _buildNavigationTile(
+                              icon: Icons.block,
+                              label: 'Blocked Users',
+                              subtitle: 'Manage blocked accounts',
+                              color: const Color(0xFFEF4444),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const BlockedUsersScreen(),
+                                ),
+                              ),
                             ),
-                          ),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.location_off_rounded,
-                          label: 'Blocked Nearby Users',
-                          subtitle: 'Manage nearby alert blocks',
-                          color: const Color(0xFFFF6B35),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const NearbyBlockedScreen(),
+                            _buildNavigationTile(
+                              icon: Icons.location_off_rounded,
+                              label: 'Blocked Nearby Users',
+                              subtitle: 'Manage nearby alert blocks',
+                              color: const Color(0xFFFF6B35),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const NearbyBlockedScreen(),
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                        _buildNavigationTile(
-                          icon: Icons.pause_circle_outline,
-                          label: 'Deactivate Account',
-                          subtitle: 'Temporarily hide your account',
-                          color: const Color(0xFFFF9500),
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const DeactivateAccountScreen(),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Camera & Video',
+                          icon: Icons.videocam_outlined,
+                          color: const Color(0xFFD946EF),
+                          children: [
+                            _buildBeautyFilterTile(),
+                          ],
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Wallet & Earnings',
+                          icon: Icons.account_balance_wallet_outlined,
+                          color: const Color(0xFF22C55E),
+                          children: [
+                            _buildWalletBalanceCard(),
+                            _buildNavigationTile(
+                              icon: Icons.account_balance_wallet,
+                              label: 'Wallet',
+                              subtitle: 'Manage your funds',
+                              color: const Color(0xFF22C55E),
+                              onTap: () async {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const WalletScreen(),
+                                  ),
+                                );
+                                _loadSettings();
+                              },
                             ),
-                          ),
+                            _buildStatusCard(
+                              title: 'Subscription Status',
+                              status: _monetizationDisabled
+                                  ? 'Disabled by admin'
+                                  : !_kycVerified
+                                      ? 'KYC Required'
+                                      : _subscriptionStatus == 'active'
+                                          ? 'Active'
+                                          : 'Inactive',
+                              isActive: _monetizationOpen,
+                              isWarning: !_monetizationOpen,
+                              icon: Icons.workspace_premium,
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.manage_accounts,
+                              label: 'Manage Subscription Plans',
+                              subtitle: _lockedSubtitle(
+                                  'Create plans for subscriber-only content'),
+                              color: const Color(0xFFD946EF),
+                              isLocked: !_monetizationOpen,
+                              onTap: () => _openMonetization(
+                                'Subscription Plans',
+                                () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const ManagePlansScreen(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.star,
+                              label: 'Active Subscriber',
+                              subtitle: _lockedSubtitle(
+                                  'View your current subscribers'),
+                              color: const Color(0xFFFFD700),
+                              isLocked: !_monetizationOpen,
+                              onTap: () => _openMonetization(
+                                'Active Subscriber',
+                                () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) =>
+                                        const ActiveSubscribersScreen(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            _buildNavigationTile(
+                              icon:
+                                  null, // Signals _buildNavigationTile to use CoinIcon or similar
+                              label: 'Chat Time Packages',
+                              subtitle:
+                                  _lockedSubtitle('Manage your time packages'),
+                              color: const Color(0xFF22C55E),
+                              isLocked: !_monetizationOpen,
+                              onTap: () => _openMonetization(
+                                'Chat Time Packages',
+                                () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) =>
+                                          const PayPerMinuteScreen(),
+                                    ),
+                                  );
+                                  _loadSettings();
+                                },
+                              ),
+                            ),
+                            _buildKycStatusCard(),
+                            _buildNavigationTile(
+                              icon: Icons.upload_file,
+                              label: 'Complete KYC',
+                              subtitle: _getKycSubtitle(),
+                              color: _getKycColor(),
+                              onTap: () async {
+                                await Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const KycScreen(),
+                                  ),
+                                );
+                                _loadSettings();
+                              },
+                            ),
+                          ],
                         ),
-                        _buildNavigationTile(
-                          icon: Icons.delete_forever,
-                          label: 'Delete Account',
-                          subtitle: 'Permanently delete your account',
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Help & Legal',
+                          icon: Icons.help_outline_rounded,
+                          color: const Color(0xFF06B6D4),
+                          children: [
+                            _buildNavigationTile(
+                              icon: Icons.flag_outlined,
+                              label: 'Report a Problem',
+                              subtitle: 'Report bugs, abuse or concerns',
+                              color: const Color(0xFFFF007F),
+                              onTap: () => _showSystemReportSheet(),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.info_outline,
+                              label: 'About',
+                              subtitle: 'App version and info',
+                              color: const Color(0xFF06B6D4),
+                              onTap: () => _showAboutDialog(),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.description_outlined,
+                              label: 'Terms of Service',
+                              subtitle: 'Read our terms',
+                              color: const Color(0xFFF97316),
+                              onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) =>
+                                          const LegalScreen(type: 'terms'))),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.privacy_tip_outlined,
+                              label: 'Privacy Policy',
+                              subtitle: 'Read our privacy policy',
+                              color: const Color(0xFF22C55E),
+                              onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) =>
+                                          const LegalScreen(type: 'privacy'))),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.gavel_outlined,
+                              label: 'Community & Content Policy',
+                              subtitle: 'What is and isn\'t allowed',
+                              color: const Color(0xFF8B5CF6),
+                              onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => const LegalScreen(
+                                          type: 'content_policy'))),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.child_care_outlined,
+                              label: 'Child Safety Standards',
+                              subtitle: 'Our zero-tolerance CSAE policy',
+                              color: const Color(0xFF06B6D4),
+                              onTap: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => const LegalScreen(
+                                          type: 'child_safety'))),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SliverToBoxAdapter(
+                        child: _buildSection(
+                          title: 'Danger zone',
+                          icon: Icons.warning_amber_rounded,
                           color: const Color(0xFFFF0055),
-                          isDestructive: true,
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => const DeleteAccountScreen(),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // â”€â”€ Subscription & Monetization Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'Subscription & Monetization',
-                      icon: Icons.diamond_outlined,
-                      children: [
-                        // Subscription status card
-                        _buildStatusCard(
-                          title: 'Subscription Status',
-                          status: _monetizationDisabled
-                              ? 'Disabled by admin'
-                              : !_kycVerified
-                                  ? 'KYC Required'
-                                  : _subscriptionStatus == 'active'
-                                      ? 'Active'
-                                      : 'Inactive',
-                          isActive: _monetizationOpen,
-                          isWarning: !_monetizationOpen,
-                          icon: Icons.workspace_premium,
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.manage_accounts,
-                          label: 'Manage Subscription Plans',
-                          subtitle: _lockedSubtitle(
-                              'Create plans for subscriber-only content'),
-                          color: const Color(0xFFD946EF),
-                          isLocked: !_monetizationOpen,
-                          onTap: () => _openMonetization(
-                            'Subscription Plans',
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ManagePlansScreen(),
-                              ),
-                            ),
-                          ),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.star,
-                          label: 'Active Subscriber',
-                          subtitle:
-                              _lockedSubtitle('View your current subscribers'),
-                          color: const Color(0xFFFFD700),
-                          isLocked: !_monetizationOpen,
-                          onTap: () => _openMonetization(
-                            'Active Subscriber',
-                            () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const ActiveSubscribersScreen(),
-                              ),
-                            ),
-                          ),
-                        ),
-                        _buildNavigationTile(
-                          icon:
-                              null, // Signals _buildNavigationTile to use CoinIcon or similar
-                          label: 'Chat Time Packages',
-                          subtitle: _lockedSubtitle('Manage your time packages'),
-                          color: const Color(0xFF22C55E),
-                          isLocked: !_monetizationOpen,
-                          onTap: () => _openMonetization(
-                            'Chat Time Packages',
-                            () async {
-                              await Navigator.push(
+                          children: [
+                            _buildNavigationTile(
+                              icon: Icons.pause_circle_outline,
+                              label: 'Deactivate Account',
+                              subtitle: 'Temporarily hide your account',
+                              color: const Color(0xFFFF9500),
+                              onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) => const PayPerMinuteScreen(),
+                                  builder: (_) =>
+                                      const DeactivateAccountScreen(),
                                 ),
-                              );
-                              _loadSettings();
-                            },
+                              ),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.delete_forever,
+                              label: 'Delete Account',
+                              subtitle: 'Permanently delete your account',
+                              color: const Color(0xFFFF0055),
+                              isDestructive: true,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const DeleteAccountScreen(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      // Version + bottom room
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(0, 6, 0, 40),
+                          child: Center(
+                            child: Text(
+                              'Goreto',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.25),
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-
-                  // â”€â”€ KYC Verification Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'KYC Verification',
-                      icon: Icons.verified_user_outlined,
-                      children: [
-                        _buildKycStatusCard(),
-                        _buildNavigationTile(
-                          icon: Icons.upload_file,
-                          label: 'Complete KYC',
-                          subtitle: _getKycSubtitle(),
-                          color: _getKycColor(),
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const KycScreen(),
-                              ),
-                            );
-                            _loadSettings();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // â”€â”€ Wallet Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                  // Camera & video: one switch for the beauty filter everywhere
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'Camera & Video',
-                      icon: Icons.videocam_outlined,
-                      children: [_buildBeautyFilterTile()],
-                    ),
-                  ),
-
-                  // Sounds & vibration: small UI sounds and light haptics
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'Sounds & Vibration',
-                      icon: Icons.graphic_eq_rounded,
-                      children: [
-                        _buildFxSwitch(
-                          FeedbackFx.soundOn,
-                          icon: Icons.music_note_rounded,
-                          title: 'Sound effects',
-                          subtitle: 'Soft sounds for likes, sends, gifts and taps',
-                          color: const Color(0xFF06B6D4),
-                        ),
-                        _buildFxSwitch(
-                          FeedbackFx.hapticsOn,
-                          icon: Icons.vibration_rounded,
-                          title: 'Vibration',
-                          subtitle: 'Light vibration when you tap and like',
-                          color: const Color(0xFFFF007F),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'Wallet',
-                      icon: Icons.account_balance_wallet_outlined,
-                      children: [
-                        _buildWalletBalanceCard(),
-                        _buildNavigationTile(
-                          icon: Icons.account_balance_wallet,
-                          label: 'Wallet',
-                          subtitle: 'Manage your funds',
-                          color: const Color(0xFF22C55E),
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const WalletScreen(),
-                              ),
-                            );
-                            _loadSettings();
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // â”€â”€ App Section â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-                  SliverToBoxAdapter(
-                    child: _buildSection(
-                      title: 'App',
-                      icon: Icons.settings_outlined,
-                      children: [
-                        _buildNavigationTile(
-                          icon: Icons.info_outline,
-                          label: 'About',
-                          subtitle: 'App version and info',
-                          color: const Color(0xFF06B6D4),
-                          onTap: () => _showAboutDialog(),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.description_outlined,
-                          label: 'Terms of Service',
-                          subtitle: 'Read our terms',
-                          color: const Color(0xFFF97316),
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const LegalScreen(type: 'terms'))),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.privacy_tip_outlined,
-                          label: 'Privacy Policy',
-                          subtitle: 'Read our privacy policy',
-                          color: const Color(0xFF22C55E),
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const LegalScreen(type: 'privacy'))),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.gavel_outlined,
-                          label: 'Community & Content Policy',
-                          subtitle: 'What is and isn\'t allowed',
-                          color: const Color(0xFF8B5CF6),
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const LegalScreen(
-                                      type: 'content_policy'))),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.child_care_outlined,
-                          label: 'Child Safety Standards',
-                          subtitle: 'Our zero-tolerance CSAE policy',
-                          color: const Color(0xFF06B6D4),
-                          onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const LegalScreen(type: 'child_safety'))),
-                        ),
-                        _buildNavigationTile(
-                          icon: Icons.flag_outlined,
-                          label: 'Report a Problem',
-                          subtitle: 'Report bugs, abuse or concerns',
-                          color: const Color(0xFFFF007F),
-                          onTap: () => _showSystemReportSheet(),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Bottom padding
-                  const SliverToBoxAdapter(child: SizedBox(height: 40)),
-                ],
-              ),
+                ),
+              ],
             ),
     );
   }
 
+  void _openProfile() {
+    FeedbackFx.play(Fx.tap);
+    if (HomeScreen.switchToProfileTab != null) {
+      Navigator.popUntil(context, (r) => r.isFirst);
+      HomeScreen.switchToProfileTab!();
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const ProfileScreen()),
+      );
+    }
+  }
+
   Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       child: Row(
         children: [
           GestureDetector(
-            onTap: () => Navigator.pop(context),
+            onTap: () {
+              FeedbackFx.play(Fx.close);
+              Navigator.pop(context);
+            },
             child: Container(
-              width: 44,
-              height: 44,
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: const Color(0xFF1A1A1A),
+                color: Colors.white.withValues(alpha: 0.06),
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: GalacticTheme.laserPink.withValues(alpha: 0.5),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: GalacticTheme.laserPink.withValues(alpha: 0.2),
-                    blurRadius: 8,
-                  ),
-                ],
+                border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
               ),
-              child: const Icon(
-                Icons.arrow_back,
-                color: Colors.white,
-                size: 22,
-              ),
+              child: const Icon(Icons.arrow_back_ios_new_rounded,
+                  color: Colors.white, size: 17),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           const Text(
             'Settings',
             style: TextStyle(
               color: Colors.white,
-              fontSize: 26,
-              fontWeight: FontWeight.bold,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.2,
             ),
           ),
         ],
@@ -622,87 +680,207 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  /// Who is signed in, with a way to their profile.
+  Widget _buildProfileCard() {
+    final ps = ProfileService.instance;
+    return ValueListenableBuilder<UserProfile?>(
+      valueListenable: ps.currentProfileNotifier,
+      builder: (context, current, _) {
+        return FutureBuilder<UserProfile?>(
+          future: current == null ? ps.getCachedOrFetchCurrentUser() : null,
+          builder: (context, snap) {
+            final p = current ?? snap.data;
+            final name =
+                (p?.name ?? '').trim().isEmpty ? 'Your profile' : p!.name;
+            final handle = (p?.username ?? '').trim();
+            final photo = (p?.avatar.isNotEmpty == true)
+                ? p!.avatar
+                : (p?.profilePicUrl ?? '');
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+              child: GestureDetector(
+                onTap: _openProfile,
+                child: Container(
+                  padding: const EdgeInsets.all(1),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    gradient: LinearGradient(colors: [
+                      const Color(0xFFFF007F).withValues(alpha: 0.6),
+                      const Color(0xFF06B6D4).withValues(alpha: 0.5),
+                    ]),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF15111F),
+                      borderRadius: BorderRadius.circular(19),
+                    ),
+                    child: Row(
+                      children: [
+                        ProfileAvatar(url: photo, size: 52, gender: p?.gender),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800)),
+                              const SizedBox(height: 3),
+                              Text(
+                                  handle.isNotEmpty
+                                      ? '@$handle'
+                                      : 'View and edit your profile',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.5),
+                                      fontSize: 12.5)),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                            ),
+                          ),
+                          child: const Text('Profile',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// A category: small coloured label, then one rounded card holding its
+  /// rows with thin dividers between them.
   Widget _buildSection({
     required String title,
     required IconData icon,
     required List<Widget> children,
+    Color color = const Color(0xFFD946EF),
   }) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      decoration: BoxDecoration(
-        color: const Color(0xFF121212),
-        borderRadius: BorderRadius.circular(20),
-        border: const GradientBoxBorder(
-          gradient: LinearGradient(
-            colors: [Color(0xFFD946EF), Color(0xFF06B6D4)],
-          ),
-          width: 1,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFFD946EF).withValues(alpha: 0.1),
-            blurRadius: 20,
-            spreadRadius: 2,
-          ),
-        ],
-      ),
+    final items = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      if (i > 0 &&
+          children[i - 1] is _SettingsRow &&
+          children[i] is _SettingsRow) {
+        items.add(Padding(
+          padding: const EdgeInsets.only(left: 62),
+          child:
+              Container(height: 1, color: Colors.white.withValues(alpha: 0.05)),
+        ));
+      }
+      items.add(children[i]);
+    }
+    final danger = title.toLowerCase().contains('danger');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Section Header
-          Container(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: GalacticTheme.laserPink.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: GalacticTheme.laserPink.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Icon(icon, color: GalacticTheme.laserPink, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.5,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                Icon(icon, color: color, size: 15),
+                const SizedBox(width: 7),
+                Text(
+                  title.toUpperCase(),
+                  style: TextStyle(
+                    color: color.withValues(alpha: 0.9),
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.3,
                   ),
                 ),
               ],
             ),
           ),
-          // Divider
           Container(
-            margin: const EdgeInsets.symmetric(horizontal: 20),
-            height: 1,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  Color(0xFFD946EF),
-                  Colors.transparent,
-                ],
+            decoration: BoxDecoration(
+              color: const Color(0xFF15111F),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: danger
+                    ? const Color(0xFFFF0055).withValues(alpha: 0.22)
+                    : Colors.white.withValues(alpha: 0.06),
+              ),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(children: items),
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          // Children
-          ...children,
         ],
       ),
     );
   }
+
+  /// Rounded-square icon used at the start of every row.
+  Widget _rowIcon(Widget icon, Color color) => Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              color.withValues(alpha: 0.30),
+              color.withValues(alpha: 0.12)
+            ],
+          ),
+          border: Border.all(color: color.withValues(alpha: 0.25)),
+        ),
+        alignment: Alignment.center,
+        child: icon,
+      );
+
+  Widget _rowTexts(String title, String subtitle,
+          {Color titleColor = Colors.white, Color? subColor}) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: titleColor,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600)),
+          const SizedBox(height: 2),
+          Text(subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  color: subColor ?? Colors.white.withValues(alpha: 0.45),
+                  fontSize: 12)),
+        ],
+      );
 
   Widget _buildFxSwitch(
     ValueNotifier<bool> value, {
@@ -710,83 +888,134 @@ class _SettingsScreenState extends State<SettingsScreen> {
     required String title,
     required String subtitle,
     required Color color,
+    ValueChanged<bool>? onChanged,
   }) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: value,
-      builder: (_, on, __) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.15)),
-        ),
-        child: SwitchListTile(
-          value: on,
-          onChanged: (v) {
-            value.value = v;
-            if (v) FeedbackFx.play(Fx.toggle);
+    return _SettingsRow(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: value,
+        builder: (_, on, __) => InkWell(
+          onTap: () {
+            final v = !on;
+            if (onChanged != null) {
+              onChanged(v);
+            } else {
+              value.value = v;
+            }
+            FeedbackFx.play(Fx.toggle);
           },
-          activeThumbColor: Colors.white,
-          activeTrackColor: color,
-          secondary: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-              border: Border.all(color: color.withValues(alpha: 0.3)),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+            child: Row(
+              children: [
+                _rowIcon(Icon(icon, color: color, size: 18), color),
+                const SizedBox(width: 14),
+                Expanded(child: _rowTexts(title, subtitle)),
+                Transform.scale(
+                  scale: 0.85,
+                  child: Switch(
+                    value: on,
+                    onChanged: (v) {
+                      if (onChanged != null) {
+                        onChanged(v);
+                      } else {
+                        value.value = v;
+                      }
+                      FeedbackFx.play(Fx.toggle);
+                    },
+                    activeThumbColor: Colors.white,
+                    activeTrackColor: color,
+                  ),
+                ),
+              ],
             ),
-            child: Icon(icon, color: color, size: 20),
           ),
-          title: Text(title,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
-          subtitle: Text(subtitle,
-              style: const TextStyle(color: Colors.white54, fontSize: 12)),
         ),
       ),
     );
   }
 
-  /// Beauty filter: switch here, tap to adjust it with a live preview
-  /// (camera, reels, photos, live streams and video calls).
+  /// Beauty filter: switch, plus a clear "Adjust" row that opens the live
+  /// preview screen (camera, reels, photos, live streams and video calls).
   Widget _buildBeautyFilterTile() {
     const color = Color(0xFFD946EF);
-    return ValueListenableBuilder<bool>(
-      valueListenable: BeautyFilter.enabled,
-      builder: (_, on, __) => Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: color.withValues(alpha: 0.15)),
-        ),
-        child: ListTile(
-          onTap: () {
-            _hapticFeedback();
-            Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const BeautyFilterScreen()));
-          },
-          trailing: Switch(
-            value: on,
-            onChanged: (_) {
-              _hapticFeedback();
-              BeautyFilter.toggle();
-            },
-            activeThumbColor: Colors.white,
-            activeTrackColor: color,
-          ),
-          leading: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-              border: Border.all(color: color.withValues(alpha: 0.3)),
+    void openAdjust() {
+      FeedbackFx.play(Fx.open);
+      Navigator.push(context,
+          MaterialPageRoute(builder: (_) => const BeautyFilterScreen()));
+    }
+
+    return _SettingsRow(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: BeautyFilter.enabled,
+        builder: (_, on, __) => Column(
+          children: [
+            InkWell(
+              onTap: openAdjust,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 8, 6),
+                child: Row(
+                  children: [
+                    _rowIcon(
+                        Icon(
+                            on
+                                ? Icons.face_retouching_natural
+                                : Icons.face_retouching_off,
+                            color: color,
+                            size: 18),
+                        color),
+                    const SizedBox(width: 14),
+                    Expanded(
+                        child: _rowTexts('Beauty filter',
+                            'Camera, reels, live and video calls')),
+                    Transform.scale(
+                      scale: 0.85,
+                      child: Switch(
+                        value: on,
+                        onChanged: (_) {
+                          FeedbackFx.play(Fx.toggle);
+                          BeautyFilter.toggle();
+                        },
+                        activeThumbColor: Colors.white,
+                        activeTrackColor: color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            child: Icon(on ? Icons.face_retouching_natural : Icons.face_retouching_off, color: color, size: 20),
-          ),
-          title: const Text('Beauty filter',
-              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
-          subtitle: const Text('Tap to adjust with live camera preview',
-              style: TextStyle(color: Colors.white54, fontSize: 12)),
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: openAdjust,
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(62, 0, 14, 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  gradient: LinearGradient(colors: [
+                    const Color(0xFFFF007F).withValues(alpha: 0.18),
+                    color.withValues(alpha: 0.10),
+                  ]),
+                  border: Border.all(color: color.withValues(alpha: 0.35)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.tune_rounded, color: color, size: 16),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text('Adjust filter  ·  live preview',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600)),
+                    ),
+                    Icon(Icons.chevron_right_rounded,
+                        color: Colors.white70, size: 19),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -801,79 +1030,45 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool isLocked = false,
     required VoidCallback onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: isLocked
-            ? Colors.grey.withValues(alpha: 0.05)
-            : (isDestructive
-                ? Colors.red.withValues(alpha: 0.05)
-                : color.withValues(alpha: 0.05)),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: isLocked
-              ? Colors.white10
-              : (isDestructive
-                  ? Colors.red.withValues(alpha: 0.3)
-                  : color.withValues(alpha: 0.15)),
-        ),
-      ),
-      child: ListTile(
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: isLocked
-                ? Colors.grey.withValues(alpha: 0.1)
-                : (isDestructive
-                    ? Colors.red.withValues(alpha: 0.15)
-                    : color.withValues(alpha: 0.15)),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isLocked
-                  ? Colors.white12
-                  : (isDestructive
-                      ? Colors.red.withValues(alpha: 0.3)
-                      : color.withValues(alpha: 0.3)),
-            ),
-          ),
-          child: isLocked
-              ? const Icon(Icons.lock, color: Colors.grey, size: 20)
-              : (icon == null
-                  ? CoinIcon(
-                      size: 20, color: isDestructive ? Colors.red : color)
-                  : Icon(icon,
-                      color: isDestructive ? Colors.red : color, size: 20)),
-        ),
-        title: Text(
-          label,
-          style: TextStyle(
-            color: isLocked
-                ? Colors.grey
-                : (isDestructive ? Colors.red : Colors.white),
-            fontWeight: FontWeight.w500,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        subtitle: Text(
-          isLocked ? 'KYC required' : subtitle,
-          style: TextStyle(
-            color:
-                isLocked ? Colors.grey.withValues(alpha: 0.5) : Colors.white54,
-            fontSize: 12,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: Icon(
-          Icons.chevron_right,
-          color: isLocked ? Colors.grey.withValues(alpha: 0.3) : Colors.white30,
-          size: 20,
-        ),
+    final c = isLocked
+        ? Colors.grey
+        : (isDestructive ? const Color(0xFFFF3B5C) : color);
+    final Widget glyph = isLocked
+        ? const Icon(Icons.lock_rounded, color: Colors.grey, size: 17)
+        : (icon == null
+            ? CoinIcon(size: 18, color: c)
+            : Icon(icon, color: c, size: 18));
+    return _SettingsRow(
+      child: InkWell(
         onTap: () {
           _hapticFeedback();
           onTap();
         },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+          child: Row(
+            children: [
+              _rowIcon(glyph, c),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _rowTexts(
+                  label,
+                  subtitle,
+                  titleColor: isLocked
+                      ? Colors.grey
+                      : (isDestructive
+                          ? const Color(0xFFFF3B5C)
+                          : Colors.white),
+                  subColor:
+                      isLocked ? Colors.grey.withValues(alpha: 0.6) : null,
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded,
+                  color: Colors.white.withValues(alpha: isLocked ? 0.15 : 0.3),
+                  size: 20),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1190,11 +1385,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: const [
-                      Icon(Icons.check_circle_rounded, color: Color(0xFF34D399), size: 56),
+                      Icon(Icons.check_circle_rounded,
+                          color: Color(0xFF34D399), size: 56),
                       SizedBox(height: 14),
-                      Text('Report submitted', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                      Text('Report submitted',
+                          style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold)),
                       SizedBox(height: 8),
-                      Text('Our team will review it shortly. Thank you!', style: TextStyle(color: Colors.white54, fontSize: 13), textAlign: TextAlign.center),
+                      Text('Our team will review it shortly. Thank you!',
+                          style: TextStyle(color: Colors.white54, fontSize: 13),
+                          textAlign: TextAlign.center),
                       SizedBox(height: 24),
                     ],
                   )
@@ -1204,43 +1406,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Row(children: [
-                          const Icon(Icons.flag_rounded, color: Color(0xFFFF007F), size: 22),
+                          const Icon(Icons.flag_rounded,
+                              color: Color(0xFFFF007F), size: 22),
                           const SizedBox(width: 10),
-                          const Text('Report a Problem', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                          const Text('Report a Problem',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800)),
                           const Spacer(),
-                          GestureDetector(onTap: () => Navigator.pop(ctx), child: const Icon(Icons.close, color: Colors.white54)),
+                          GestureDetector(
+                              onTap: () => Navigator.pop(ctx),
+                              child: const Icon(Icons.close,
+                                  color: Colors.white54)),
                         ]),
                         const SizedBox(height: 18),
                         // Reason chips
-                        Wrap(spacing: 8, runSpacing: 8, children: reasons.map((r) {
-                          final sel = r == selectedReason;
-                          return GestureDetector(
-                            onTap: () => setState(() => selectedReason = r),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: sel ? const Color(0xFFFF007F).withValues(alpha: 0.2) : Colors.white.withValues(alpha: 0.06),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: sel ? const Color(0xFFFF007F) : Colors.white24),
-                              ),
-                              child: Text(r, style: TextStyle(color: sel ? const Color(0xFFFF007F) : Colors.white70, fontSize: 13, fontWeight: sel ? FontWeight.w600 : FontWeight.normal)),
-                            ),
-                          );
-                        }).toList()),
+                        Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: reasons.map((r) {
+                              final sel = r == selectedReason;
+                              return GestureDetector(
+                                onTap: () => setState(() => selectedReason = r),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 8),
+                                  decoration: BoxDecoration(
+                                    color: sel
+                                        ? const Color(0xFFFF007F)
+                                            .withValues(alpha: 0.2)
+                                        : Colors.white.withValues(alpha: 0.06),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                        color: sel
+                                            ? const Color(0xFFFF007F)
+                                            : Colors.white24),
+                                  ),
+                                  child: Text(r,
+                                      style: TextStyle(
+                                          color: sel
+                                              ? const Color(0xFFFF007F)
+                                              : Colors.white70,
+                                          fontSize: 13,
+                                          fontWeight: sel
+                                              ? FontWeight.w600
+                                              : FontWeight.normal)),
+                                ),
+                              );
+                            }).toList()),
                         const SizedBox(height: 16),
                         // Details field
                         TextField(
                           controller: detailsCtrl,
                           maxLines: 4,
                           maxLength: 500,
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 14),
                           decoration: InputDecoration(
                             hintText: 'Describe the problem in detail...',
                             hintStyle: const TextStyle(color: Colors.white38),
                             filled: true,
                             fillColor: Colors.white.withValues(alpha: 0.05),
-                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
-                            counterStyle: const TextStyle(color: Colors.white38, fontSize: 11),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                borderSide: BorderSide.none),
+                            counterStyle: const TextStyle(
+                                color: Colors.white38, fontSize: 11),
                             contentPadding: const EdgeInsets.all(14),
                           ),
                         ),
@@ -1249,27 +1481,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         GestureDetector(
                           onTap: () async {
                             final picker = ImagePicker();
-                            final picked = await picker.pickImage(source: ImageSource.gallery, imageQuality: 70);
-                            if (picked != null) setState(() => attachedImage = File(picked.path));
+                            final picked = await picker.pickImage(
+                                source: ImageSource.gallery, imageQuality: 70);
+                            if (picked != null)
+                              setState(() => attachedImage = File(picked.path));
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 10),
                             decoration: BoxDecoration(
                               color: Colors.white.withValues(alpha: 0.05),
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: attachedImage != null ? const Color(0xFFFF007F) : Colors.white24),
+                              border: Border.all(
+                                  color: attachedImage != null
+                                      ? const Color(0xFFFF007F)
+                                      : Colors.white24),
                             ),
                             child: Row(children: [
-                              Icon(attachedImage != null ? Icons.image_rounded : Icons.attach_file_rounded,
-                                  color: attachedImage != null ? const Color(0xFFFF007F) : Colors.white54, size: 18),
+                              Icon(
+                                  attachedImage != null
+                                      ? Icons.image_rounded
+                                      : Icons.attach_file_rounded,
+                                  color: attachedImage != null
+                                      ? const Color(0xFFFF007F)
+                                      : Colors.white54,
+                                  size: 18),
                               const SizedBox(width: 10),
-                              Expanded(child: Text(
-                                attachedImage != null ? attachedImage!.path.split('/').last : 'Attach screenshot (optional)',
-                                style: TextStyle(color: attachedImage != null ? const Color(0xFFFF007F) : Colors.white54, fontSize: 13),
+                              Expanded(
+                                  child: Text(
+                                attachedImage != null
+                                    ? attachedImage!.path.split('/').last
+                                    : 'Attach screenshot (optional)',
+                                style: TextStyle(
+                                    color: attachedImage != null
+                                        ? const Color(0xFFFF007F)
+                                        : Colors.white54,
+                                    fontSize: 13),
                                 overflow: TextOverflow.ellipsis,
                               )),
                               if (attachedImage != null)
-                                GestureDetector(onTap: () => setState(() => attachedImage = null), child: const Icon(Icons.close, color: Colors.white38, size: 16)),
+                                GestureDetector(
+                                    onTap: () =>
+                                        setState(() => attachedImage = null),
+                                    child: const Icon(Icons.close,
+                                        color: Colors.white38, size: 16)),
                             ]),
                           ),
                         ),
@@ -1281,33 +1536,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               backgroundColor: const Color(0xFFFF007F),
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 15),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14)),
                             ),
-                            onPressed: submitting ? null : () async {
-                              if (detailsCtrl.text.trim().isEmpty) {
-                                if (ctx.mounted) ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content: Text('Please describe the problem')));
-                                return;
-                              }
-                              setState(() => submitting = true);
-                              try {
-                                await ApiService().reportSystem(
-                                  reason: selectedReason,
-                                  details: detailsCtrl.text.trim(),
-                                  imagePath: attachedImage?.path,
-                                );
-                                if (!ctx.mounted) return;
-                                setState(() { submitted = true; submitting = false; });
-                                await Future.delayed(const Duration(seconds: 2));
-                                if (ctx.mounted) Navigator.pop(ctx);
-                              } catch (e) {
-                                if (!ctx.mounted) return;
-                                setState(() => submitting = false);
-                                ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content: Text('Failed: $e')));
-                              }
-                            },
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    if (detailsCtrl.text.trim().isEmpty) {
+                                      if (ctx.mounted)
+                                        ScaffoldMessenger.of(ctx).showSnackBar(
+                                            const SnackBar(
+                                                content: Text(
+                                                    'Please describe the problem')));
+                                      return;
+                                    }
+                                    setState(() => submitting = true);
+                                    try {
+                                      await ApiService().reportSystem(
+                                        reason: selectedReason,
+                                        details: detailsCtrl.text.trim(),
+                                        imagePath: attachedImage?.path,
+                                      );
+                                      if (!ctx.mounted) return;
+                                      setState(() {
+                                        submitted = true;
+                                        submitting = false;
+                                      });
+                                      await Future.delayed(
+                                          const Duration(seconds: 2));
+                                      if (ctx.mounted) Navigator.pop(ctx);
+                                    } catch (e) {
+                                      if (!ctx.mounted) return;
+                                      setState(() => submitting = false);
+                                      ScaffoldMessenger.of(ctx).showSnackBar(
+                                          SnackBar(
+                                              content: Text('Failed: $e')));
+                                    }
+                                  },
                             child: submitting
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                : const Text('Submit Report', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2, color: Colors.white))
+                                : const Text('Submit Report',
+                                    style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 16)),
                           ),
                         ),
                       ],
@@ -1365,4 +1640,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return 'English';
     }
   }
+}
+
+/// Marks a normal settings row so its section draws a divider between rows
+/// (and not around status / wallet cards).
+class _SettingsRow extends StatelessWidget {
+  final Widget child;
+  const _SettingsRow({required this.child});
+
+  @override
+  Widget build(BuildContext context) =>
+      Material(type: MaterialType.transparency, child: child);
 }
