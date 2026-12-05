@@ -36,6 +36,7 @@ import 'package:video_player/video_player.dart';
 import 'package:chewie/chewie.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/widgets/guest_gate.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -505,7 +506,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _hapticFeedback() {}
+  void _hapticFeedback() => FeedbackFx.play(Fx.send);
 
   // Typing indicator: send while user is typing, clear 2s after they stop
   Timer? _myTypingTimer;

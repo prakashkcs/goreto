@@ -25,6 +25,7 @@ import 'package:love_vibe_pro/screens/chat/group_ui.dart';
 import 'package:love_vibe_pro/services/group_chat_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/user_preview_sheet.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -297,6 +298,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     }
     if (!_canSendNow()) return;
 
+    FeedbackFx.play(Fx.send);
     setState(() => _isSending = true);
     _msgController.clear();
     final r = await _service.sendMessage(_group.id, text);

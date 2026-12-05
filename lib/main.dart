@@ -23,6 +23,7 @@ import 'package:love_vibe_pro/services/usage_tracker.dart';
 import 'package:love_vibe_pro/services/connectivity_service.dart';
 import 'package:love_vibe_pro/widgets/network_gate.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -57,6 +58,9 @@ void main() {
       );
 
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+
+      // UI sounds + light vibrations (Settings > Sounds & Vibration).
+      FeedbackFx.init();
 
       // One iOS audio session that mixes with video (no stutter / lag).
       FastAudio.configureSession();

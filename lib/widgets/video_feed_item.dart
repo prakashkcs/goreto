@@ -6,6 +6,7 @@ import 'package:love_vibe_pro/services/thumbnail_cache.dart';
 import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 import 'package:love_vibe_pro/widgets/repost_people_sheet.dart';
 import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
+import 'package:love_vibe_pro/widgets/post_action_button.dart';
 import 'package:love_vibe_pro/widgets/neon_subscribe_button.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
@@ -30,6 +31,7 @@ import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/analytics_service.dart';
 import 'package:love_vibe_pro/screens/insights/post_insights_sheet.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
 class VideoFeedItem extends StatefulWidget {
@@ -89,13 +91,6 @@ class _VideoFeedItemState extends State<VideoFeedItem>
   );
 
 
-
-  static const _kActionLabelStyle = TextStyle(
-    color: Colors.white,
-    fontWeight: FontWeight.w600,
-    fontSize: 11,
-    shadows: [Shadow(color: Colors.black, blurRadius: 6)],
-  );
 
   // ────────────────────────────────────────────────────────────────────────
 
@@ -399,6 +394,7 @@ class _VideoFeedItemState extends State<VideoFeedItem>
   Future<void> _handleDoubleTap() async {
     if (_guestBlocked('like posts')) return;
     if (!_isLiked) {
+      FeedbackFx.play(Fx.like);
       await _handleLike();
     }
     if (mounted) {
@@ -1277,40 +1273,19 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                 Positioned(
                   right: 6,
                   bottom: 12,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  child: PostActionRail(
                     children: [
-                      const SizedBox(height: 14),
-                      _buildActionBtn(
-                        _isLiked ? Icons.favorite : Icons.favorite_border,
-                        "$_likesCount",
-                        _isLiked ? const Color(0xFFFF007F) : Colors.white,
-                        _handleLike,
+                      PostActionButton.like(
+                        liked: _isLiked,
+                        count: _likesCount,
+                        onTap: _handleLike,
                       ),
-                      const SizedBox(height: 14),
-                      _buildActionBtn(
-                        Icons.chat_bubble_outline_rounded,
-                        "${widget.post['comments_count'] ?? 0}",
-                        Colors.white,
-                        _showCommentsSheet,
+                      PostActionButton.comment(
+                        count: PostActionButton.count(widget.post['comments_count']),
+                        onTap: _showCommentsSheet,
                       ),
-                      const SizedBox(height: 14),
-                      _buildActionBtn(
-                        Icons.near_me_outlined,
-                        "Share",
-                        Colors.white,
-                        _showShareSheet,
-                      ),
-                      if (!_isOwnPost) ...[
-                        const SizedBox(height: 14),
-                        _buildActionBtn(
-                          Icons.card_giftcard_rounded,
-                          'Gift',
-                          const Color(0xFFFFD700),
-                          _openGiftsSheet,
-                        ),
-                      ],
-                      const SizedBox(height: 14),
+                      PostActionButton.share(onTap: _showShareSheet),
+                      if (!_isOwnPost) PostActionButton.gift(onTap: _openGiftsSheet),
                       _buildRotatingMusicIcon(),
                     ],
                   ),
@@ -1530,36 +1505,6 @@ class _VideoFeedItemState extends State<VideoFeedItem>
     );
   }
 
-  Widget _buildActionBtn(
-    IconData icon,
-    String label,
-    Color color,
-    VoidCallback? onTap,
-  ) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 26,
-            shadows: const [
-              Shadow(color: Colors.black, blurRadius: 8),
-              Shadow(color: Colors.black54, blurRadius: 3),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: _kActionLabelStyle,
-          ),
-        ],
-      ),
-    );
-  }
-
   void _toggleMute() {
     if (_controller == null) return;
     setState(() => _isMuted = !_isMuted);
@@ -1570,14 +1515,13 @@ class _VideoFeedItemState extends State<VideoFeedItem>
     return GestureDetector(
       onTap: _toggleMute,
       child: Container(
-        padding: const EdgeInsets.all(8),
+        width: 42,
+        height: 42,
+        alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1A),
+          color: Colors.black.withValues(alpha: 0.32),
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF222222), width: 3),
-          boxShadow: [
-            BoxShadow(color: Colors.white.withValues(alpha: 0.1), blurRadius: 8),
-          ],
+          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
         ),
         child: Icon(
           _isMuted ? Icons.volume_off_rounded : Icons.music_note,
@@ -1819,6 +1763,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     _replyTarget = null;
     _replyToName = null;
 
+    FeedbackFx.play(Fx.send);
     final newComment = await widget.api
         .postComment(widget.postId, text, parentId: tempComment.parentId);
 

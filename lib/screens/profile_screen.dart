@@ -1236,14 +1236,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Y of the small top icons (back, insights, eye, edit, logout).
-  /// iPhones with a notch or Dynamic Island report a tall top inset (47-59)
-  /// that already has room under the cut-out, so +6 put the icons visibly
-  /// low. There they sit 10pt higher, still clear of the cut-out.
+  /// Y of the small top icons (back, insights, eye, edit, logout): right
+  /// under the status bar, as high as is safe.
+  ///  * iPhone with Dynamic Island (inset ~59): the island is centred and the
+  ///    icons sit at the sides, so they can rise to just below the clock.
+  ///  * iPhone with a notch (inset ~47): a little less.
+  ///  * Android: the inset is exactly the status bar, so start right there.
   double _topIconsY(BuildContext context) {
     final top = MediaQuery.of(context).padding.top;
-    if (Platform.isIOS && top > 40) return top - 10;
-    return top + 6;
+    if (Platform.isIOS) {
+      if (top > 50) return top - 16;
+      if (top > 40) return top - 10;
+      return top + 2;
+    }
+    return top + 2;
   }
 
   /// Viewers (eye), Edit and Logout as small glass icons.

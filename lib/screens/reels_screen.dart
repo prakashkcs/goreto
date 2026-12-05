@@ -31,6 +31,8 @@ import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:love_vibe_pro/widgets/post_action_button.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:dio/dio.dart' show Dio, Options;
 
 enum ReelsFeedMode { reels, live }
@@ -858,19 +860,6 @@ class _ReelsScreenState extends State<ReelsScreen>
     return value.trim()[0].toUpperCase();
   }
 
-  String _formatCount(dynamic value, String fallback) {
-    if (value == null) return fallback;
-    final intValue = int.tryParse(value.toString());
-    if (intValue == null) return fallback;
-    if (intValue >= 1000000) {
-      return '${(intValue / 1000000).toStringAsFixed(1)}M';
-    }
-    if (intValue >= 1000) {
-      return '${(intValue / 1000).toStringAsFixed(1)}K';
-    }
-    return intValue.toString();
-  }
-
   @override
   void dispose() {
     _tabController.removeListener(_onTabChanged);
@@ -1194,46 +1183,26 @@ class _ReelsScreenState extends State<ReelsScreen>
                     return Positioned(
                       right: 10,
                       bottom: navPad,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      child: PostActionRail(
+                        gap: 14,
                         children: [
-                          _buildNeonInteractionBtn(
-                            _isReelLiked(reel)
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            _formatCount(
-                              reel['likes_count'] ?? reel['likes'],
-                              'Like',
-                            ),
-                            _isReelLiked(reel)
-                                ? const Color(0xFFFF007F)
-                                : Colors.pinkAccent,
-                            () => _handleLike(reel),
+                          PostActionButton.like(
+                            liked: _isReelLiked(reel),
+                            count: PostActionButton.count(
+                                reel['likes_count'] ?? reel['likes']),
+                            onTap: () => _handleLike(reel),
                           ),
-                          const SizedBox(height: 18),
-                          _buildNeonInteractionBtn(
-                            Icons.comment,
-                            _formatCount(
-                              reel['comments_count'] ?? reel['comments'],
-                              'Comment',
-                            ),
-                            Colors.cyanAccent,
-                            () => _showCommentsOverlay(reel),
+                          PostActionButton.comment(
+                            count: PostActionButton.count(
+                                reel['comments_count'] ?? reel['comments']),
+                            onTap: () => _showCommentsOverlay(reel),
                           ),
-                          const SizedBox(height: 18),
-                          _buildNeonInteractionBtn(
-                            Icons.share,
-                            'Share',
-                            Colors.white,
-                            () => _showShareSheet(reel),
+                          PostActionButton.share(
+                            onTap: () => _showShareSheet(reel),
                           ),
-                          if (!_isOwnReel(reel)) ...[
-                            const SizedBox(height: 18),
-                            _buildNeonInteractionBtn(
-                              Icons.card_giftcard,
-                              'Gift',
-                              Colors.amberAccent,
-                              () {
+                          if (!_isOwnReel(reel))
+                            PostActionButton.gift(
+                              onTap: () {
                                 final uploaderId = (reel['user_id'] ??
                                         reel['user']?['id'] ??
                                         '')
@@ -1249,8 +1218,6 @@ class _ReelsScreenState extends State<ReelsScreen>
                                 );
                               },
                             ),
-                          ],
-                          const SizedBox(height: 18),
                           GestureDetector(
                             onTap: () => _openSoundDetails(reel),
                             child: _buildSoundDisc(reel),
@@ -1821,44 +1788,6 @@ class _ReelsScreenState extends State<ReelsScreen>
           ),
         ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildNeonInteractionBtn(
-    IconData icon,
-    String label,
-    Color color,
-    VoidCallback onTap,
-  ) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: color.withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  spreadRadius: 1,
-                ),
-              ],
-            ),
-            child: Icon(icon, color: color, size: 30),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -2913,6 +2842,7 @@ class _ReelCommentsSheetState extends State<_ReelCommentsSheet> {
                     onPressed: () async {
                       if (_controller.text.isEmpty || _sending) return;
                       setState(() => _sending = true);
+                      FeedbackFx.play(Fx.send);
                       try {
                         await widget.apiService
                             .addComment(widget.postId, _controller.text);

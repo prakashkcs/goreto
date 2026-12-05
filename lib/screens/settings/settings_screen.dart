@@ -28,6 +28,7 @@ import 'package:love_vibe_pro/screens/settings/legal_screen.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/video_call/beauty_filter.dart';
 import 'package:love_vibe_pro/screens/settings/beauty_filter_screen.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -148,7 +149,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _hapticFeedback() {
-    HapticFeedback.mediumImpact();
+    FeedbackFx.play(Fx.tap);
   }
 
   // Monetization (subscription plans, subscribers, chat packages) needs KYC
@@ -451,6 +452,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
 
+                  // Sounds & vibration: small UI sounds and light haptics
+                  SliverToBoxAdapter(
+                    child: _buildSection(
+                      title: 'Sounds & Vibration',
+                      icon: Icons.graphic_eq_rounded,
+                      children: [
+                        _buildFxSwitch(
+                          FeedbackFx.soundOn,
+                          icon: Icons.music_note_rounded,
+                          title: 'Sound effects',
+                          subtitle: 'Soft sounds for likes, sends, gifts and taps',
+                          color: const Color(0xFF06B6D4),
+                        ),
+                        _buildFxSwitch(
+                          FeedbackFx.hapticsOn,
+                          icon: Icons.vibration_rounded,
+                          title: 'Vibration',
+                          subtitle: 'Light vibration when you tap and like',
+                          color: const Color(0xFFFF007F),
+                        ),
+                      ],
+                    ),
+                  ),
+
                   SliverToBoxAdapter(
                     child: _buildSection(
                       title: 'Wallet',
@@ -675,6 +700,48 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // Children
           ...children,
         ],
+      ),
+    );
+  }
+
+  Widget _buildFxSwitch(
+    ValueNotifier<bool> value, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+  }) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: value,
+      builder: (_, on, __) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: color.withValues(alpha: 0.15)),
+        ),
+        child: SwitchListTile(
+          value: on,
+          onChanged: (v) {
+            value.value = v;
+            if (v) FeedbackFx.play(Fx.toggle);
+          },
+          activeThumbColor: Colors.white,
+          activeTrackColor: color,
+          secondary: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.15),
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withValues(alpha: 0.3)),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          title: Text(title,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+          subtitle: Text(subtitle,
+              style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        ),
       ),
     );
   }

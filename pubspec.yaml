@@ -2,7 +2,7 @@ name: love_vibe_pro
 description: "Eklo - Nepali Social App"
 publish_to: 'none'
 
-version: 1.1.1+12
+version: 1.1.2+13
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
@@ -129,5 +129,6 @@ flutter:
     - assets/ringtone.mp3
     - assets/placeholders/story_placeholder.svg
     - assets/luts/
+    - assets/sfx/
   shaders:
     - shaders/camera_fx.frag

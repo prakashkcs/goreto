@@ -21,6 +21,7 @@ import 'package:love_vibe_pro/widgets/share_bottom_sheet.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/repost_people_sheet.dart';
 import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
+import 'package:love_vibe_pro/widgets/post_action_button.dart';
 import 'package:love_vibe_pro/screens/gifts/gifts_sheet.dart';
 import 'package:love_vibe_pro/widgets/gift_overlay_widget.dart';
 import 'package:love_vibe_pro/widgets/subscriber_lock_overlay.dart';
@@ -31,6 +32,7 @@ import 'package:love_vibe_pro/widgets/login_required_sheet.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/widgets/feed_subscribe.dart';
 
 class PhotoFeedItem extends StatefulWidget {
@@ -89,13 +91,6 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
     shape: BoxShape.circle,
   );
 
-
-  static const _kActionLabelStyle = TextStyle(
-    color: Colors.white,
-    fontWeight: FontWeight.w600,
-    fontSize: 11,
-    shadows: [Shadow(color: Colors.black, blurRadius: 6)],
-  );
 
   static const _kGifterNameStyle = TextStyle(
     color: Colors.white,
@@ -378,6 +373,7 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
   Future<void> _handleDoubleTap() async {
     if (_guestBlocked('like posts')) return;
     if (!_isLiked) {
+      FeedbackFx.play(Fx.like);
       await _handleLike();
     }
     if (mounted) {
@@ -1237,39 +1233,23 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                   Positioned(
                     right: 6,
                     bottom: 12,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                    child: PostActionRail(
                       children: [
-                        _buildActionBtn(
-                          _isLiked ? Icons.favorite : Icons.favorite_border,
-                          '$_likesCount',
-                          _isLiked ? const Color(0xFFFF007F) : Colors.white,
-                          _handleLike,
+                        PostActionButton.like(
+                          liked: _isLiked,
+                          count: _likesCount,
+                          onTap: _handleLike,
                         ),
-                        const SizedBox(height: 14),
-                        _buildActionBtn(
-                          Icons.chat_bubble_outline_rounded,
-                          '${widget.post['comments_count'] ?? 0}',
-                          Colors.white,
-                          _showCommentsSheet,
+                        PostActionButton.comment(
+                          count: PostActionButton.count(widget.post['comments_count']),
+                          onTap: _showCommentsSheet,
                         ),
-                        const SizedBox(height: 14),
-                        _buildActionBtn(
-                          Icons.near_me_outlined,
-                          'Share',
-                          Colors.white,
-                          _showShareSheet,
-                        ),
-                        if (!_isOwnPost) ...[
-                          const SizedBox(height: 14),
-                          _buildActionBtn(
-                            Icons.card_giftcard_rounded,
-                            'Gift',
-                            const Color(0xFFFFD700),
-                            _openGiftsSheet,
-                            _showGiftLeaderboard,
+                        PostActionButton.share(onTap: _showShareSheet),
+                        if (!_isOwnPost)
+                          PostActionButton.gift(
+                            onTap: _openGiftsSheet,
+                            onLongPress: _showGiftLeaderboard,
                           ),
-                        ],
                       ],
                     ),
                   ),
@@ -1638,28 +1618,23 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
                       Positioned(
                         right: 6,
                         bottom: 10,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                        child: PostActionRail(
                           children: [
-                            _buildActionBtn(
-                              _isLiked ? Icons.favorite : Icons.favorite_border,
-                              '$_likesCount',
-                              _isLiked ? const Color(0xFFFF007F) : Colors.white,
-                              _handleLike,
+                            PostActionButton.like(
+                              liked: _isLiked,
+                              count: _likesCount,
+                              onTap: _handleLike,
                             ),
-                            const SizedBox(height: 14),
-                            _buildActionBtn(
-                              Icons.chat_bubble_outline_rounded,
-                              '${widget.post['comments_count'] ?? 0}',
-                              Colors.white,
-                              _showCommentsSheet,
+                            PostActionButton.comment(
+                              count: PostActionButton.count(widget.post['comments_count']),
+                              onTap: _showCommentsSheet,
                             ),
-                            const SizedBox(height: 14),
-                            _buildActionBtn(Icons.near_me_outlined, 'Share', Colors.white, _showShareSheet),
-                            if (!_isOwnPost) ...[
-                              const SizedBox(height: 14),
-                              _buildActionBtn(Icons.card_giftcard_rounded, 'Gift', const Color(0xFFFFD700), _openGiftsSheet, _showGiftLeaderboard),
-                            ],
+                            PostActionButton.share(onTap: _showShareSheet),
+                            if (!_isOwnPost)
+                              PostActionButton.gift(
+                                onTap: _openGiftsSheet,
+                                onLongPress: _showGiftLeaderboard,
+                              ),
                           ],
                         ),
                       ),
@@ -1856,38 +1831,6 @@ class _PhotoFeedItemState extends State<PhotoFeedItem>
             ),
           );
         },
-      ),
-    );
-  }
-
-  Widget _buildActionBtn(
-    IconData icon,
-    String label,
-    Color color,
-    VoidCallback? onTap, [
-    VoidCallback? onLongPress,
-  ]) {
-    return GestureDetector(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 26,
-            shadows: const [
-              Shadow(color: Colors.black, blurRadius: 8),
-              Shadow(color: Colors.black54, blurRadius: 3),
-            ],
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: _kActionLabelStyle,
-          ),
-        ],
       ),
     );
   }
@@ -2344,6 +2287,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       }
     });
 
+    FeedbackFx.play(Fx.send);
     final newComment = await widget.api
         .postComment(widget.postId, text, parentId: tempComment.parentId);
 

@@ -6,6 +6,7 @@ import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/gift_sent_overlay.dart';
 import 'package:love_vibe_pro/screens/settings/wallet_screen.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/widgets/coin_icon.dart';
 
 class GiftsSheet extends StatefulWidget {
@@ -287,6 +288,7 @@ class _GiftsSheetState extends State<GiftsSheet> {
         _fetchBalance();
       }
 
+      FeedbackFx.play(Fx.success);
       widget.onGiftSent?.call(_name(g), _price(g), _imgUrl(g), _emoji(g));
       if (mounted) {
         Navigator.pop(context);

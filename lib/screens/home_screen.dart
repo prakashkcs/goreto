@@ -56,6 +56,7 @@ import 'package:love_vibe_pro/screens/video_recorder_screen.dart';
 import 'package:love_vibe_pro/widgets/discovery_strip.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
 import 'package:love_vibe_pro/services/settings_store.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/services/usage_tracker.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -1619,7 +1620,10 @@ class _HomeScreenState extends State<HomeScreen> {
       {int badgeCount = 0}) {
     final isSelected = _currentIndex == index;
     return GestureDetector(
-      onTap: () => _onTabTapped(index),
+      onTap: () {
+        if (!isSelected) FeedbackFx.play(Fx.tick);
+        _onTabTapped(index);
+      },
       behavior: HitTestBehavior.opaque,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
@@ -1876,57 +1880,104 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // --- HELPER: NEON CIRCLE BUTTON (For Header) ---
-  Widget _buildNeonCircleBtn(
-    IconData icon,
-    Color color, {
-    VoidCallback? onTap,
-    int badgeCount = 0,
+  /// Home top-right: search, notifications and settings in one slim glass
+  /// pill with a thin pink→cyan neon edge.
+  Widget _buildHeaderActions({
+    required VoidCallback onSearch,
+    required VoidCallback onNotifications,
+    required VoidCallback onSettings,
+    int unread = 0,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 45,
-        height: 45,
-        decoration: BoxDecoration(
-          color: const Color(0xFF151515), // Dark BG
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: color.withValues(alpha: 0.8),
-            width: 1.5,
-          ), // Neon Border
-          boxShadow: [
-            BoxShadow(
-              color: color.withValues(alpha: 0.3),
-              blurRadius: 8,
-              spreadRadius: 1,
-            ), // Neon Glow
-          ],
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          clipBehavior: Clip.none,
-          children: [
-            Icon(icon, color: Colors.white, size: 22),
-            if (badgeCount > 0)
-              Positioned(
-                top: -2,
-                right: -2,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: const BoxDecoration(
-                    color: Colors.red,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    badgeCount > 99 ? '99+' : badgeCount.toString(),
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+    Widget item(IconData icon, VoidCallback onTap, {int badge = 0, String tip = ''}) {
+      return Tooltip(
+        message: tip,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            FeedbackFx.play(Fx.tap);
+            onTap();
+          },
+          child: SizedBox(
+            width: 40,
+            height: 38,
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                Icon(icon, color: Colors.white, size: 21),
+                if (badge > 0)
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFF0D0A14), width: 1.5),
+                      ),
+                      child: Text(
+                        badge > 99 ? '99+' : '$badge',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                            height: 1.1),
+                      ),
                     ),
                   ),
-                ),
-              ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget divider() => Container(
+          width: 1,
+          height: 16,
+          color: Colors.white.withValues(alpha: 0.10),
+        );
+
+    return Container(
+      padding: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: LinearGradient(colors: [
+          const Color(0xFFD946EF).withValues(alpha: 0.65),
+          const Color(0xFF06B6D4).withValues(alpha: 0.65),
+        ]),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFD946EF).withValues(alpha: 0.18),
+            blurRadius: 14,
+            spreadRadius: -2,
+          ),
+        ],
+      ),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        decoration: BoxDecoration(
+          color: const Color(0xF0120E1A),
+          borderRadius: BorderRadius.circular(21),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            item(Icons.search_rounded, onSearch, tip: 'Search'),
+            divider(),
+            item(
+              unread > 0 ? Icons.notifications_rounded : Icons.notifications_none_rounded,
+              onNotifications,
+              badge: unread,
+              tip: 'Notifications',
+            ),
+            divider(),
+            item(Icons.settings_outlined, onSettings, tip: 'Settings'),
           ],
         ),
       ),
@@ -2028,35 +2079,22 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                         const SizedBox(width: 8),
                       ],
-                      if (!isGuestView) ...[
-                      _buildNeonCircleBtn(
-                        Icons.search,
-                        const Color(0xFFD946EF),
-                        onTap: _openSearch,
-                      ), // Purple
-                      const SizedBox(width: 10),
-                      _buildNeonCircleBtn(
-                        Icons.notifications,
-                        const Color(0xFF06B6D4),
-                        onTap: _openNotifications,
-                        badgeCount: _unreadNotificationCount,
-                      ), // Cyan
-                      const SizedBox(width: 10),
-                      _buildNeonCircleBtn(
-                        Icons.settings,
-                        const Color(0xFFF97316),
-                        onTap: () {
-                          EyeBlinkService.instance.stop();
-                          setState(() => _blinkEnabled = false);
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (p7_0) => const SettingsScreen(),
-                            ),
-                          ).then((_) => _initBlinkService());
-                        },
-                      ), // Orange
-                      ],
+                      if (!isGuestView)
+                        _buildHeaderActions(
+                          onSearch: _openSearch,
+                          onNotifications: _openNotifications,
+                          unread: _unreadNotificationCount,
+                          onSettings: () {
+                            EyeBlinkService.instance.stop();
+                            setState(() => _blinkEnabled = false);
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (p7_0) => const SettingsScreen(),
+                              ),
+                            ).then((_) => _initBlinkService());
+                          },
+                        ),
                     ],
                   ),
                 ],

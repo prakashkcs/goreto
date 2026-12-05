@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:flutter/services.dart';
 
 enum NeonToastType { success, error, info, warning }
@@ -91,20 +92,24 @@ class NeonToast {
   }
 
   static void success(BuildContext context, String message,
-          {String? title, String? imageUrl, VoidCallback? onTap}) =>
-      show(context, message,
+          {String? title, String? imageUrl, VoidCallback? onTap}) {
+    FeedbackFx.play(Fx.pop);
+    show(context, message,
           type: NeonToastType.success,
           title: title ?? 'Success',
           imageUrl: imageUrl,
           onTap: onTap);
+  }
 
   static void error(BuildContext context, String message,
-          {String? title, String? imageUrl, VoidCallback? onTap}) =>
-      show(context, message,
+          {String? title, String? imageUrl, VoidCallback? onTap}) {
+    FeedbackFx.play(Fx.error);
+    show(context, message,
           type: NeonToastType.error,
           title: title ?? 'Oops!',
           imageUrl: imageUrl,
           onTap: onTap);
+  }
 
   static void info(BuildContext context, String message,
           {String? title, String? imageUrl, VoidCallback? onTap}) =>

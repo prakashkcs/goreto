@@ -9,6 +9,10 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.android.installreferrer.api.InstallReferrerClient
 import com.android.installreferrer.api.InstallReferrerStateListener
 import com.android.installreferrer.api.ReferrerDetails
@@ -179,6 +183,17 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
 
         window.decorView.setBackgroundColor(Color.parseColor("#05030A"))
+        preferHighRefreshRate()
+        hideNavigationBar()
+        // If anything (Flutter's own system-UI calls, a plugin) brings the
+        // navigation bar back for good, hide it again. A swipe-revealed bar is
+        // transient and not reported as visible, so it is left alone.
+        ViewCompat.setOnApplyWindowInsetsListener(window.decorView) { v, insets ->
+            if (insets.isVisible(WindowInsetsCompat.Type.navigationBars())) {
+                v.post { hideNavigationBar() }
+            }
+            ViewCompat.onApplyWindowInsets(v, insets)
+        }
 
         requestFullScreenIntentPermission()
         requestBatteryOptimizationExemption()
@@ -302,6 +317,60 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+    }
+
+    // Flutter re-applies its own system-UI flags in onPostResume, so the
+    // navigation bar is hidden again after that, and whenever the app gets
+    // focus back (after a dialog, the share sheet, the notification shade...).
+    override fun onPostResume() {
+        super.onPostResume()
+        hideNavigationBar()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideNavigationBar()
+    }
+
+    /**
+     * Hides the Back / Home / Recents bar (or the gesture pill) while Goreto
+     * is open. The status bar stays. A swipe up from the bottom edge shows
+     * the bar for a moment, so Back and Home are always reachable; it hides
+     * again by itself.
+     */
+    private fun hideNavigationBar() {
+        try {
+            val controller = WindowCompat.getInsetsController(window, window.decorView)
+            controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.navigationBars())
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * Runs the app at the screen's highest refresh rate (90 / 120 Hz on
+     * phones that have it) at the current resolution, so scrolling and
+     * animations look smoother. Without this some phones keep apps at 60 Hz.
+     */
+    private fun preferHighRefreshRate() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            @Suppress("DEPRECATION")
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display
+                          else windowManager.defaultDisplay
+            display ?: return
+            val current = display.mode
+            val best = display.supportedModes
+                .filter {
+                    it.physicalWidth == current.physicalWidth &&
+                        it.physicalHeight == current.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate } ?: return
+            if (best.modeId == current.modeId) return
+            val attrs = window.attributes
+            attrs.preferredDisplayModeId = best.modeId
+            window.attributes = attrs
+        } catch (_: Exception) {}
     }
 
     /** Routing data from a tapped tray notification (see CallFirebaseMessagingService). */

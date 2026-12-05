@@ -4,7 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:love_vibe_pro/models/collection.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/screens/profile/collection_post_picker_screen.dart';
-import 'package:love_vibe_pro/screens/profile/post_detail_screen.dart';
+import 'package:love_vibe_pro/screens/profile/post_pager_screen.dart';
 
 /// Full-screen view of all posts inside a single collection.
 /// Automatically records a view when opened.
@@ -213,15 +213,16 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
       padding: const EdgeInsets.all(12),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 3,
-        crossAxisSpacing: 4,
-        mainAxisSpacing: 4,
+        crossAxisSpacing: 6,
+        mainAxisSpacing: 6,
+        childAspectRatio: 3 / 4,
       ),
       itemCount: _posts.length,
-      itemBuilder: (context, index) => _buildPostTile(_posts[index]),
+      itemBuilder: (context, index) => _buildPostTile(_posts[index], index),
     );
   }
 
-  Widget _buildPostTile(Map<String, dynamic> post) {
+  Widget _buildPostTile(Map<String, dynamic> post, int index) {
     final String type = (post['type'] ?? 'photo').toString();
     final bool isVideo = type == 'reel' || type == 'video';
     // Always use thumbnail for grid display; fall back to file_url for photos
@@ -241,22 +242,31 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => PostDetailScreen(
-              postId: postId,
-              initialPost: post,
+            // Swipe up / down to see the other posts of this collection.
+            builder: (_) => PostPagerScreen(
+              posts: _posts,
+              initialIndex: index,
+              title: widget.collection.title,
             ),
           ),
         );
       },
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: const Color(0xFFD946EF).withValues(alpha: 0.25),
+            color: const Color(0xFFD946EF).withValues(alpha: 0.30),
           ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFFF007F).withValues(alpha: 0.10),
+              blurRadius: 10,
+              spreadRadius: -2,
+            ),
+          ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(5),
+          borderRadius: BorderRadius.circular(11),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -267,35 +277,47 @@ class _CollectionDetailScreenState extends State<CollectionDetailScreen> {
                       errorWidget: (_, __, ___) => _fallback(isVideo),
                     )
                   : _fallback(isVideo),
+              // Soft shade at the bottom so the count reads on any photo.
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 40,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xAA000000)],
+                    ),
+                  ),
+                ),
+              ),
               // Video indicator
               if (isVideo)
-                const Positioned(
-                  top: 4,
-                  right: 4,
-                  child: Icon(
-                    Icons.play_circle_filled,
-                    color: Colors.white70,
-                    size: 18,
+                Positioned(
+                  top: 6,
+                  right: 6,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withValues(alpha: 0.4),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                    ),
+                    child: const Icon(Icons.play_arrow_rounded,
+                        color: Colors.white, size: 15),
                   ),
                 ),
               // Views
               Positioned(
-                bottom: 3,
-                left: 3,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: ViewsCount(
-                    views: views,
-                    size: 8.5,
-                    iconColor: Colors.white70,
-                  ),
+                bottom: 6,
+                left: 7,
+                child: ViewsCount(
+                  views: views,
+                  size: 10,
+                  iconColor: Colors.white,
                 ),
               ),
             ],
