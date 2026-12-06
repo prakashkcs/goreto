@@ -374,6 +374,8 @@ if ($action === 'update_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         SELECT mp.user_id, mp.lat, mp.lng, mp.last_nearby_notif,
                u.name, u.username, u.profile_pic,
                COALESCE(u.privacy_share_distance, 0) AS share_distance,
+               (COALESCE(u.privacy_nearby_visible, 1) = 1 AND mp.is_visible = 1) AS they_visible,
+               COALESCE(u.privacy_nearby_alert, 1) AS they_alert,
                (6371 * acos(
                    cos(radians(?)) * cos(radians(mp.lat)) *
                    cos(radians(mp.lng) - radians(?)) +
@@ -383,10 +385,11 @@ if ($action === 'update_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         FROM match_profiles mp
         JOIN users u ON u.id = mp.user_id
         WHERE mp.user_id != ?
-          AND mp.is_visible = 1
           AND u.is_banned = 0
-          AND COALESCE(u.privacy_nearby_visible, 1) = 1
-          AND COALESCE(u.privacy_nearby_alert, 1) = 1
+          -- Each direction is checked below: they must be visible for me
+          -- to hear about them, and want alerts to hear about me.
+          AND ((COALESCE(u.privacy_nearby_visible, 1) = 1 AND mp.is_visible = 1)
+               OR COALESCE(u.privacy_nearby_alert, 1) = 1)
           AND mp.lat IS NOT NULL
           AND mp.lng IS NOT NULL
           AND mp.last_location_update >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)
@@ -410,8 +413,26 @@ if ($action === 'update_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         ORDER BY distance_km ASC
         LIMIT 10
     ");
-    $nearbyStmt->execute([$lat, $lng, $lat, $userId, $userId, $userId, $userId, $userId, $userId, $radiusKm]);
-    $nearbyUsers = $nearbyStmt->fetchAll(PDO::FETCH_ASSOC);
+    // My own nearby privacy: "Appear in Nearby" off means nobody is told I
+    // am near; "Nearby alerts" off means I am not told about others. (Only
+    // the other person's settings were checked, so turning "Appear in
+    // Nearby" off still sent "X is nearby" to people around.)
+    $myPriv = ['visible' => 1, 'alert' => 1];
+    try {
+        $mp = $pdo->prepare("SELECT (COALESCE(u.privacy_nearby_visible, 1) = 1 AND COALESCE(m.is_visible, 1) = 1) AS visible,
+                                    COALESCE(u.privacy_nearby_alert, 1) AS alert
+                               FROM users u LEFT JOIN match_profiles m ON m.user_id = u.id WHERE u.id = ? LIMIT 1");
+        $mp->execute([$userId]);
+        $myPriv = $mp->fetch(PDO::FETCH_ASSOC) ?: $myPriv;
+    } catch (Throwable $e) {}
+    $iAmVisible = (int) ($myPriv['visible'] ?? 1) === 1;
+    $iWantAlerts = (int) ($myPriv['alert'] ?? 1) === 1;
+
+    $nearbyUsers = [];
+    if ($iAmVisible || $iWantAlerts) {
+        $nearbyStmt->execute([$lat, $lng, $lat, $userId, $userId, $userId, $userId, $userId, $userId, $radiusKm]);
+        $nearbyUsers = $nearbyStmt->fetchAll(PDO::FETCH_ASSOC);
+    }
 
     // Send notifications (with cooldown: don't spam same person within 15 min)
     if (!empty($nearbyUsers)) {
@@ -448,12 +469,18 @@ if ($action === 'update_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                 continue;
             }
 
+            $tellThem = $iAmVisible && (int) $nearby['they_alert'] === 1;
+            $tellMe = $iWantAlerts && (int) $nearby['they_visible'] === 1;
+            if (!$tellThem && !$tellMe) {
+                continue;
+            }
+
             // Notify the nearby user about the current user approaching them
             $title = '📍 Someone is nearby!';
             $body = $myShareDist
                 ? "$myName is about {$distMeters}m away from you right now."
                 : "$myName is nearby you right now.";
-            send_app_notification($pdo, $nearbyUid, $userId, 'nearby', $title, $body, null, false, [
+            if ($tellThem) send_app_notification($pdo, $nearbyUid, $userId, 'nearby', $title, $body, null, false, [
                     'distance' => ($myShareDist ? ($distMeters . 'm') : ''),
                     'sender_distance' => ($myShareDist ? ($distMeters . 'm') : ''),
                 ]);
@@ -464,7 +491,7 @@ if ($action === 'update_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             $body2 = $nearbySharesDist
                 ? "$theirName is about {$distMeters}m away from you right now."
                 : "$theirName is nearby you right now.";
-            send_app_notification($pdo, $userId, $nearbyUid, 'nearby', $title2, $body2, null, false, [
+            if ($tellMe) send_app_notification($pdo, $userId, $nearbyUid, 'nearby', $title2, $body2, null, false, [
                     'distance' => ($nearbySharesDist ? ($distMeters . 'm') : ''),
                     'sender_distance' => ($nearbySharesDist ? ($distMeters . 'm') : ''),
                 ]);

@@ -28,6 +28,7 @@ class MainActivity : FlutterActivity() {
         private const val SPLASH_CHANNEL   = "com.nex.ekloapp/splash"
         private const val REFERRER_CHANNEL = "love_vibe/install_referrer"
         private const val SYSTEM_UI_CHANNEL = "com.nex.ekloapp/system_ui"
+        private const val HAPTICS_CHANNEL = "com.nex.ekloapp/haptics"
         private const val PREF_HIDE_NAV = "hide_nav_bar"
         var pendingCallIntent: Intent? = null
     }
@@ -47,6 +48,14 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "flutterReady") {
                     flutterReady = true
                 }
+                result.success(null)
+            }
+
+        // Light, crisp haptics like iOS (Flutter's HapticFeedback is weak or
+        // missing on many Android phones).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, HAPTICS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "play") playHaptic(call.arguments as? String ?: "tick")
                 result.success(null)
             }
 
@@ -366,6 +375,42 @@ class MainActivity : FlutterActivity() {
             controller.systemBarsBehavior =
                 WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.navigationBars())
+        } catch (_: Exception) {}
+    }
+
+    private fun playHaptic(kind: String) {
+        try {
+            val vibrator: android.os.Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
+                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            }
+            if (vibrator == null || !vibrator.hasVibrator()) return
+            when {
+                Build.VERSION.SDK_INT >= 29 -> {
+                    val effect = when (kind) {
+                        "click" -> android.os.VibrationEffect.EFFECT_CLICK
+                        "double" -> android.os.VibrationEffect.EFFECT_DOUBLE_CLICK
+                        "heavy" -> android.os.VibrationEffect.EFFECT_HEAVY_CLICK
+                        else -> android.os.VibrationEffect.EFFECT_TICK
+                    }
+                    vibrator.vibrate(android.os.VibrationEffect.createPredefined(effect))
+                }
+                Build.VERSION.SDK_INT >= 26 -> {
+                    val (ms, amp) = when (kind) {
+                        "click" -> 14L to 110
+                        "double" -> 18L to 140
+                        "heavy" -> 24L to 200
+                        else -> 8L to 70
+                    }
+                    vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))
+                }
+                else -> {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(if (kind == "tick") 8L else 15L)
+                }
+            }
         } catch (_: Exception) {}
     }
 

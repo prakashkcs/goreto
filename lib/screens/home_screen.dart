@@ -1455,7 +1455,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFF0D0B14),
       extendBody: true,
-      body: AnimatedBuilder(
+      // Swipe left / right on a page to move between the bottom tabs (Home ->
+      // Reels -> Match -> Chats -> Profile). Horizontal lists, cards and the
+      // feed's vertical scroll win their own drags first.
+      body: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onHorizontalDragEnd: _onBodySwipe,
+        child: AnimatedBuilder(
         animation: _feedController,
         builder: (context, _) {
           // MatchTab manages its own top padding (status bar + header)
@@ -1479,6 +1485,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           );
         },
+        ),
       ),
       bottomNavigationBar: Padding(
         padding: EdgeInsets.only(
@@ -1659,6 +1666,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  /// A quick horizontal swipe on a tab's page moves to the next / previous
+  /// bottom tab. Reels (tab 1) opens its full-screen page.
+  void _onBodySwipe(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v.abs() < 650) return;
+    final next = _currentIndex + (v < 0 ? 1 : -1);
+    if (next < 0 || next > 4) return;
+    FeedbackFx.play(Fx.tick);
+    _onTabTapped(next);
   }
 
   void _onTabTapped(int index) {

@@ -30,8 +30,8 @@ class FeedbackFx {
     Fx.toggle: 0.35,
     Fx.send: 0.4,
     Fx.success: 0.4,
-    Fx.open: 0.25,
-    Fx.close: 0.25,
+    Fx.open: 0.2,
+    Fx.close: 0.18,
     Fx.error: 0.35,
     Fx.pop: 0.4,
   };
@@ -108,7 +108,20 @@ class FeedbackFx {
     } catch (_) {}
   }
 
+  static const MethodChannel _haptics = MethodChannel('com.nex.ekloapp/haptics');
+
   static void _vibrate(Fx fx) {
+    if (Platform.isAndroid) {
+      // Native predefined effects: light and crisp, like iOS.
+      final kind = switch (fx) {
+        Fx.tap || Fx.tick || Fx.open || Fx.close => 'tick',
+        Fx.like || Fx.toggle || Fx.send || Fx.pop => 'click',
+        Fx.success => 'double',
+        Fx.error => 'heavy',
+      };
+      _haptics.invokeMethod('play', kind).catchError((_) {});
+      return;
+    }
     switch (fx) {
       case Fx.tap:
       case Fx.tick:

@@ -8,7 +8,6 @@ import 'package:love_vibe_pro/services/signaling_service.dart';
 import 'package:love_vibe_pro/services/video_call/video_call_manager.dart';
 import 'package:love_vibe_pro/services/fcm_service.dart';
 import 'package:love_vibe_pro/screens/chat/call/post_call_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:uuid/uuid.dart';
@@ -107,12 +106,9 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
             ? widget.callSession.callerName
             : widget.callSession.receiverName);
 
-    // privacy_allow_direct_call: still needs SharedPreferences (not in UserPrefsCache)
-    if (!widget.isOutgoing && widget.callSession.isRandomCall) {
-      final prefs = await SharedPreferences.getInstance();
-      final showName = prefs.getBool('privacy_allow_direct_call') ?? true;
-      if (!showName) setState(() => _hideCallerName = true);
-    }
+    // Random calls: the server already sends "Random User" when the OTHER
+    // person hides their name (privacy_show_name_random_call). This screen
+    // used to hide the caller's name based on the viewer's OWN setting.
 
     // Initialize the manager which hits the backend to find active provider (Zego, Agora, etc)
     final success = await _videoManager.initialize(

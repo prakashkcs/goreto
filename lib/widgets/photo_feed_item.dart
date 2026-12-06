@@ -1903,6 +1903,7 @@ class _GiftLeaderboardSheet extends StatelessWidget {
                 else
                   Expanded(
                     child: ListView.builder(
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                       controller: scrollController,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       itemCount: leaders.length,
@@ -2581,6 +2582,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                           ),
                         )
                       : ListView.builder(
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                           controller: _scrollController,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,

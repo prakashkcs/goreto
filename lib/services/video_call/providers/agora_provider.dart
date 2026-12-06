@@ -389,6 +389,9 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
               rtcEngine: _engine!,
               canvas: VideoCanvas(uid: _remoteUid),
               connection: RtcConnection(channelId: widget.channelId),
+              // Flutter texture, not a native view: a native video surface
+              // was drawn over the call buttons once the other person joined.
+              useFlutterTexture: true,
             ),
           )
         else if (showLocalFullScreen)
@@ -409,6 +412,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
                       controller: VideoViewController(
                         rtcEngine: _engine!,
                         canvas: const VideoCanvas(uid: 0),
+                        useFlutterTexture: true,
                       ),
                     ))
               : Container(color: Colors.black)
@@ -449,6 +453,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
                           controller: VideoViewController(
                             rtcEngine: _engine!,
                             canvas: const VideoCanvas(uid: 0),
+                            useFlutterTexture: true,
                           ),
                         ))
                   : Container(

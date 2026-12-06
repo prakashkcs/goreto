@@ -1698,6 +1698,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final ordered = List<Message>.of(_messages)
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return ListView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       controller: _scrollController,
       reverse: true,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -2359,6 +2360,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                             child: Text(q.isEmpty ? 'No other chats' : 'No matches',
                                 style: const TextStyle(color: Colors.white38)))
                         : ListView.builder(
+                            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                             itemCount: filtered.length,
                             itemBuilder: (_, i) {
                               final c = filtered[i];

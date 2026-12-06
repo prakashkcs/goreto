@@ -2055,6 +2055,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                           ),
                         )
                       : ListView.builder(
+                          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                           controller: scrollCtrl,
                           padding: const EdgeInsets.all(12),
                           itemCount: _comments.length,

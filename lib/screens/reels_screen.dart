@@ -64,6 +64,9 @@ class _ReelsScreenState extends State<ReelsScreen>
   int? _currentControllerIndex;
 
   late TabController _tabController;
+  // Last tab handled, so a swipe (no indexIsChanging) and a tap (fires
+  // twice) both switch the feed exactly once.
+  int _lastTabIdx = -1;
   // Tab indices: 0 = Live, 1 = Following, 2 = For You
   static const int _kTabLive = 0;
   static const int _kTabFollowing = 1;
@@ -109,6 +112,7 @@ class _ReelsScreenState extends State<ReelsScreen>
       vsync: this,
       initialIndex: initialTab,
     );
+    _lastTabIdx = _tabController.index;
     _tabController.addListener(_onTabChanged);
 
     _loadCurrentUserId();
@@ -181,7 +185,9 @@ class _ReelsScreenState extends State<ReelsScreen>
   }
 
   void _onTabChanged() {
-    if (!_tabController.indexIsChanging) return;
+    if (_tabController.index == _lastTabIdx) return;
+    _lastTabIdx = _tabController.index;
+    FeedbackFx.play(Fx.tick);
     _flushWatchTime(_currentIndex);
     _disposeCurrentControllerCache();
     final idx = _tabController.index;
@@ -887,7 +893,9 @@ class _ReelsScreenState extends State<ReelsScreen>
           Positioned.fill(
             child: TabBarView(
               controller: _tabController,
-              physics: const NeverScrollableScrollPhysics(),
+              // Swipe left / right between Live, Following and For You. The
+              // reels themselves scroll vertically, so the two don't clash.
+              physics: const PageScrollPhysics(parent: ClampingScrollPhysics()),
               children: [
                 _buildLiveTab(),
                 _buildReelsFeed(isForYou: false),
@@ -2807,6 +2815,7 @@ class _ReelCommentsSheetState extends State<_ReelCommentsSheet> {
             ),
           Expanded(
             child: ListView.builder(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               itemCount: _comments.length,
               itemBuilder: (context, index) {
                 final c = _comments[index];

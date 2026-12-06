@@ -158,6 +158,16 @@ try {
             $body = array_merge($body, $_POST);
         }
 
+        // "Show name on random video call" is saved by the app as
+        // privacy_allow_direct_call, but random calls read
+        // privacy_show_name_random_call, so the switch did nothing. Keep the
+        // two in step (either key sets both).
+        if (array_key_exists('privacy_allow_direct_call', $body) && !array_key_exists('privacy_show_name_random_call', $body)) {
+            $body['privacy_show_name_random_call'] = $body['privacy_allow_direct_call'];
+        } elseif (array_key_exists('privacy_show_name_random_call', $body) && !array_key_exists('privacy_allow_direct_call', $body)) {
+            $body['privacy_allow_direct_call'] = $body['privacy_show_name_random_call'];
+        }
+
         $setClauses = [];
         $params = [];
 

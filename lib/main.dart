@@ -182,7 +182,19 @@ class LoveVibeProApp extends StatelessWidget {
         builder: (context, child) => MediaQuery(
           data:
               MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-          child: NetworkGate(child: child!),
+          // Tap anywhere outside a text field to close the keyboard (iOS has
+          // no back key to dismiss it). Buttons and fields still get their
+          // own taps first.
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onTap: () {
+              final f = FocusManager.instance.primaryFocus;
+              if (f != null && f.hasPrimaryFocus && f.context?.widget is! Scaffold) {
+                f.unfocus();
+              }
+            },
+            child: NetworkGate(child: child!),
+          ),
         ),
         home: const StartScreen(),
         routes: {'/login': (context) => const LoginScreen()},
