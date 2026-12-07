@@ -15,6 +15,7 @@ function json_out($code, $arr)
 
 // Quick check DB connection
 require_once __DIR__ . '/db_connect.php';
+require_once __DIR__ . '/demo_lib.php';
 
 if (!isset($pdo)) {
     json_out(500, ['status' => 'error', 'message' => 'Database connection failed']);
@@ -385,7 +386,7 @@ if ($action === 'update_location' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         FROM match_profiles mp
         JOIN users u ON u.id = mp.user_id
         WHERE mp.user_id != ?
-          AND u.is_banned = 0
+          AND u.is_banned = 0" . demo_hide_sql($pdo, (int) $userId, 'u') . "
           -- Each direction is checked below: they must be visible for me
           -- to hear about them, and want alerts to hear about me.
           AND ((COALESCE(u.privacy_nearby_visible, 1) = 1 AND mp.is_visible = 1)
@@ -562,7 +563,7 @@ if ($action === 'feed' && $_SERVER['REQUEST_METHOD'] === 'GET') {
                ) as public_partner_json
         FROM match_profiles mp
         JOIN users u ON u.id = mp.user_id
-        WHERE mp.user_id != ? AND mp.is_visible = 1 AND u.is_banned = 0
+        WHERE mp.user_id != ? AND mp.is_visible = 1 AND u.is_banned = 0" . demo_hide_sql($pdo, (int) $userId, 'u') . "
           AND NOT EXISTS (
               SELECT 1 FROM user_blocks b
               WHERE (b.blocker_id = ? AND b.blocked_id = mp.user_id)
@@ -629,7 +630,7 @@ if ($action === 'nearby' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             JOIN users u ON u.id = mp.user_id
             WHERE mp.user_id != ?
               AND mp.is_visible = 1
-              AND u.is_banned = 0
+              AND u.is_banned = 0" . demo_hide_sql($pdo, (int) $userId, 'u') . "
               AND COALESCE(u.privacy_nearby_visible, 1) = 1
               AND mp.lat IS NOT NULL AND mp.lng IS NOT NULL";
         $params = [$lat, $lng, $lat, $userId];
@@ -655,7 +656,7 @@ if ($action === 'nearby' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             JOIN users u ON u.id = mp.user_id
             WHERE mp.user_id != ?
               AND mp.is_visible = 1
-              AND u.is_banned = 0
+              AND u.is_banned = 0" . demo_hide_sql($pdo, (int) $userId, 'u') . "
               AND COALESCE(u.privacy_nearby_visible, 1) = 1";
         $params = [$userId];
     }

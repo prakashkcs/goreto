@@ -25,6 +25,7 @@ $stmt = $pdo->query("
     JOIN users ub ON ub.id=b.user_id
     WHERE a.is_visible=1 AND b.is_visible=1
       AND ua.is_banned=0 AND ub.is_banned=0
+      AND COALESCE(ua.is_demo,0) = COALESCE(ub.is_demo,0) -- demo accounts only meet demo accounts
       AND COALESCE(ua.privacy_nearby_visible,1)=1
       AND COALESCE(ub.privacy_nearby_visible,1)=1
       AND a.lat IS NOT NULL AND b.lat IS NOT NULL

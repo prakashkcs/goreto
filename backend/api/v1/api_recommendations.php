@@ -30,6 +30,9 @@ function resolveAvatar(string $pic, string $base = 'https://goreto.org/ekloadmin
 try {
     $viewer = requireUser($pdo);
     $me     = (int)$viewer['id'];
+    // Demo (screenshot) accounts are never suggested to real people.
+    require_once __DIR__ . '/demo_lib.php';
+    $demoHide = demo_hide_sql($pdo, $me, 'u');
 
     $action = strtolower(trim($_GET['action'] ?? $_POST['action'] ?? 'users'));
     $limit  = min(30, max(1, (int)($_GET['limit'] ?? 20)));
@@ -50,7 +53,7 @@ try {
             WHERE f1.follower_id = $meInt
               AND f2.follower_id != $meInt
               AND u.id != $meInt
-              AND u.is_banned = 0
+              AND u.is_banned = 0{$demoHide}
               AND NOT EXISTS (SELECT 1 FROM follows fx WHERE fx.follower_id=$meInt AND fx.following_id=u.id)
               AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$meInt AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$meInt))
             GROUP BY u.id
@@ -72,7 +75,7 @@ try {
                 FROM users u
                 LEFT JOIN match_profiles mp ON mp.user_id = u.id
                 WHERE u.id NOT IN ($excList)
-                  AND u.is_banned = 0
+                  AND u.is_banned = 0{$demoHide}
                   AND (mp.is_visible IS NULL OR mp.is_visible = 1)
                   AND NOT EXISTS (SELECT 1 FROM follows fx WHERE fx.follower_id=$meInt AND fx.following_id=u.id)
                   AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$meInt AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$meInt))
@@ -157,7 +160,7 @@ try {
             JOIN users u ON u.id = mp.user_id
             WHERE mp.user_id != :me
               AND mp.is_visible = 1
-              AND u.is_banned = 0
+              AND u.is_banned = 0{$demoHide}
               AND mp.lat IS NOT NULL
               AND mp.last_location_update >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 60 MINUTE)
               AND COALESCE(u.privacy_nearby_visible, 1) = 1
@@ -212,7 +215,7 @@ try {
             FROM users u
             LEFT JOIN match_profiles mp ON mp.user_id = u.id
             WHERE u.id != :me
-              AND u.is_banned = 0
+              AND u.is_banned = 0{$demoHide}
               AND mp.is_visible = 1
               AND NOT EXISTS (SELECT 1 FROM follows fx WHERE fx.follower_id=:me2 AND fx.following_id=u.id)
             ORDER BY mp.rating DESC, followers_count DESC

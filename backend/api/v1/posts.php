@@ -672,6 +672,14 @@ try {
     $params[] = $authViewerId;
   }
 
+  // Demo (screenshot) accounts' posts only reach demo viewers, and a demo
+  // viewer only sees demo posts (one person's own profile list is exempt).
+  if ($filterUserId <= 0) {
+    require_once __DIR__ . '/demo_lib.php';
+    $demoClause = demo_hide_uid_sql($pdo, (int) $authViewerId, "p.$pUserId");
+    if ($demoClause !== '') $where[] = preg_replace('/^\s*AND\s+/', '', $demoClause);
+  }
+
   if ($action === 'following_reels' && $viewerId > 0) {
     $where[] = "p.$pUserId IN (SELECT following_id FROM follows WHERE follower_id = ?)";
     $params[] = $viewerId;

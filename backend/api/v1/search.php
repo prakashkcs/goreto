@@ -87,7 +87,9 @@ try {
     }
 
     if ($action === 'users') {
-        $stmt = $pdo->prepare("SELECT id, name, username, profile_pic as avatar FROM users WHERE (name LIKE ? OR username LIKE ?) AND COALESCE(privacy_allow_find_id, 1) = 1 AND is_banned = 0 $blockFilterUsers ORDER BY (username LIKE ?) DESC, (name LIKE ?) DESC LIMIT 50");
+        require_once __DIR__ . '/demo_lib.php';
+        $demoHideUsers = 'AND COALESCE(is_demo, 0) = ' . (demo_viewer($pdo, (int) $viewerId) ? '1' : '0');
+        $stmt = $pdo->prepare("SELECT id, name, username, profile_pic as avatar FROM users WHERE (name LIKE ? OR username LIKE ?) AND COALESCE(privacy_allow_find_id, 1) = 1 AND is_banned = 0 $blockFilterUsers $demoHideUsers ORDER BY (username LIKE ?) DESC, (name LIKE ?) DESC LIMIT 50");
         $paramsUsers[] = "$query%";
         $paramsUsers[] = "$query%";
         $stmt->execute($paramsUsers);
