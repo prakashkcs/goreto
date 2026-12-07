@@ -33,6 +33,19 @@ class AgoraProvider implements VideoCallProvider {
   void Function(bool isMuted)? _micHandler;
   void Function(bool isVideoOff)? _videoHandler;
   VoidCallback? _switchCameraHandler;
+  Future<bool> Function()? _startCoHostHandler;
+  Future<void> Function()? _stopCoHostHandler;
+  bool _coHosting = false;
+
+  /// True while this viewer is on camera as a guest in someone's live.
+  bool get isCoHosting => _coHosting;
+
+  /// Live viewer -> guest: turn on camera + mic and appear next to the host.
+  Future<bool> startCoHost() async =>
+      await (_startCoHostHandler?.call() ?? Future<bool>.value(false));
+
+  /// Guest -> viewer again.
+  Future<void> stopCoHost() async => _stopCoHostHandler?.call();
 
   @override
   Future<void> initialize({
@@ -227,6 +240,14 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
   bool _micMuted = false;
   bool _videoOff = false;
   bool _switchedCamera = false;
+  // Live only: everyone on camera in the room (host and/or guest).
+  final List<int> _liveRemotes = [];
+  bool _coHosting = false;
+
+  /// The host's uid: the live channel is 'live_<host id>'.
+  int? get _hostUid => widget.channelId.startsWith('live_')
+      ? int.tryParse(widget.channelId.substring(5))
+      : null;
 
   @override
   void initState() {
@@ -238,6 +259,8 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     widget.owner._micHandler = _setMic;
     widget.owner._videoHandler = _setVideo;
     widget.owner._switchCameraHandler = _switchCamera;
+    widget.owner._startCoHostHandler = _startCoHost;
+    widget.owner._stopCoHostHandler = _stopCoHost;
   }
 
   Future<void> _initAgora() async {
@@ -254,11 +277,26 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
         },
         onUserJoined: (_, int uid, __) {
           if (!mounted) return;
+          if (widget.isLiveMode) {
+            if (!_liveRemotes.contains(uid)) setState(() => _liveRemotes.add(uid));
+            return;
+          }
           _dropTimer?.cancel(); // they came back
           setState(() => _remoteUid = uid);
         },
         onUserOffline: (_, int uid, UserOfflineReasonType reason) {
           if (!mounted) return;
+          if (widget.isLiveMode) {
+            setState(() => _liveRemotes.remove(uid));
+            // A guest leaving ends nothing. Only the host closing the live
+            // sends viewers (and the guest) out of the room.
+            if (widget.isAudience &&
+                uid == _hostUid &&
+                reason == UserOfflineReasonType.userOfflineQuit) {
+              widget.onCallEnded?.call();
+            }
+            return;
+          }
           setState(() => _remoteUid = null);
           if (reason != UserOfflineReasonType.userOfflineDropped) {
             widget.onCallEnded?.call();
@@ -352,6 +390,11 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     if (identical(widget.owner._switchCameraHandler, _switchCamera)) {
       widget.owner._switchCameraHandler = null;
     }
+    if (identical(widget.owner._startCoHostHandler, _startCoHost)) {
+      widget.owner._startCoHostHandler = null;
+      widget.owner._stopCoHostHandler = null;
+      widget.owner._coHosting = false;
+    }
     final engine = _engine;
     _engine = null;
     engine?.leaveChannel();
@@ -374,14 +417,207 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     _engine?.muteLocalVideoStream(isOff);
   }
 
+  /// Own camera view. With a Flutter texture the plugin mirrors the local
+  /// view unless told otherwise, so the back camera came out flipped (left
+  /// and right swapped). Mirror only the front camera, like a mirror.
+  VideoCanvas _localCanvas() => VideoCanvas(
+        uid: 0,
+        mirrorMode: _switchedCamera
+            ? VideoMirrorModeType.videoMirrorModeDisabled
+            : VideoMirrorModeType.videoMirrorModeEnabled,
+      );
+
   void _switchCamera() {
     if (!mounted) return;
     setState(() => _switchedCamera = !_switchedCamera);
     _engine?.switchCamera();
   }
 
+  /// Viewer -> guest: become a broadcaster and publish camera + mic.
+  /// The live token already allows publishing, so no new token is needed.
+  Future<bool> _startCoHost() async {
+    final e = _engine;
+    if (e == null || !_localJoined || !widget.isAudience) return false;
+    if (_coHosting) return true;
+    try {
+      await e.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
+      await BeautyFilter.load();
+      if (_engine == null) return false;
+      await BeautyFilter.applyAgora(e);
+      BeautyFilter.changes.removeListener(_onBeautyToggled);
+      BeautyFilter.changes.addListener(_onBeautyToggled);
+      await e.startPreview();
+      await e.muteLocalAudioStream(false);
+      await e.muteLocalVideoStream(false);
+      await e.updateChannelMediaOptions(const ChannelMediaOptions(
+        clientRoleType: ClientRoleType.clientRoleBroadcaster,
+        publishCameraTrack: true,
+        publishMicrophoneTrack: true,
+      ));
+      if (!mounted) return false;
+      setState(() {
+        _coHosting = true;
+        _micMuted = false;
+        _videoOff = false;
+      });
+      widget.owner._coHosting = true;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Guest -> viewer: stop publishing and go back to watching.
+  Future<void> _stopCoHost() async {
+    final e = _engine;
+    if (e == null || !_coHosting) return;
+    try {
+      await e.updateChannelMediaOptions(const ChannelMediaOptions(
+        clientRoleType: ClientRoleType.clientRoleAudience,
+        publishCameraTrack: false,
+        publishMicrophoneTrack: false,
+      ));
+      await e.setClientRole(role: ClientRoleType.clientRoleAudience);
+      await e.stopPreview();
+    } catch (_) {}
+    BeautyFilter.changes.removeListener(_onBeautyToggled);
+    widget.owner._coHosting = false;
+    if (mounted) setState(() => _coHosting = false);
+  }
+
+  Widget _localTile() {
+    final e = _engine;
+    if (e == null || !_localJoined) return Container(color: Colors.black);
+    if (_videoOff) {
+      return Container(
+        color: Colors.black,
+        child: const Center(
+          child: Icon(Icons.videocam_off, color: Colors.white38, size: 44),
+        ),
+      );
+    }
+    return AgoraVideoView(
+      controller: VideoViewController(
+        rtcEngine: e,
+        canvas: _localCanvas(),
+        useFlutterTexture: true,
+      ),
+    );
+  }
+
+  Widget _remoteTile(int uid) {
+    final e = _engine;
+    if (e == null) return Container(color: Colors.black);
+    return AgoraVideoView(
+      key: ValueKey('remote_$uid'),
+      controller: VideoViewController.remote(
+        rtcEngine: e,
+        canvas: VideoCanvas(uid: uid),
+        connection: RtcConnection(channelId: widget.channelId),
+        useFlutterTexture: true,
+      ),
+    );
+  }
+
+  Widget _waitingForHost() => const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(color: Colors.white38),
+            SizedBox(height: 14),
+            Text('Waiting for host...', style: TextStyle(color: Colors.white54)),
+          ],
+        ),
+      );
+
+  /// Live room: the host full screen; once a guest is on, host and guest
+  /// side by side near the top, so the chat below never covers a face.
+  Widget _buildLive(BuildContext context) {
+    final hostUid = _hostUid;
+    Widget main;
+    Widget? guest;
+    if (!widget.isAudience) {
+      main = _localTile();
+      if (_liveRemotes.isNotEmpty) guest = _remoteTile(_liveRemotes.first);
+    } else {
+      final hostOn = hostUid != null && _liveRemotes.contains(hostUid);
+      main = hostOn ? _remoteTile(hostUid) : _waitingForHost();
+      if (_coHosting) {
+        guest = _localTile();
+      } else {
+        final others = _liveRemotes.where((u) => u != hostUid);
+        if (others.isNotEmpty) guest = _remoteTile(others.first);
+      }
+    }
+
+    if (guest == null) {
+      return Stack(fit: StackFit.expand, children: [
+        Container(color: Colors.black),
+        main,
+        if (widget.foreground != null) widget.foreground!,
+      ]);
+    }
+
+    final top = MediaQuery.paddingOf(context).top + 64;
+    return LayoutBuilder(builder: (context, c) {
+      final tileW = (c.maxWidth - 3) / 2;
+      final tileH = tileW * 4 / 3;
+      return Stack(fit: StackFit.expand, children: [
+        Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF1A0530), Color(0xFF0D0B14), Colors.black],
+            ),
+          ),
+        ),
+        Positioned(
+          top: top,
+          left: 0,
+          right: 0,
+          height: tileH,
+          child: Row(children: [
+            Expanded(child: _tileFrame(main, 'HOST', const Color(0xFFFF2D55))),
+            const SizedBox(width: 3),
+            Expanded(child: _tileFrame(guest!, 'GUEST', const Color(0xFFBF5AF2))),
+          ]),
+        ),
+        if (widget.foreground != null) widget.foreground!,
+      ]);
+    });
+  }
+
+  Widget _tileFrame(Widget video, String label, Color color) {
+    return ClipRect(
+      child: Stack(fit: StackFit.expand, children: [
+        Container(color: Colors.black),
+        video,
+        Positioned(
+          left: 8,
+          bottom: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(8),
+              boxShadow: [BoxShadow(color: color.withValues(alpha: 0.5), blurRadius: 8)],
+            ),
+            child: Text(label,
+                style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 0.6)),
+          ),
+        ),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (widget.isLiveMode) return _buildLive(context);
     // Live streaming, not a 1:1 call: the host IS the broadcast, so their own
     // camera is the full-screen main content -- never a tiny corner preview.
     // A remote feed only exists once a co-host actually joins, at which point
@@ -424,7 +660,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
                   : AgoraVideoView(
                       controller: VideoViewController(
                         rtcEngine: _engine!,
-                        canvas: const VideoCanvas(uid: 0),
+                        canvas: _localCanvas(),
                         useFlutterTexture: true,
                       ),
                     ))
@@ -465,7 +701,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
                       : AgoraVideoView(
                           controller: VideoViewController(
                             rtcEngine: _engine!,
-                            canvas: const VideoCanvas(uid: 0),
+                            canvas: _localCanvas(),
                             useFlutterTexture: true,
                           ),
                         ))

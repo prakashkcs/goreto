@@ -12,6 +12,7 @@ import 'package:love_vibe_pro/screens/gifts/gifts_sheet.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/video_call/video_call_manager.dart';
 import 'package:love_vibe_pro/services/video_call/providers/zego_provider.dart';
+import 'package:love_vibe_pro/services/video_call/providers/agora_provider.dart';
 import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 import 'package:love_vibe_pro/services/fcm_service.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
@@ -139,6 +140,22 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
   /// the app's own Socket.IO service instead -- see _sendRoomText,
   /// _currentViewers, and the live_join/live_message socket subscriptions.
   bool get _isZegoActive => _videoManager.activeProvider is ZegoProvider;
+  AgoraProvider? get _agora {
+    final p = _videoManager.activeProvider;
+    return p is AgoraProvider ? p : null;
+  }
+
+  /// Guests (a viewer on camera next to the host) work on Zego and Agora.
+  bool get _supportsCoHost => _isZegoActive || _agora != null;
+
+  // Agora guest state. Requests, answers and who is on camera also travel as
+  // hidden live-room messages, so they arrive even when a push is late.
+  bool _iAmGuest = false;
+  bool _joiningGuest = false;
+  final Set<String> _agoraGuests = {};
+  final Map<String, DateTime> _guestReqAt = {};
+  bool _guestMicOn = true;
+  bool _guestCamOn = true;
   List<ZegoUIKitUser> _socketViewers = [];
   StreamSubscription<Map<String, dynamic>>? _socketLiveMsgSub;
   StreamSubscription<List<Map<String, dynamic>>>? _socketLiveViewersSub;
@@ -417,6 +434,9 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     WidgetsBinding.instance.removeObserver(this);
     _messageSub?.cancel();
     _cohostSub?.cancel();
+    if (_iAmGuest) {
+      try { _sendRoomText('COHOST_OFF|$_currentUserId'); } catch (_) {}
+    }
     _socketLiveMsgSub?.cancel();
     _socketLiveViewersSub?.cancel();
     if (_joinedSocketLiveRoom) {
@@ -529,7 +549,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
                 ),
                 const Spacer(),
                 // Viewers can ask the host to add them as a guest.
-                if (!_isHost && _isZegoActive)
+                if (!_isHost && _supportsCoHost && !_iAmGuest)
                   GestureDetector(
                     onTap: () {
                       Navigator.pop(ctx);
@@ -630,7 +650,21 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
                               : null,
                           // Host can invite this viewer to join as a GUEST
                           // (co-host) — their camera/mic go live once accepted.
-                          trailing: _isHost
+                          trailing: _isHost && !_isZegoActive && _agoraGuests.contains(vid)
+                              ? TextButton.icon(
+                                  onPressed: () {
+                                    Navigator.pop(ctx);
+                                    _removeGuest(vid, vname);
+                                  },
+                                  icon: const Icon(Icons.person_remove_rounded,
+                                      size: 16, color: Color(0xFFFF3B30)),
+                                  label: const Text('Remove',
+                                      style: TextStyle(
+                                          color: Color(0xFFFF3B30),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700)),
+                                )
+                              : _isHost
                               ? TextButton.icon(
                                   onPressed: () {
                                     Navigator.pop(ctx);
@@ -683,7 +717,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
         // Co-host invitations are delivered via Zego's signaling plugin --
         // not implemented for other providers, so hide the action for them
         // rather than offer a button that does nothing.
-        onInviteGuest: (_isHost && _isZegoActive) ? (v) => _inviteGuest(v) : null,
+        onInviteGuest: (_isHost && _supportsCoHost) ? (v) => _inviteGuest(v) : null,
         onInvite: (selectedIds) async {
           final newIds = selectedIds
               .where((id) => !_invitedUserIds.contains(id))
@@ -722,14 +756,60 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
 
   /// Turn on camera/mic and go live as a guest of this host.
   Future<void> _joinAsGuest() async {
+    if (_iAmGuest || _joiningGuest) return;
     final perms = await [Permission.camera, Permission.microphone].request();
     if (!(perms[Permission.camera]?.isGranted ?? false) ||
         !(perms[Permission.microphone]?.isGranted ?? false)) {
       if (mounted) _showSnack('Camera and microphone are needed to join as a guest.');
       return;
     }
+    final ag = _agora;
+    if (ag != null) {
+      _joiningGuest = true;
+      final ok = await ag.startCoHost();
+      _joiningGuest = false;
+      if (!mounted) return;
+      if (!ok) {
+        _showSnack('Could not join the live right now.');
+        return;
+      }
+      setState(() {
+        _iAmGuest = true;
+        _guestMicOn = true;
+        _guestCamOn = true;
+      });
+      _sendRoomText('COHOST_ON|$_currentUserId');
+      _showSnack('You are live as a guest');
+      return;
+    }
     final ok = await ZegoUIKitPrebuiltLiveStreamingController().coHost.startCoHost();
     if (mounted && !ok) _showSnack('Could not join the live right now.');
+  }
+
+  /// Guest -> viewer again (Agora).
+  Future<void> _leaveGuest({bool removedByHost = false}) async {
+    if (!_iAmGuest) return;
+    await _agora?.stopCoHost();
+    if (!mounted) return;
+    setState(() => _iAmGuest = false);
+    _sendRoomText('COHOST_OFF|$_currentUserId');
+    _showSnack(removedByHost ? 'The host ended your guest spot.' : 'You left the guest spot.');
+  }
+
+  /// Host takes a guest off camera.
+  void _removeGuest(String userId, String name) {
+    _sendRoomText('COHOST_KICK|$userId');
+    setState(() => _agoraGuests.remove(userId));
+    _showSnack('$name is no longer a guest');
+  }
+
+  /// The same request can come by push and by room message: show it once.
+  bool _freshGuestRequest(String userId) {
+    final now = DateTime.now();
+    final last = _guestReqAt[userId];
+    if (last != null && now.difference(last).inSeconds < 20) return false;
+    _guestReqAt[userId] = now;
+    return true;
   }
 
   /// Guest pushes while this live room is open (see FCMService.cohostEvents).
@@ -739,13 +819,15 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     final hostId = d['host_id']?.toString() ?? '';
     if (type == 'cohost_invite' && !_isHost && hostId == widget.userId) {
       _showGuestInviteDialog(d['host_name']?.toString() ?? '');
-    } else if (type == 'cohost_request' && _isHost) {
+    } else if (type == 'cohost_request' && _isHost &&
+        _freshGuestRequest(d['requester_id']?.toString() ?? '')) {
       _showGuestRequestDialog(
         d['requester_id']?.toString() ?? '',
         d['requester_name']?.toString() ?? 'Someone',
         d['requester_avatar']?.toString() ?? '',
       );
     } else if (type == 'cohost_accepted' && !_isHost && hostId == widget.userId) {
+      if (_iAmGuest || _joiningGuest) return;
       _showSnack('Accepted! Joining as a guest…');
       _joinAsGuest();
     } else if (type == 'cohost_declined' && !_isHost && hostId == widget.userId) {
@@ -798,6 +880,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
       ),
     );
     if (accept == null) return;
+    if (!_isZegoActive) _sendRoomText('${accept ? 'COHOST_ACCEPT' : 'COHOST_DECLINE'}|$userId');
     final err = await _api.cohostRespond(userId, accept);
     if (!mounted) return;
     if (err != null) {
@@ -809,6 +892,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
 
   /// Viewer: ask the host to be added as a guest.
   Future<void> _requestToJoinAsGuest() async {
+    if (!_isZegoActive) _sendRoomText('COHOST_REQ|${widget.userId}');
     final err = await _api.cohostRequest(widget.userId);
     if (!mounted) return;
     _showSnack(err ?? 'Request sent. You\'ll join when the host accepts.');
@@ -817,6 +901,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
   /// A viewer currently live as a guest (camera or mic on, not the host).
   bool _isGuestUser(String id) {
     if (id.isEmpty || id == widget.userId) return false;
+    if (!_isZegoActive) return _agoraGuests.contains(id);
     try {
       return ZegoUIKit().getCameraStateNotifier(id).value ||
           ZegoUIKit().getMicrophoneStateNotifier(id).value;
@@ -1043,6 +1128,8 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
               id: (v['id'] ?? '').toString(),
               name: (v['name'] ?? '').toString()))
           .toList();
+      final ids = _socketViewers.map((u) => u.id).toSet();
+      _agoraGuests.removeWhere((g) => !ids.contains(g));
       _checkNewViewers();
     });
   }
@@ -1053,6 +1140,56 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
   void _onMessage(String text, String senderId, String senderName) {
     // Host -> viewer guest invite: 'COHOST_INVITE|<viewerId>'. Never shown in
     // chat; only the invited viewer reacts.
+    if (text.startsWith('COHOST_')) {
+      final parts = text.split('|');
+      final kind = parts.first;
+      final target = parts.elementAtOrNull(1) ?? '';
+      final fromHost = senderId == widget.userId;
+      switch (kind) {
+        case 'COHOST_INVITE':
+          if (!_isHost && target == _currentUserId && fromHost && !_iAmGuest) {
+            _showGuestInviteDialog(senderName);
+          }
+          break;
+        case 'COHOST_REQ':
+          if (_isHost && target == widget.userId && senderId.isNotEmpty &&
+              _freshGuestRequest(senderId)) {
+            final avatar = (_userProfileCache[senderId]?['avatar'] ?? '').toString();
+            _showGuestRequestDialog(
+                senderId, senderName.isEmpty ? 'Someone' : senderName, avatar);
+          }
+          break;
+        case 'COHOST_ACCEPT':
+          if (!_isHost && target == _currentUserId && fromHost &&
+              !_iAmGuest && !_joiningGuest) {
+            _showSnack('Accepted! Joining as a guest…');
+            _joinAsGuest();
+          }
+          break;
+        case 'COHOST_DECLINE':
+          if (!_isHost && target == _currentUserId && fromHost) {
+            _showSnack('The host declined your guest request.');
+          }
+          break;
+        case 'COHOST_ON':
+          if (target.isNotEmpty && senderId == target && mounted) {
+            setState(() => _agoraGuests.add(target));
+          }
+          break;
+        case 'COHOST_OFF':
+          if (target.isNotEmpty && senderId == target && mounted) {
+            setState(() => _agoraGuests.remove(target));
+          }
+          break;
+        case 'COHOST_KICK':
+          if (fromHost && target == _currentUserId) {
+            _leaveGuest(removedByHost: true);
+          }
+          if (fromHost && mounted) setState(() => _agoraGuests.remove(target));
+          break;
+      }
+      return;
+    }
     if (text.startsWith('COHOST_INVITE|')) {
       final target = text.split('|').elementAtOrNull(1) ?? '';
       if (!_isHost && target == _currentUserId && senderId == widget.userId) {
@@ -1621,6 +1758,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
             child: _buildStreamerHeader(),
           ),
 
+          // Guest controls (Agora): mic, flip and leave, while on camera.
+          if (_iAmGuest)
+            Positioned(
+              right: 12,
+              top: MediaQuery.of(context).padding.top + 72,
+              child: _buildGuestControls(),
+            ),
+
           // Glowing timed reward box — host only, appears when the admin timer
           // completes. Tapping it claims coins (fixed or random per admin).
           if (_isHost && _rewardReady)
@@ -2112,6 +2257,39 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
         ],
       ],
     );
+  }
+
+  Widget _buildGuestControls() {
+    final p = _agora;
+    Widget btn(IconData icon, Color bg, VoidCallback onTap) => GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: 40,
+            height: 40,
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: bg,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white24),
+              boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 8)],
+            ),
+            child: Icon(icon, color: Colors.white, size: 19),
+          ),
+        );
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      btn(_guestMicOn ? Icons.mic_rounded : Icons.mic_off_rounded,
+          _guestMicOn ? Colors.black54 : const Color(0xFFFF3B30), () {
+        setState(() => _guestMicOn = !_guestMicOn);
+        p?.toggleMic(!_guestMicOn);
+      }),
+      btn(_guestCamOn ? Icons.videocam_rounded : Icons.videocam_off_rounded,
+          _guestCamOn ? Colors.black54 : const Color(0xFFFF3B30), () {
+        setState(() => _guestCamOn = !_guestCamOn);
+        p?.toggleVideo(!_guestCamOn);
+      }),
+      btn(Icons.flip_camera_ios_rounded, Colors.black54, () => p?.switchCamera()),
+      btn(Icons.call_end_rounded, const Color(0xFFFF3B30), () => _leaveGuest()),
+    ]);
   }
 
   Widget _avatarFallback() => Container(

@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:love_vibe_pro/core/theme.dart';
+import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/models/message.dart';
 import 'package:love_vibe_pro/services/chat_service.dart';
 import 'package:love_vibe_pro/models/call_session.dart';
@@ -1125,9 +1126,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final isKeyboardOpen = keyboardHeight > 0;
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      backgroundColor: const Color(0xFF0A0A0A),
+      backgroundColor: const Color(0xFF0D0B14),
       appBar: _buildAppBar(),
-      body: Column(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF14101F), Color(0xFF0D0B14), Color(0xFF0A0910)],
+          ),
+        ),
+        child: Column(
           children: [
             _buildPinnedBanner(),
             Expanded(
@@ -1172,6 +1181,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               _buildInputArea(),
           ],
         ),
+      ),
     );
   }
 
@@ -1379,148 +1389,168 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Line under the name: typing / online / last seen / request state.
+  (String, Color)? _statusLine() {
+    const green = Color(0xFF22C55E);
+    if (_isOtherTyping) return ('typing…', const Color(0xFFE879F9));
+    if (_requestStatus == 'pending_received' && !_bothHaveMessaged && !_isFriend) {
+      return ('Message request', const Color(0xFFF97316));
+    }
+    if (_requestStatus == 'pending_sent' && !_bothHaveMessaged && !_isFriend) {
+      return ('Request sent', Colors.white38);
+    }
+    if (_otherUserOnline) return ('Online now', green);
+    if (_otherUserLastSeen != null) {
+      return ('Last seen ${_formatLastSeen(_otherUserLastSeen!)}', Colors.white54);
+    }
+    if (_isFriend) return ('Friends', Colors.white54);
+    return null;
+  }
+
+  Widget _appBarIcon(IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 38,
+        height: 38,
+        margin: const EdgeInsets.symmetric(horizontal: 3),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.07),
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        ),
+        child: Icon(icon, color: Colors.white, size: 19),
+      ),
+    );
+  }
+
   PreferredSizeWidget _buildAppBar() {
+    final status = _statusLine();
+    final avatar = widget.userAvatar;
     return AppBar(
-      backgroundColor: const Color(0xFF0A0A0A),
+      backgroundColor: const Color(0xFF110E1A),
+      surfaceTintColor: Colors.transparent,
       elevation: 0,
-      leading: GestureDetector(
-        onTap: () => Navigator.pop(context),
+      titleSpacing: 0,
+      leadingWidth: 52,
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(1),
         child: Container(
-          margin: const EdgeInsets.all(8),
+          height: 1,
           decoration: BoxDecoration(
-            color: const Color(0xFF1A1A1A),
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: GalacticTheme.laserPink.withValues(alpha: 0.5),
-              width: 1.5,
-            ),
+            gradient: LinearGradient(colors: [
+              Colors.transparent,
+              const Color(0xFFFF2D7A).withValues(alpha: 0.45),
+              const Color(0xFFB04DFF).withValues(alpha: 0.45),
+              Colors.transparent,
+            ]),
           ),
-          child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+        ),
+      ),
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Center(
+          child: _appBarIcon(Icons.arrow_back_ios_new_rounded, () => Navigator.pop(context)),
         ),
       ),
       title: GestureDetector(
         onTap: () => Navigator.push(
           context,
-          MaterialPageRoute(
-            builder: (_) => ProfileScreen(userId: widget.userId),
-          ),
+          MaterialPageRoute(builder: (_) => ProfileScreen(userId: widget.userId)),
         ),
         child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xFFD946EF), width: 2),
-            ),
-            child: ClipOval(
-              child: widget.userAvatar != null
-                  ? CachedNetworkImage(
-                      imageUrl: widget.userAvatar!,
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.cover,
-                      // Only constrain width so the decode keeps the source
-                      // aspect ratio — setting both distorts non-square photos.
-                      memCacheWidth: 144,
-                      placeholder: (_, __) => Container(
-                        color: const Color(0xFF2A2A2A),
-                        child: const Icon(
-                          Icons.person,
-                          color: Colors.white38,
-                          size: 20,
-                        ),
-                      ),
-                      errorWidget: (_, __, ___) => Container(
-                        color: const Color(0xFF2A2A2A),
-                        child: const Icon(
-                          Icons.person,
-                          color: Colors.white38,
-                          size: 20,
-                        ),
-                      ),
-                    )
-                  : Container(
-                      width: 36,
-                      height: 36,
-                      color: const Color(0xFF2A2A2A),
-                      child: const Icon(
-                        Icons.person,
-                        color: Colors.white38,
-                        size: 20,
-                      ),
-                    ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
               children: [
-                Text(
-                  widget.userName,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
+                Container(
+                  padding: const EdgeInsets.all(1.8),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)]),
+                  ),
+                  child: Container(
+                    padding: const EdgeInsets.all(1.5),
+                    decoration: const BoxDecoration(color: Color(0xFF110E1A), shape: BoxShape.circle),
+                    child: ClipOval(
+                      child: avatar != null && avatar.isNotEmpty
+                          ? CachedNetworkImage(
+                              imageUrl: avatar,
+                              width: 36,
+                              height: 36,
+                              fit: BoxFit.cover,
+                              // Only width: keeps the photo's aspect ratio.
+                              memCacheWidth: 144,
+                              placeholder: (_, __) => const DefaultAvatar(size: 36),
+                              errorWidget: (_, __, ___) => const DefaultAvatar(size: 36),
+                            )
+                          : const DefaultAvatar(size: 36),
+                    ),
                   ),
                 ),
-                if (_isOtherTyping)
-                  const Text(
-                    'typing...',
-                    style: TextStyle(
-                        color: Color(0xFFD946EF),
-                        fontSize: 11,
-                        fontStyle: FontStyle.italic),
-                  )
-                else if (_isFriend && _otherUserOnline)
-                  const Text(
-                    'Friends • Online',
-                    style: TextStyle(color: Color(0xFF22C55E), fontSize: 11),
-                  )
-                else if (_isFriend)
-                  Text(
-                    _otherUserLastSeen != null
-                        ? 'Friends • last seen ${_formatLastSeen(_otherUserLastSeen!)}'
-                        : 'Friends',
-                    style: const TextStyle(color: Color(0xFF22C55E), fontSize: 11),
-                  )
-                // Once both sides have messaged the request is effectively
-                // accepted (server auto-accepts on reply) — don't keep showing
-                // the stale "Message Request" / "Request Sent" labels.
-                else if (_requestStatus == 'pending_received' &&
-                    !_bothHaveMessaged)
-                  const Text(
-                    'Message Request',
-                    style: TextStyle(color: Color(0xFFF97316), fontSize: 11),
-                  )
-                else if (_requestStatus == 'pending_sent' && !_bothHaveMessaged)
-                  const Text(
-                    'Request Sent',
-                    style: TextStyle(color: Colors.white38, fontSize: 11),
-                  )
-                else if (_otherUserOnline)
-                  const Text(
-                    'Online',
-                    style: TextStyle(color: Color(0xFF22C55E), fontSize: 11),
-                  )
-                else if (_otherUserLastSeen != null)
-                  Text(
-                    'last seen ${_formatLastSeen(_otherUserLastSeen!)}',
-                    style: const TextStyle(
-                        color: Color(0xFF888888), fontSize: 11),
+                if (_otherUserOnline)
+                  Positioned(
+                    right: 1,
+                    bottom: 1,
+                    child: Container(
+                      width: 11,
+                      height: 11,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF22C55E),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFF110E1A), width: 2),
+                      ),
+                    ),
                   ),
               ],
             ),
-          ),
-        ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(children: [
+                    Flexible(
+                      child: Text(
+                        widget.userName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    if (_isFriend) ...[
+                      const SizedBox(width: 5),
+                      const Icon(Icons.favorite_rounded, color: Color(0xFFFF2D7A), size: 12),
+                    ],
+                  ]),
+                  if (status != null)
+                    Text(
+                      status.$1,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: status.$2,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        fontStyle: _isOtherTyping ? FontStyle.italic : FontStyle.normal,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
       actions: [
-        _buildCallButton(Icons.call, false),
-        _buildCallButton(Icons.videocam, true),
-        GestureDetector(
-          onTap: () => ManageUserSheet.show(
+        _buildCallButton(Icons.call_rounded, false),
+        _buildCallButton(Icons.videocam_rounded, true),
+        _appBarIcon(
+          Icons.more_horiz_rounded,
+          () => ManageUserSheet.show(
             context,
             userId: widget.userId,
             userName: widget.userName,
@@ -1529,21 +1559,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               _loadMessages();
             },
           ),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1A1A),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: const Color(0xFF6366F1).withValues(alpha: 0.5),
-                width: 1.5,
-              ),
-            ),
-            child: const Icon(Icons.more_vert, color: Colors.white, size: 18),
-          ),
         ),
-        const SizedBox(width: 4),
+        const SizedBox(width: 8),
       ],
     );
   }
@@ -1563,22 +1580,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _buildCallButton(IconData icon, bool isVideo) {
     final canCall = _isFriend || _requestStatus == 'accepted' || _bothHaveMessaged;
     if (!canCall) return const SizedBox.shrink();
-    return GestureDetector(
-      onTap: () => _startCall(isVideo),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: const Color(0xFF1A1A1A),
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: isVideo ? const Color(0xFF06B6D4) : const Color(0xFFD946EF),
-            width: 1.5,
-          ),
-        ),
-        child: Icon(icon, color: Colors.white, size: 20),
-      ),
-    );
+    return _appBarIcon(icon, () => _startCall(isVideo));
   }
 
   String _msgPreview(Message m) {
@@ -1755,32 +1757,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       text = DateFormat.MMMd().format(date);
     }
 
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 16),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [
-              const Color(0xFFD946EF).withValues(alpha: 0.12),
-              const Color(0xFF06B6D4).withValues(alpha: 0.12),
-            ],
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(children: [
+        Expanded(child: Container(height: 1, color: Colors.white.withValues(alpha: 0.05))),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
           ),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: const Color(0xFFD946EF).withValues(alpha: 0.2),
-          ),
-        ),
-        child: Text(
-          text,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.7),
-            fontSize: 11,
-            fontWeight: FontWeight.w500,
-            letterSpacing: 0.5,
+          child: Text(
+            text,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.6),
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.3,
+            ),
           ),
         ),
-      ),
+        Expanded(child: Container(height: 1, color: Colors.white.withValues(alpha: 0.05))),
+      ]),
     );
   }
 
@@ -1809,33 +1808,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           colors: [Color(0xFF26262F), Color(0xFF202028)])
                       : (isMe
                           ? const LinearGradient(
-                              colors: [
-                                Color(0xFFB93FD1),
-                                Color(0xFF5B44E0),
-                                Color(0xFF0EA5D9),
-                              ],
+                              colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             )
                           : const LinearGradient(
-                              colors: [Color(0xFF1E1E2E), Color(0xFF1A1A28)],
+                              colors: [Color(0xFF1F1A2E), Color(0xFF1A1626)],
                             )),
                   borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(18),
-                    topRight: const Radius.circular(18),
-                    bottomLeft: Radius.circular(isMe ? 18 : 4),
-                    bottomRight: Radius.circular(isMe ? 4 : 18),
+                    topLeft: const Radius.circular(20),
+                    topRight: const Radius.circular(20),
+                    bottomLeft: Radius.circular(isMe ? 20 : 6),
+                    bottomRight: Radius.circular(isMe ? 6 : 20),
                   ),
                   border: isMe
                       ? null
-                      : Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                      : Border.all(color: Colors.white.withValues(alpha: 0.07)),
                   boxShadow: [
                     BoxShadow(
                       color: isMe
-                          ? const Color(0xFFD946EF).withValues(alpha: 0.12)
-                          : Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
+                          ? const Color(0xFFFF2D7A).withValues(alpha: 0.18)
+                          : Colors.black.withValues(alpha: 0.25),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
@@ -2893,18 +2888,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     return Container(
       padding: EdgeInsets.only(
-        left: 12,
-        right: 12,
-        top: 10,
+        left: 10,
+        right: 10,
+        top: 8,
         bottom: bottomPadding,
       ),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0E0E14),
-        border: Border(
-          top: BorderSide(
-            color: const Color(0xFFD946EF).withValues(alpha: 0.15),
-          ),
-        ),
+      decoration: const BoxDecoration(
+        color: Colors.transparent,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -2940,101 +2930,108 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildNormalInputUI() {
-    final hasText = _messageController.text.isNotEmpty;
+    final hasText = _messageController.text.trim().isNotEmpty;
+    final focused = _focusNode.hasFocus;
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Attach button
-        GestureDetector(
-          onTap: _showAttachOptions,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: const Color(0xFF1A1A28),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: const Color(0xFFD946EF).withValues(alpha: 0.3),
-              ),
-            ),
-            child: const Icon(
-              Icons.add_rounded,
-              color: Color(0xFFD946EF),
-              size: 22,
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        // Text input
         Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.only(left: 4, right: 12),
             decoration: BoxDecoration(
-              color: const Color(0xFF1A1A28),
-              borderRadius: BorderRadius.circular(22),
+              color: const Color(0xFF1A1626),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: _focusNode.hasFocus
-                    ? const Color(0xFFD946EF).withValues(alpha: 0.4)
-                    : Colors.white.withValues(alpha: 0.06),
+                color: focused
+                    ? const Color(0xFFB04DFF).withValues(alpha: 0.55)
+                    : Colors.white.withValues(alpha: 0.07),
               ),
+              boxShadow: focused
+                  ? [BoxShadow(color: const Color(0xFFB04DFF).withValues(alpha: 0.18), blurRadius: 14)]
+                  : null,
             ),
-            child: TextField(
-              controller: _messageController,
-              focusNode: _focusNode,
-              onChanged: (text) {
-                setState(() {});
-                _onTextChanged(text);
-              },
-              style: const TextStyle(color: Colors.white, fontSize: 15),
-              decoration: InputDecoration(
-                hintText: 'Type a message...',
-                hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.3),
-                  fontSize: 15,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                // Attach (photo, video, ...)
+                GestureDetector(
+                  onTap: _showAttachOptions,
+                  child: Container(
+                    width: 36,
+                    height: 36,
+                    margin: const EdgeInsets.symmetric(vertical: 5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(colors: [
+                        const Color(0xFFFF2D7A).withValues(alpha: 0.22),
+                        const Color(0xFFB04DFF).withValues(alpha: 0.22),
+                      ]),
+                    ),
+                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                  ),
                 ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-              maxLines: 4,
-              minLines: 1,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _messageController,
+                    focusNode: _focusNode,
+                    onChanged: (text) {
+                      setState(() {});
+                      _onTextChanged(text);
+                    },
+                    cursorColor: const Color(0xFFFF2D7A),
+                    style: const TextStyle(color: Colors.white, fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: 'Message…',
+                      hintStyle: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.35),
+                        fontSize: 15,
+                      ),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                    maxLines: 5,
+                    minLines: 1,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         const SizedBox(width: 8),
-        // Send/Mic button
+        // Send / record voice
         GestureDetector(
           onTap: hasText ? _sendTextMessage : _startRecording,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
-            width: 44,
-            height: 44,
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
-              gradient: hasText
-                  ? const LinearGradient(
-                      colors: [
-                        Color(0xFFD946EF),
-                        Color(0xFF7C3AED),
-                        Color(0xFF06B6D4),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    )
-                  : null,
-              color: hasText ? null : const Color(0xFF1A1A28),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: hasText
-                  ? [
-                      BoxShadow(
-                        color: const Color(0xFFD946EF).withValues(alpha: 0.35),
-                        blurRadius: 10,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFFF2D7A).withValues(alpha: hasText ? 0.45 : 0.2),
+                  blurRadius: hasText ? 14 : 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
             ),
-            child: Icon(
-              hasText ? Icons.send_rounded : Icons.mic_rounded,
-              color: hasText ? Colors.white : const Color(0xFFD946EF),
-              size: 22,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 160),
+              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+              child: Icon(
+                hasText ? Icons.send_rounded : Icons.mic_rounded,
+                key: ValueKey(hasText),
+                color: Colors.white,
+                size: 21,
+              ),
             ),
           ),
         ),
