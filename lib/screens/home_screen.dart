@@ -1457,10 +1457,11 @@ class _HomeScreenState extends State<HomeScreen> {
       extendBody: true,
       // Swipe left / right on a page to move between the bottom tabs (Home ->
       // Reels -> Match -> Chats -> Profile). Horizontal lists, cards and the
-      // feed's vertical scroll win their own drags first.
+      // feed's vertical scroll win their own drags first. Not on the Match
+      // tab: there a left / right swipe on a card means pass / like.
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onHorizontalDragEnd: _onBodySwipe,
+        onHorizontalDragEnd: _currentIndex == 2 ? null : _onBodySwipe,
         child: AnimatedBuilder(
         animation: _feedController,
         builder: (context, _) {

@@ -604,6 +604,22 @@ if ($action === 'nearby' && $_SERVER['REQUEST_METHOD'] === 'GET') {
 
     $hasLocation = ($lat !== null && $lng !== null && $lat != 0 && $lng != 0);
 
+    // Screenshot (demo) account: keep the demo accounts 1-3 km around it, so
+    // Matches / Nearby look right wherever the screenshots are taken. Only
+    // demo accounts move; real people are never touched.
+    if ($hasLocation && demo_viewer($pdo, (int) $userId)) {
+        try {
+            $mv = $pdo->prepare("UPDATE match_profiles mp JOIN users u ON u.id = mp.user_id
+                                    SET mp.lat = ? + (RAND() - 0.5) * 0.05,
+                                        mp.lng = ? + (RAND() - 0.5) * 0.05,
+                                        mp.last_location_update = UTC_TIMESTAMP()
+                                  WHERE u.is_demo = 1 AND mp.user_id != ?
+                                    AND (mp.lat IS NULL OR mp.last_location_update < UTC_TIMESTAMP() - INTERVAL 6 HOUR
+                                         OR ABS(mp.lat - ?) > 0.2 OR ABS(mp.lng - ?) > 0.2)");
+            $mv->execute([$lat, $lng, (int) $userId, $lat, $lng]);
+        } catch (Throwable $e) {}
+    }
+
     if ($hasLocation) {
         $sql = "
             SELECT mp.*, u.name, u.username, u.profile_pic as user_avatar,
