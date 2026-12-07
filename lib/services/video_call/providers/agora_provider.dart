@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
@@ -253,6 +254,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
         },
         onUserJoined: (_, int uid, __) {
           if (!mounted) return;
+          _dropTimer?.cancel(); // they came back
           setState(() => _remoteUid = uid);
         },
         onUserOffline: (_, int uid, UserOfflineReasonType reason) {
@@ -260,6 +262,14 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
           setState(() => _remoteUid = null);
           if (reason != UserOfflineReasonType.userOfflineDropped) {
             widget.onCallEnded?.call();
+          } else if (!widget.isLiveMode) {
+            // Dropped (app killed, network gone): the call kept "running"
+            // forever on this side. Give them a few seconds to come back,
+            // then end it.
+            _dropTimer?.cancel();
+            _dropTimer = Timer(const Duration(seconds: 8), () {
+              if (mounted && _remoteUid == null) widget.onCallEnded?.call();
+            });
           }
         },
         onError: (ErrorCodeType code, String msg) {
@@ -324,6 +334,8 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     }
   }
 
+  Timer? _dropTimer;
+
   void _onBeautyToggled() {
     final e = _engine;
     if (mounted && e != null) BeautyFilter.applyAgora(e);
@@ -331,6 +343,7 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
 
   @override
   void dispose() {
+    _dropTimer?.cancel();
     // Detach before release() so a toggle can never reach a released engine.
     BeautyFilter.changes.removeListener(_onBeautyToggled);
     // Unregister so the provider never calls back into a disposed State.

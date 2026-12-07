@@ -402,6 +402,11 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     return Scaffold(
       backgroundColor: GUI.bg,
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          onPressed: () => Navigator.maybePop(context),
+        ),
         backgroundColor: GUI.bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -643,6 +648,11 @@ class _GroupRequestsScreenState extends State<GroupRequestsScreen> {
       child: Scaffold(
         backgroundColor: GUI.bg,
         appBar: AppBar(
+          leading: IconButton(
+            tooltip: 'Back',
+            icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+            onPressed: () => Navigator.maybePop(context),
+          ),
           backgroundColor: GUI.bg,
           surfaceTintColor: Colors.transparent,
           elevation: 0,

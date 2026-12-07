@@ -33,6 +33,7 @@ import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:love_vibe_pro/widgets/post_action_button.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/services/reel_video_cache.dart';
 import 'package:dio/dio.dart' show Dio, Options;
 
 enum ReelsFeedMode { reels, live }
@@ -266,6 +267,7 @@ class _ReelsScreenState extends State<ReelsScreen>
       _checkFollowStatusForCurrentReel();
       _recordViewForCurrentReel();
       _prefetchThumbnails(reels);
+      _prefetchUpcomingVideos();
     } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -390,7 +392,21 @@ class _ReelsScreenState extends State<ReelsScreen>
       setState(() => _currentIndex = index);
       _checkFollowStatusForCurrentReel();
       _recordViewForCurrentReel();
+      _prefetchUpcomingVideos();
     }
+  }
+
+  /// Download the next few reels in the background so swiping to them is
+  /// instant (they play from the disk cache).
+  void _prefetchUpcomingVideos() {
+    final reels = _activeReels;
+    final urls = <String>[];
+    for (var i = _currentIndex + 1; i <= _currentIndex + 3 && i < reels.length; i++) {
+      final r = reels[i];
+      final u = (r['file_url'] ?? r['video_url'] ?? '').toString().trim();
+      if (u.startsWith('http')) urls.add(u);
+    }
+    ReelVideoCache.prefetch(urls);
   }
 
   Future<void> _checkFollowStatusForCurrentReel() async {
@@ -1116,9 +1132,18 @@ class _ReelsScreenState extends State<ReelsScreen>
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onHorizontalDragEnd: (details) {
+                    // Swipe right: previous tab. Swipe left: next tab, or the
+                    // creator's profile on the last tab (For You).
                     final velocity = details.primaryVelocity ?? 0;
-                    if (velocity < -250) {
-                      _openProfileFromSwipe(reel);
+                    final tab = _tabController.index;
+                    if (velocity > 250 && tab > 0) {
+                      _tabController.animateTo(tab - 1);
+                    } else if (velocity < -250) {
+                      if (tab < _tabController.length - 1) {
+                        _tabController.animateTo(tab + 1);
+                      } else {
+                        _openProfileFromSwipe(reel);
+                      }
                     }
                   },
                   onLongPress: () => _showReelOptionsSheet(reel),
@@ -1128,7 +1153,7 @@ class _ReelsScreenState extends State<ReelsScreen>
                     isActive: _currentIndex == index && isActiveTab,
                     preload: !isActiveTab
                         ? false
-                        : index == _currentIndex + 1,
+                        : (index == _currentIndex + 1 || index == _currentIndex + 2),
                     onDoubleTapLike: () => _handleLike(
                       reel,
                       withSound: false,

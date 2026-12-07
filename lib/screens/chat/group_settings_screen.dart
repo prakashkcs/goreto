@@ -624,6 +624,11 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
     return Scaffold(
       backgroundColor: GUI.bg,
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          onPressed: () => Navigator.maybePop(context),
+        ),
         backgroundColor: GUI.bg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -1480,6 +1485,11 @@ class _PhotoViewer extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Back',
+          icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+          onPressed: () => Navigator.maybePop(context),
+        ),
         backgroundColor: Colors.black,
         title: Text(title, style: const TextStyle(fontSize: 16)),
       ),

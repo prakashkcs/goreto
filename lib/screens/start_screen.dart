@@ -153,15 +153,23 @@ class _StartScreenState extends State<StartScreen> {
     }
 
     if (!mounted) return;
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        pageBuilder: (_, __, ___) => destination,
-        transitionsBuilder: (_, animation, __, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        transitionDuration: const Duration(milliseconds: 400),
-      ),
+    final newRoute = PageRouteBuilder(
+      pageBuilder: (_, __, ___) => destination,
+      transitionsBuilder: (_, animation, __, child) {
+        return FadeTransition(opacity: animation, child: child);
+      },
+      transitionDuration: const Duration(milliseconds: 400),
     );
+    // A call answered from the notification may already be on top of the
+    // splash. pushReplacement replaces the TOP route, which closed (and
+    // ended) that call; replace only this splash route instead.
+    final nav = Navigator.of(context);
+    final me = ModalRoute.of(context);
+    if (me != null && !me.isCurrent) {
+      nav.replace(oldRoute: me, newRoute: newRoute);
+    } else {
+      nav.pushReplacement(newRoute);
+    }
 
     // After the destination is on screen, fire any pending deep-link
     // navigation. We must do this AFTER pushReplacement so the home/guest

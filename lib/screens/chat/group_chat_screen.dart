@@ -840,6 +840,11 @@ class _GroupChatScreenState extends State<GroupChatScreen>
   PreferredSizeWidget _buildAppBar() {
     final canInvite = _isAdmin || _group.membersCanInvite;
     return AppBar(
+      leading: IconButton(
+        tooltip: 'Back',
+        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
+        onPressed: () => Navigator.maybePop(context),
+      ),
       backgroundColor: GUI.surface,
       surfaceTintColor: Colors.transparent,
       elevation: 0,

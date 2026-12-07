@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:love_vibe_pro/services/thumbnail_cache.dart';
+import 'package:love_vibe_pro/services/reel_video_cache.dart';
 import 'package:love_vibe_pro/services/sound_service.dart';
 
 bool _isImageUrl(String url) {
@@ -145,28 +146,22 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
     _isInitializing = true;
     _disposeControllers();
     try {
-      final controller =
-          VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+      final controller = await _makeController();
       _videoPlayerController = controller;
 
       final thumbUrl = widget.thumbnailUrl?.trim() ?? '';
 
-      // Load video and thumbnail in parallel.
-      // - If server provides a real image URL, precache it into Flutter's ImageCache.
-      // - Otherwise extract a frame from the video via ThumbnailCache (fast-start MP4s
-      //   only need the MOOV header to produce a frame, so this is quick on mobile).
-      final futures = <Future>[controller.initialize()];
+      // Start the video as soon as it is ready. The thumbnail is fetched
+      // alongside but no longer waited for (extracting a frame could hold
+      // the video back by a second or more).
       if (_isImageUrl(thumbUrl) && mounted) {
-        futures.add(
-            precacheImage(NetworkImage(thumbUrl), context).catchError((_) {}));
-      } else if (widget.videoUrl.isNotEmpty) {
-        futures.add(
-          ThumbnailCache.instance.fetch(widget.videoUrl).then((bytes) {
-            if (mounted && bytes != null) setState(() => _cachedThumb = bytes);
-          }).catchError((_) {}),
-        );
+        precacheImage(NetworkImage(thumbUrl), context).catchError((_) {});
+      } else if (widget.videoUrl.isNotEmpty && _cachedThumb == null) {
+        ThumbnailCache.instance.fetch(widget.videoUrl).then((bytes) {
+          if (mounted && bytes != null) setState(() => _cachedThumb = bytes);
+        }).catchError((_) {});
       }
-      await Future.wait(futures);
+      await controller.initialize();
 
       await Future.wait([controller.setLooping(true), controller.setVolume(1)]);
       if (!widget.isActive || _videoPlayerController != controller || !mounted) return;
@@ -186,14 +181,21 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
     }
   }
 
+  /// Plays from the disk cache when the reel was already downloaded
+  /// (prefetched while watching the previous one), otherwise streams it.
+  Future<VideoPlayerController> _makeController() async {
+    final file = await ReelVideoCache.cached(widget.videoUrl);
+    if (file != null) return VideoPlayerController.file(file);
+    return VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+  }
+
   /// Initialize controller in the background without playing — for the next reel.
   Future<void> _initializePreload() async {
     if (_isInitializing || widget.videoUrl.isEmpty) return;
     _isInitializing = true;
     _disposeControllers();
     try {
-      final controller =
-          VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl));
+      final controller = await _makeController();
       _videoPlayerController = controller;
       await controller.initialize();
       await controller.setLooping(true);

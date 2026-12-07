@@ -30,11 +30,35 @@ class VideoCallManager {
   /// [serviceType] is 'call' (1:1/random voice+video calls, the default) or
   /// 'live' (Go Live broadcast) -- each is configured independently in the
   /// admin panel and is very often a different SDK project entirely.
+  ///
+  /// The last good provider is cached on the phone, so a call (especially one
+  /// answered from the lock screen while the app was closed) starts without
+  /// waiting for this request; the cache is refreshed in the background.
   Future<bool> initialize({
     required String currentUserId,
     required String currentUserName,
     String serviceType = 'call',
+    bool useCache = true,
   }) async {
+    if (useCache) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        final raw = prefs.getString(_cacheKey(serviceType));
+        final pd = raw == null ? null : jsonDecode(raw);
+        if (pd is Map) {
+          final ok = await _initFromProviderData(
+            providerData: Map<String, dynamic>.from(pd),
+            currentUserId: currentUserId,
+            currentUserName: currentUserName,
+            serviceType: serviceType,
+          );
+          if (ok) {
+            _refreshCache(serviceType);
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
     try {
       final apiService = ApiService();
       final dio = await apiService.getDioClient();
@@ -60,6 +84,7 @@ class VideoCallManager {
           return false;
         }
 
+        _saveCache(serviceType, providerData);
         final providerName = providerData['name']?.toString();
         final appId = providerData['app_id']?.toString();
         final appSign = providerData['app_sign']?.toString();
@@ -153,6 +178,7 @@ class VideoCallManager {
 
       if (data is Map && data['rotated'] == true && data['provider'] is Map) {
         final pd = Map<String, dynamic>.from(data['provider'] as Map);
+        _saveCache(serviceType, pd);
         return _initFromProviderData(
           providerData:    pd,
           currentUserId:   currentUserId,
@@ -168,7 +194,41 @@ class VideoCallManager {
       currentUserId: currentUserId,
       currentUserName: currentUserName,
       serviceType: serviceType,
+      useCache: false, // the cached provider just failed
     );
+  }
+
+  static String _cacheKey(String serviceType) => 'vp_cache_$serviceType';
+
+  /// Saves the provider for next time. The server secret is not stored; the
+  /// app only checks whether one exists (Agora: "needs a token").
+  static Future<void> _saveCache(String serviceType, Map<String, dynamic> providerData) async {
+    try {
+      final copy = Map<String, dynamic>.from(providerData);
+      final secret = (copy['server_secret'] ?? '').toString();
+      copy['server_secret'] = secret.isEmpty ? '' : '1';
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_cacheKey(serviceType), jsonEncode(copy));
+    } catch (_) {}
+  }
+
+  /// Fetches the current provider in the background and updates the cache.
+  static void _refreshCache(String serviceType) {
+    () async {
+      try {
+        final dio = await ApiService().getDioClient();
+        final response = await dio.get(
+          'api_video_providers.php',
+          queryParameters: {'action': 'get_active', 'service_type': serviceType},
+          options: Options(responseType: ResponseType.plain),
+        );
+        dynamic data = response.data;
+        if (data is String) data = jsonDecode(data);
+        if (data is Map && data['status'] == 'success' && data['provider'] is Map) {
+          await _saveCache(serviceType, Map<String, dynamic>.from(data['provider'] as Map));
+        }
+      } catch (_) {}
+    }();
   }
 
   Future<bool> _initFromProviderData({

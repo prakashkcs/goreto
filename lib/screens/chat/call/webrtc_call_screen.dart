@@ -90,7 +90,17 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
     _initVideoManagerAndCall();
   }
 
+  /// Answered from the notification / lock screen: tell the server right
+  /// away, in parallel with starting the video SDK, instead of after it.
+  Future<bool>? _earlyAccept;
+
   Future<void> _initVideoManagerAndCall() async {
+    if (!widget.isOutgoing && widget.autoAcceptCall && _serverCallId != null) {
+      SoundService().stopIncomingCallRing();
+      FCMService.dismissCallNotification();
+      _earlyAccept = _signaling.acceptCall(_serverCallId!);
+      if (mounted) setState(() => _callState = CallState.connecting);
+    }
     // userId: sync from cache
     _currentUserId = UserPrefsCache.instance.userId ??
         (widget.isOutgoing
@@ -236,7 +246,8 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
     try {
       if (_serverCallId != null) {
         _setupSignalCallbacks();
-        final success = await _signaling.acceptCall(_serverCallId!);
+        final success = await (_earlyAccept ?? _signaling.acceptCall(_serverCallId!));
+        _earlyAccept = null;
         if (!success) {
           if (mounted) {
             NeonToast.error(context, 'Call no longer available');
