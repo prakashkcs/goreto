@@ -94,6 +94,8 @@ chat_trace.txt
 *.ps1
 *.ftp
 *.txt
+# Old screen designs kept as .txt so they are not compiled; keep them in git.
+!backup/**/*.txt
 *.sql
 *.zip
 check_*.php
