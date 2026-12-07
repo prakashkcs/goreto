@@ -367,15 +367,34 @@ class _GroupChatListTabState extends State<GroupChatListTab> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(18),
         onTap: () => _openGroup(g),
         onLongPress: () => _showGroupOptions(g),
-        child: Padding(
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+          decoration: BoxDecoration(
+            color: hasUnread ? const Color(0xFFFF2D7A).withValues(alpha: 0.06) : Colors.transparent,
+            borderRadius: BorderRadius.circular(18),
+          ),
           child: Row(
             children: [
-              GroupAvatar.of(g, size: 54),
-              const SizedBox(width: 13),
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: hasUnread ? _rowGrad : null,
+                  border: hasUnread
+                      ? null
+                      : Border.all(color: Colors.white.withValues(alpha: 0.08), width: 1.5),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(1.5),
+                  decoration: const BoxDecoration(color: Color(0xFF0D0B14), shape: BoxShape.circle),
+                  child: GroupAvatar.of(g, size: 50),
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -386,10 +405,10 @@ class _GroupChatListTabState extends State<GroupChatListTab> {
                           child: Text(g.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                   color: GUI.textHi,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 15.5)),
+                                  fontWeight: hasUnread ? FontWeight.w800 : FontWeight.w600,
+                                  fontSize: 15)),
                         ),
                         if (g.isPrivate) ...[
                           const SizedBox(width: 5),
@@ -400,8 +419,9 @@ class _GroupChatListTabState extends State<GroupChatListTab> {
                         if (g.lastMessageTime != null)
                           Text(_timeLabel(g.lastMessageTime!),
                               style: TextStyle(
-                                  color: hasUnread ? GUI.accent : GUI.textLo,
-                                  fontSize: 11.5)),
+                                  color: hasUnread ? const Color(0xFFFF2D7A) : GUI.textLo,
+                                  fontSize: 11,
+                                  fontWeight: hasUnread ? FontWeight.w700 : FontWeight.w500)),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -417,8 +437,9 @@ class _GroupChatListTabState extends State<GroupChatListTab> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                                color: hasUnread ? GUI.textMid : GUI.textLo,
-                                fontSize: 13.5),
+                                color: hasUnread ? Colors.white : GUI.textLo,
+                                fontSize: 13,
+                                fontWeight: hasUnread ? FontWeight.w600 : FontWeight.w400),
                           ),
                         ),
                         if (g.isAdmin && g.pendingRequests > 0)
@@ -450,10 +471,15 @@ class _GroupChatListTabState extends State<GroupChatListTab> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 7, vertical: 2),
                             decoration: BoxDecoration(
-                              gradient: GUI.gradient,
+                              gradient: _rowGrad,
                               borderRadius: BorderRadius.circular(10),
+                              boxShadow: [
+                                BoxShadow(
+                                    color: const Color(0xFFFF2D7A).withValues(alpha: 0.4),
+                                    blurRadius: 8),
+                              ],
                             ),
-                            child: Text('${g.unreadCount}',
+                            child: Text(g.unreadCount > 99 ? '99+' : '${g.unreadCount}',
                                 style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 11,
@@ -471,6 +497,12 @@ class _GroupChatListTabState extends State<GroupChatListTab> {
     );
   }
 }
+
+const _rowGrad = LinearGradient(
+  colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+);
 
 class _ActionBtn extends StatelessWidget {
   final String label;
@@ -493,12 +525,15 @@ class _ActionBtn extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Ink(
-          height: 44,
+          height: 42,
           decoration: BoxDecoration(
-            gradient: primary ? GUI.gradient : null,
-            color: primary ? null : GUI.surface,
+            gradient: primary ? _rowGrad : null,
+            color: primary ? null : Colors.white.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(14),
-            border: primary ? null : Border.all(color: GUI.border),
+            border: primary ? null : Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            boxShadow: primary
+                ? [BoxShadow(color: const Color(0xFFFF2D7A).withValues(alpha: 0.3), blurRadius: 12)]
+                : null,
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,

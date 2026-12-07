@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:love_vibe_pro/widgets/goreto_brand.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -2014,25 +2015,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // App logo + name in the logo's pink.
-                      Image.asset(
-                        'assets/images/goreto.png',
-                        width: 28,
-                        height: 28,
-                        cacheWidth: 96,
-                        filterQuality: FilterQuality.medium,
-                      ),
-                      const SizedBox(width: 7),
-                      const Text(
-                        'Goreto',
-                        style: TextStyle(
-                          color: Color(0xFFF2078F),
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 0.2,
-                          height: 1.0,
-                        ),
-                      ),
+                      // App logo + name (same on every tab).
+                      const GoretoBrand(),
                       if (_dailyStreak > 0) ...[
                         const SizedBox(width: 10),
                         _buildStreakChip(),

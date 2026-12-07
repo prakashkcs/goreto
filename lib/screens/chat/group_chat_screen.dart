@@ -804,9 +804,17 @@ class _GroupChatScreenState extends State<GroupChatScreen>
   Widget build(BuildContext context) {
     final entries = _buildEntries();
     return Scaffold(
-      backgroundColor: GUI.bg,
+      backgroundColor: const Color(0xFF0D0B14),
       appBar: _buildAppBar(),
-      body: Column(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF14101F), Color(0xFF0D0B14), Color(0xFF0A0910)],
+          ),
+        ),
+        child: Column(
         children: [
           if (_isAdmin && _group.pendingRequests > 0) _requestsBanner(),
           Expanded(
@@ -834,22 +842,55 @@ class _GroupChatScreenState extends State<GroupChatScreen>
           _notMember ? _notMemberBar() : _buildComposer(),
         ],
       ),
+      ),
     );
+  }
+
+  Widget _barIcon(IconData icon, VoidCallback? onTap, {String? tooltip}) {
+    final child = Container(
+      width: 38,
+      height: 38,
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: Icon(icon, color: Colors.white, size: 19),
+    );
+    final tap = GestureDetector(onTap: onTap, child: child);
+    return tooltip == null ? tap : Tooltip(message: tooltip, child: tap);
   }
 
   PreferredSizeWidget _buildAppBar() {
     final canInvite = _isAdmin || _group.membersCanInvite;
     return AppBar(
-      leading: IconButton(
-        tooltip: 'Back',
-        icon: const Icon(Icons.arrow_back_ios_new_rounded, color: Colors.white, size: 20),
-        onPressed: () => Navigator.maybePop(context),
+      leadingWidth: 52,
+      leading: Padding(
+        padding: const EdgeInsets.only(left: 8),
+        child: Center(
+          child: _barIcon(Icons.arrow_back_ios_new_rounded,
+              () => Navigator.maybePop(context), tooltip: 'Back'),
+        ),
       ),
-      backgroundColor: GUI.surface,
+      backgroundColor: const Color(0xFF110E1A),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       titleSpacing: 0,
-      shape: const Border(bottom: BorderSide(color: GUI.border)),
+      bottom: PreferredSize(
+        preferredSize: const Size.fromHeight(1),
+        child: Container(
+          height: 1,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [
+              Colors.transparent,
+              const Color(0xFFFF2D7A).withValues(alpha: 0.45),
+              const Color(0xFFB04DFF).withValues(alpha: 0.45),
+              Colors.transparent,
+            ]),
+          ),
+        ),
+      ),
       title: InkWell(
         onTap: _openInfo,
         borderRadius: BorderRadius.circular(12),
@@ -857,27 +898,37 @@ class _GroupChatScreenState extends State<GroupChatScreen>
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             children: [
-              GroupAvatar.of(_group, size: 40),
-              const SizedBox(width: 11),
+              Container(
+                padding: const EdgeInsets.all(1.8),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)]),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(1.5),
+                  decoration: const BoxDecoration(color: Color(0xFF110E1A), shape: BoxShape.circle),
+                  child: GroupAvatar.of(_group, size: 36),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(_group.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                             color: GUI.textHi,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 16.5)),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16)),
                     const SizedBox(height: 1),
                     Row(
                       children: [
-                        if (_group.isPrivate) ...[
-                          const Icon(Icons.lock_rounded,
-                              size: 11, color: GUI.textLo),
-                          const SizedBox(width: 3),
-                        ],
+                        Icon(_group.isPrivate ? Icons.lock_rounded : Icons.public_rounded,
+                            size: 11, color: const Color(0xFFE879F9)),
+                        const SizedBox(width: 4),
                         Flexible(
                           child: Text(
                             _group.memberCount > 0
@@ -886,7 +937,9 @@ class _GroupChatScreenState extends State<GroupChatScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                color: GUI.textLo, fontSize: 12.5),
+                                color: Colors.white54,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600),
                           ),
                         ),
                       ],
@@ -900,13 +953,9 @@ class _GroupChatScreenState extends State<GroupChatScreen>
       ),
       actions: [
         if (canInvite && !_notMember)
-          IconButton(
-            tooltip: 'Add members',
-            icon: const Icon(Icons.person_add_alt_1_outlined, color: GUI.textHi),
-            onPressed: _addMembers,
-          ),
+          _barIcon(Icons.person_add_alt_1_rounded, _addMembers, tooltip: 'Add members'),
         PopupMenuButton<String>(
-          icon: const Icon(Icons.more_vert_rounded, color: GUI.textHi),
+          padding: EdgeInsets.zero,
           color: GUI.surface2,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -933,7 +982,9 @@ class _GroupChatScreenState extends State<GroupChatScreen>
                       ? 'Join requests (${_group.pendingRequests})'
                       : 'Requests & invites'),
           ],
+          child: _barIcon(Icons.more_horiz_rounded, null),
         ),
+        const SizedBox(width: 8),
       ],
     );
   }
@@ -953,12 +1004,21 @@ class _GroupChatScreenState extends State<GroupChatScreen>
 
   Widget _requestsBanner() {
     final n = _group.pendingRequests;
-    return Material(
-      color: GUI.accent.withValues(alpha: 0.1),
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(colors: [
+          GUI.accent.withValues(alpha: 0.18),
+          GUI.accent.withValues(alpha: 0.05),
+        ]),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: GUI.accent.withValues(alpha: 0.35)),
+      ),
       child: InkWell(
         onTap: _openRequests,
+        borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
             children: [
               const Icon(Icons.how_to_reg_rounded, color: GUI.accent, size: 18),
@@ -989,8 +1049,18 @@ class _GroupChatScreenState extends State<GroupChatScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GroupAvatar.of(_group, size: 76),
-            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)]),
+                boxShadow: [
+                  BoxShadow(color: const Color(0xFFB04DFF).withValues(alpha: 0.35), blurRadius: 30),
+                ],
+              ),
+              child: GroupAvatar.of(_group, size: 80),
+            ),
+            const SizedBox(height: 18),
             Text(_group.name,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
@@ -1015,18 +1085,26 @@ class _GroupChatScreenState extends State<GroupChatScreen>
             : diff < 7
                 ? DateFormat.EEEE().format(day)
                 : DateFormat('d MMM yyyy').format(day);
-    return Center(
-      child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 14),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-        decoration: BoxDecoration(
-          color: GUI.surface2,
-          borderRadius: BorderRadius.circular(10),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(children: [
+        Expanded(child: Container(height: 1, color: Colors.white.withValues(alpha: 0.05))),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.3)),
         ),
-        child: Text(label,
-            style: const TextStyle(
-                color: GUI.textLo, fontSize: 11.5, fontWeight: FontWeight.w600)),
-      ),
+        Expanded(child: Container(height: 1, color: Colors.white.withValues(alpha: 0.05))),
+      ]),
     );
   }
 
@@ -1099,8 +1177,9 @@ class _GroupChatScreenState extends State<GroupChatScreen>
           margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 30),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(10),
+            color: const Color(0xFFB04DFF).withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFB04DFF).withValues(alpha: 0.18)),
           ),
           child: Text(msg.message,
               textAlign: TextAlign.center,
@@ -1169,8 +1248,8 @@ class _GroupChatScreenState extends State<GroupChatScreen>
   }
 
   BorderRadius _radius(bool isMe, _Entry e) {
-    const big = Radius.circular(18);
-    const small = Radius.circular(5);
+    const big = Radius.circular(20);
+    const small = Radius.circular(6);
     if (isMe) {
       return BorderRadius.only(
         topLeft: big,
@@ -1220,12 +1299,21 @@ class _GroupChatScreenState extends State<GroupChatScreen>
       decoration: BoxDecoration(
         gradient: isMe
             ? const LinearGradient(
-                colors: [Color(0xFFC03BDB), Color(0xFF7C4DEB)],
+                colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight)
-            : null,
-        color: isMe ? null : GUI.surface2,
+            : const LinearGradient(colors: [Color(0xFF1F1A2E), Color(0xFF1A1626)]),
         borderRadius: _radius(isMe, e),
+        border: isMe ? null : Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        boxShadow: [
+          BoxShadow(
+            color: isMe
+                ? const Color(0xFFFF2D7A).withValues(alpha: 0.16)
+                : Colors.black.withValues(alpha: 0.25),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1460,10 +1548,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     final nothingAllowed = !canText && !canMedia && !canVoice;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: GUI.surface,
-        border: Border(top: BorderSide(color: GUI.border)),
-      ),
+      decoration: const BoxDecoration(color: Colors.transparent),
       child: SafeArea(
         top: false,
         child: Column(
@@ -1520,61 +1605,100 @@ class _GroupChatScreenState extends State<GroupChatScreen>
 
   Widget _inputRow(bool canText, bool canMedia, bool canVoice) {
     final showSend = _hasText || _editing != null;
+    final active = showSend || canVoice;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        if (_editing == null)
-          IconButton(
-            icon: Icon(Icons.add_circle_outline_rounded,
-                color: canMedia ? GUI.textMid : GUI.textLo.withValues(alpha: 0.3),
-                size: 26),
-            onPressed: canMedia ? _showAttachSheet : null,
-          ),
         Expanded(
           child: Container(
-            constraints: const BoxConstraints(minHeight: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            constraints: const BoxConstraints(minHeight: 46),
+            padding: const EdgeInsets.only(left: 4, right: 12),
             decoration: BoxDecoration(
-              color: GUI.surface2,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: GUI.border),
+              color: const Color(0xFF1A1626),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
             ),
-            child: TextField(
-              controller: _msgController,
-              focusNode: _inputFocus,
-              enabled: canText || _editing != null,
-              minLines: 1,
-              maxLines: 5,
-              textCapitalization: TextCapitalization.sentences,
-              cursorColor: GUI.accent,
-              style: const TextStyle(color: GUI.textHi, fontSize: 15),
-              decoration: InputDecoration(
-                hintText: canText ? 'Message' : 'Text messages are off',
-                hintStyle: const TextStyle(color: GUI.textLo),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (_editing == null)
+                  GestureDetector(
+                    onTap: canMedia ? _showAttachSheet : null,
+                    child: Container(
+                      width: 36,
+                      height: 36,
+                      margin: const EdgeInsets.symmetric(vertical: 5),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: canMedia
+                            ? LinearGradient(colors: [
+                                const Color(0xFFFF2D7A).withValues(alpha: 0.22),
+                                const Color(0xFFB04DFF).withValues(alpha: 0.22),
+                              ])
+                            : null,
+                        color: canMedia ? null : Colors.white.withValues(alpha: 0.04),
+                      ),
+                      child: Icon(Icons.add_rounded,
+                          color: canMedia ? Colors.white : Colors.white24, size: 22),
+                    ),
+                  )
+                else
+                  const SizedBox(width: 10),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _msgController,
+                    focusNode: _inputFocus,
+                    enabled: canText || _editing != null,
+                    minLines: 1,
+                    maxLines: 5,
+                    textCapitalization: TextCapitalization.sentences,
+                    cursorColor: const Color(0xFFFF2D7A),
+                    style: const TextStyle(color: GUI.textHi, fontSize: 15),
+                    decoration: InputDecoration(
+                      hintText: canText ? 'Message the group…' : 'Text messages are off',
+                      hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.35)),
+                      border: InputBorder.none,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 8),
         GestureDetector(
           onTap: showSend
               ? _sendMessage
               : (canVoice ? _startRecording : null),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            width: 44,
-            height: 44,
+            width: 46,
+            height: 46,
             decoration: BoxDecoration(
-              gradient: (showSend || canVoice) ? GUI.gradient : null,
-              color: (showSend || canVoice) ? null : GUI.surface2,
+              gradient: active
+                  ? const LinearGradient(
+                      colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight)
+                  : null,
+              color: active ? null : GUI.surface2,
               shape: BoxShape.circle,
+              boxShadow: active
+                  ? [
+                      BoxShadow(
+                        color: const Color(0xFFFF2D7A).withValues(alpha: showSend ? 0.45 : 0.2),
+                        blurRadius: showSend ? 14 : 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ]
+                  : null,
             ),
             child: _isSending
                 ? const Padding(
-                    padding: EdgeInsets.all(12),
+                    padding: EdgeInsets.all(13),
                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
                 : Icon(
                     _editing != null

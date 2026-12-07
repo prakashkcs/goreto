@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:love_vibe_pro/widgets/goreto_brand.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -214,20 +215,8 @@ class _MatchTabContentState extends State<_MatchTabContent>
       padding: const EdgeInsets.fromLTRB(16, 2, 12, 0),
       child: Row(
         children: [
-          ShaderMask(
-            shaderCallback: (bounds) => const LinearGradient(
-              colors: [Color(0xFFD946EF), Color(0xFF06B6D4)],
-            ).createShader(bounds),
-            child: const Text(
-              'Goreto',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -0.5,
-              ),
-            ),
-          ),
+          // Same logo + name as the Home tab.
+          const GoretoBrand(),
           const Spacer(),
           // Proposals
           GestureDetector(

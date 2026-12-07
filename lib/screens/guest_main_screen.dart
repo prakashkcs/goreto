@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/widgets/goreto_brand.dart';
 import 'package:love_vibe_pro/widgets/feed_caption_views.dart';
 import 'package:provider/provider.dart';
 import 'package:love_vibe_pro/providers/auth_provider.dart';
@@ -319,43 +320,7 @@ class _HomeFeedGuestViewState extends State<HomeFeedGuestView> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: LiquidLoveTokens.accentPink,
-                  width: 1.5,
-                ),
-              ),
-              child: const Icon(
-                Icons.favorite,
-                color: LiquidLoveTokens.accentPink,
-                size: 16,
-              ),
-            ),
-            const SizedBox(width: 8),
-            ShaderMask(
-              shaderCallback: (bounds) => const LinearGradient(
-                colors: [
-                  LiquidLoveTokens.accentPink,
-                  LiquidLoveTokens.accentPurple,
-                ],
-              ).createShader(bounds),
-              child: const Text(
-                'Goreto',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
+        title: const GoretoBrand(),
         centerTitle: true,
         actions: [
           // Guest indicator
