@@ -1807,8 +1807,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ? const LinearGradient(
                           colors: [Color(0xFF26262F), Color(0xFF202028)])
                       : (isMe
+                          // Own messages: calm violet-indigo, not pink.
                           ? const LinearGradient(
-                              colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
+                              colors: [Color(0xFF8B5CF6), Color(0xFF5B5BD6)],
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                             )
@@ -1827,7 +1828,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   boxShadow: [
                     BoxShadow(
                       color: isMe
-                          ? const Color(0xFFFF2D7A).withValues(alpha: 0.18)
+                          ? const Color(0xFF7C3AED).withValues(alpha: 0.22)
                           : Colors.black.withValues(alpha: 0.25),
                       blurRadius: 10,
                       offset: const Offset(0, 3),

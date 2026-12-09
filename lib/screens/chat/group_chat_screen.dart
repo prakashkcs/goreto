@@ -1298,8 +1298,9 @@ class _GroupChatScreenState extends State<GroupChatScreen>
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
       decoration: BoxDecoration(
         gradient: isMe
+            // Own messages: calm violet-indigo, not pink.
             ? const LinearGradient(
-                colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)],
+                colors: [Color(0xFF8B5CF6), Color(0xFF5B5BD6)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight)
             : const LinearGradient(colors: [Color(0xFF1F1A2E), Color(0xFF1A1626)]),
@@ -1308,7 +1309,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
         boxShadow: [
           BoxShadow(
             color: isMe
-                ? const Color(0xFFFF2D7A).withValues(alpha: 0.16)
+                ? const Color(0xFF7C3AED).withValues(alpha: 0.22)
                 : Colors.black.withValues(alpha: 0.25),
             blurRadius: 10,
             offset: const Offset(0, 3),

@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
@@ -69,6 +70,7 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
   @override
   void initState() {
     super.initState();
+    ScreenAwake.hold(); // screen stays on for the whole call
     _serverCallId = widget.serverCallId;
     _callUuid = widget.callSession.id; // Use the call UUID from session
     _callState =
@@ -145,6 +147,7 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
 
   @override
   void dispose() {
+    ScreenAwake.release();
     _statusSub?.cancel();
     _socket.unsubscribeStatus(widget.isOutgoing
         ? widget.callSession.receiverId

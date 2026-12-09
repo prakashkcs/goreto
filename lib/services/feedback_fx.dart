@@ -9,7 +9,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum Fx { tap, tick, like, toggle, send, success, open, close, error, pop }
 
 /// Plays a short sound and a light vibration for UI actions (taps, likes,
-/// sends, gifts...). Sounds: Kenney "Interface Sounds" (CC0, assets/sfx).
+/// sends, gifts...). Sounds: our own short sine tones in assets/sfx, made by
+/// tool/gen_sfx.py (20-260 ms each).
 ///
 /// Both can be turned off in Settings > Sounds & vibration. Sounds are quiet,
 /// never take audio focus (videos and music keep playing) and are skipped
@@ -23,17 +24,18 @@ class FeedbackFx {
   static final ValueNotifier<bool> soundOn = ValueNotifier<bool>(true);
   static final ValueNotifier<bool> hapticsOn = ValueNotifier<bool>(true);
 
+  // Soft: UI sounds should be felt more than heard.
   static const Map<Fx, double> _volume = {
-    Fx.tap: 0.25,
-    Fx.tick: 0.25,
-    Fx.like: 0.45,
-    Fx.toggle: 0.35,
-    Fx.send: 0.4,
-    Fx.success: 0.4,
-    Fx.open: 0.2,
-    Fx.close: 0.18,
-    Fx.error: 0.35,
-    Fx.pop: 0.4,
+    Fx.tap: 0.18,
+    Fx.tick: 0.16,
+    Fx.like: 0.35,
+    Fx.toggle: 0.25,
+    Fx.send: 0.3,
+    Fx.success: 0.32,
+    Fx.open: 0.16,
+    Fx.close: 0.14,
+    Fx.error: 0.28,
+    Fx.pop: 0.3,
   };
 
   static final Map<Fx, AudioPlayer> _players = {};
@@ -113,11 +115,12 @@ class FeedbackFx {
   static void _vibrate(Fx fx) {
     if (Platform.isAndroid) {
       // Native predefined effects: light and crisp, like iOS.
+      // Light everywhere: a soft tick for taps, a slightly firmer tick for
+      // likes / sends, a gentle double for success and error.
       final kind = switch (fx) {
-        Fx.tap || Fx.tick || Fx.open || Fx.close => 'tick',
-        Fx.like || Fx.toggle || Fx.send || Fx.pop => 'click',
-        Fx.success => 'double',
-        Fx.error => 'heavy',
+        Fx.tap || Fx.tick || Fx.open || Fx.close || Fx.toggle => 'tick',
+        Fx.like || Fx.send || Fx.pop => 'click',
+        Fx.success || Fx.error => 'double',
       };
       _haptics.invokeMethod('play', kind).catchError((_) {});
       return;
@@ -127,19 +130,15 @@ class FeedbackFx {
       case Fx.tick:
       case Fx.open:
       case Fx.close:
-        HapticFeedback.selectionClick();
-        break;
-      case Fx.like:
       case Fx.toggle:
+      case Fx.like:
       case Fx.send:
       case Fx.pop:
-        HapticFeedback.lightImpact();
+        HapticFeedback.selectionClick();
         break;
       case Fx.success:
-        HapticFeedback.mediumImpact();
-        break;
       case Fx.error:
-        HapticFeedback.heavyImpact();
+        HapticFeedback.lightImpact();
         break;
     }
   }

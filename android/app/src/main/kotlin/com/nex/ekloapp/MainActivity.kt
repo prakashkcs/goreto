@@ -387,6 +387,27 @@ class MainActivity : FlutterActivity() {
                 getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
             }
             if (vibrator == null || !vibrator.hasVibrator()) return
+            // Android 11+: haptic primitives at low strength, the softest
+            // feel the phone can do (like iOS). Older phones: predefined.
+            if (Build.VERSION.SDK_INT >= 30) {
+                val low = android.os.VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+                val tick = android.os.VibrationEffect.Composition.PRIMITIVE_TICK
+                val prim = if (vibrator.areAllPrimitivesSupported(low)) low else tick
+                if (vibrator.areAllPrimitivesSupported(prim, tick)) {
+                    val c = android.os.VibrationEffect.startComposition()
+                    when (kind) {
+                        "click" -> c.addPrimitive(tick, 0.55f)
+                        "double" -> {
+                            c.addPrimitive(prim, 0.7f)
+                            c.addPrimitive(prim, 0.5f, 70)
+                        }
+                        "heavy" -> c.addPrimitive(tick, 0.8f)
+                        else -> c.addPrimitive(prim, 0.6f)
+                    }
+                    vibrator.vibrate(c.compose())
+                    return
+                }
+            }
             when {
                 Build.VERSION.SDK_INT >= 29 -> {
                     val effect = when (kind) {

@@ -736,13 +736,17 @@ try {
 
   // Feed and reels are ranked per viewer (rank_lib.php). Profile, sound and
   // search lists keep newest-first.
-  $rankOn = $filterUserId <= 0 && $soundIdFilter <= 0 && $soundNameFilter === '' && $action !== 'search';
+  // Reels "Following" is newest first from the people you follow (and
+  // friends), so nothing they post is lost; "For You" is ranked.
+  $rankOn = $filterUserId <= 0 && $soundIdFilter <= 0 && $soundNameFilter === ''
+    && $action !== 'search' && $action !== 'following_reels';
+  $isForYouReels = $action === 'reels';
   if ($rankOn) {
     require_once __DIR__ . '/rank_lib.php';
     $excludeIds = array_slice(array_filter(array_map('intval',
       explode(',', (string) ($_GET['exclude_ids'] ?? $_POST['exclude_ids'] ?? '')))), 0, 1000);
     try {
-      $where[] = "p.$pId IN (" . rank_ids_sql(rank_candidate_ids($pdo, $authViewerId, $excludeIds)) . ")";
+      $where[] = "p.$pId IN (" . rank_ids_sql(rank_candidate_ids($pdo, $authViewerId, $excludeIds, $isForYouReels)) . ")";
     } catch (Throwable $e) {
       $rankOn = false;
     }
@@ -828,7 +832,25 @@ try {
 
   if ($rankOn) {
     try {
-      $posts = rank_order($pdo, $posts, $authViewerId, $limit);
+      $rankOpts = [];
+      if ($isForYouReels) {
+        // What the viewer is into: profile interests + the app's categories.
+        $words = [];
+        if ($authViewerId > 0) {
+          try {
+            $st = $pdo->prepare("SELECT interests FROM match_profiles WHERE user_id = ?");
+            $st->execute([$authViewerId]);
+            foreach (preg_split('/[,|]/', (string) $st->fetchColumn()) as $w) $words[] = $w;
+          } catch (Throwable $e) {}
+        }
+        $appInt = json_decode((string) ($_GET['interests'] ?? ''), true);
+        if (is_array($appInt)) {
+          arsort($appInt);
+          foreach (array_slice(array_keys($appInt), 0, 6) as $w) $words[] = (string) $w;
+        }
+        $rankOpts = ['follow_boost' => 1.0, 'viral' => true, 'interests' => array_slice($words, 0, 15)];
+      }
+      $posts = rank_order($pdo, $posts, $authViewerId, $limit, $rankOpts);
     } catch (Throwable $e) {
       error_log('posts rank_order: ' . $e->getMessage());
       $posts = array_slice($posts, 0, $limit);

@@ -127,6 +127,12 @@ class SocketService with WidgetsBindingObserver {
       for (final id in _statusSubs.keys) {
         _socket?.emit('subscribe_status', {'user_id': id});
       }
+      // Server rooms belong to one connection: after a reconnect the live
+      // room (chat, viewer list, guest invites) must be joined again.
+      final live = _liveRoomId;
+      if (live != null) {
+        _socket?.emit('live_join', {'room_id': live, 'name': _liveName});
+      }
       _connectionCtrl.add(true);
       debugPrint('[Socket] Connected');
     });
@@ -260,18 +266,35 @@ class SocketService with WidgetsBindingObserver {
   }
 
   // ── Live room (chat + viewers relay for non-Zego video providers) ────────
+  // The live room this phone is in. Remembered so it is joined again after
+  // every reconnect, and joined as soon as the socket connects if it wasn't
+  // connected yet when the live opened.
+  String? _liveRoomId;
+  String _liveName = 'User';
+
   void joinLiveRoom(String roomId, String displayName) {
-    if (_socket == null || !_isConnected) return;
-    _socket!.emit('live_join', {'room_id': roomId, 'name': displayName});
+    _liveRoomId = roomId;
+    _liveName = displayName.isEmpty ? 'User' : displayName;
+    if (_socket == null || !_isConnected) return; // joined on connect
+    _socket!.emit('live_join', {'room_id': roomId, 'name': _liveName});
   }
 
   void leaveLiveRoom(String roomId) {
+    if (_liveRoomId == roomId) _liveRoomId = null;
     if (_socket == null || !_isConnected) return;
     _socket!.emit('live_leave', {'room_id': roomId});
   }
 
   void sendLiveMessage(String roomId, String text) {
-    if (_socket == null || !_isConnected) return;
+    if (_socket == null || !_isConnected) {
+      // Not connected right now: connect, and send once we are (the room is
+      // joined first, in the connect handler).
+      _socket?.connect();
+      _socket?.once('connect', (_) {
+        _socket?.emit('live_message', {'room_id': roomId, 'text': text});
+      });
+      return;
+    }
     _socket!.emit('live_message', {'room_id': roomId, 'text': text});
   }
 

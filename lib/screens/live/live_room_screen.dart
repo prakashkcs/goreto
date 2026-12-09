@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'package:flutter/services.dart';
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -252,6 +253,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
   @override
   void initState() {
     super.initState();
+    ScreenAwake.hold(); // host and viewers: screen stays on during the live
     WidgetsBinding.instance.addObserver(this);
 
     // Let a moderator force-end this stream remotely (FCM 'force_end_live').
@@ -426,6 +428,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
 
   @override
   void dispose() {
+    ScreenAwake.release();
     // An overlay entry outlives the widget unless it is taken down here.
     _toastTimer?.cancel();
     _toastEntry?.remove();
@@ -807,7 +810,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
   bool _freshGuestRequest(String userId) {
     final now = DateTime.now();
     final last = _guestReqAt[userId];
-    if (last != null && now.difference(last).inSeconds < 20) return false;
+    if (last != null && now.difference(last).inSeconds < 20) return false; // push + room message
     _guestReqAt[userId] = now;
     return true;
   }
@@ -831,6 +834,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
       _showSnack('Accepted! Joining as a guest…');
       _joinAsGuest();
     } else if (type == 'cohost_declined' && !_isHost && hostId == widget.userId) {
+      setState(() => _guestRequestedAt = null);
       _showSnack('The host declined your guest request.');
     }
   }
@@ -890,8 +894,48 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
     }
   }
 
+  DateTime? _guestRequestedAt;
+  bool get _guestRequestPending =>
+      _guestRequestedAt != null &&
+      DateTime.now().difference(_guestRequestedAt!).inSeconds < 30;
+
+  Widget _buildJoinGuestButton() {
+    final pending = _guestRequestPending;
+    return GestureDetector(
+      onTap: pending ? null : _requestToJoinAsGuest,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          gradient: pending
+              ? null
+              : const LinearGradient(colors: [Color(0xFFFF2D7A), Color(0xFFB04DFF)]),
+          color: pending ? Colors.black54 : null,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: Colors.white24),
+          boxShadow: pending
+              ? null
+              : [BoxShadow(color: const Color(0xFFFF2D7A).withValues(alpha: 0.45), blurRadius: 12)],
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(pending ? Icons.hourglass_top_rounded : Icons.videocam_rounded,
+              color: Colors.white, size: 15),
+          const SizedBox(width: 5),
+          Text(pending ? 'Requested' : 'Join live',
+              style: const TextStyle(
+                  color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
+        ]),
+      ),
+    );
+  }
+
   /// Viewer: ask the host to be added as a guest.
   Future<void> _requestToJoinAsGuest() async {
+    setState(() => _guestRequestedAt = DateTime.now());
+    // Turn the button back on when the 30 s wait is over.
+    Future.delayed(const Duration(seconds: 31), () {
+      if (mounted) setState(() {});
+    });
     if (!_isZegoActive) _sendRoomText('COHOST_REQ|${widget.userId}');
     final err = await _api.cohostRequest(widget.userId);
     if (!mounted) return;
@@ -1168,6 +1212,7 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
           break;
         case 'COHOST_DECLINE':
           if (!_isHost && target == _currentUserId && fromHost) {
+            setState(() => _guestRequestedAt = null);
             _showSnack('The host declined your guest request.');
           }
           break;
@@ -1757,6 +1802,14 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
             left: 12, right: 12,
             child: _buildStreamerHeader(),
           ),
+
+          // Viewer: ask the host to join the live as a guest.
+          if (!_isHost && !_iAmGuest && _videoInitialized && _supportsCoHost)
+            Positioned(
+              right: 12,
+              top: MediaQuery.of(context).padding.top + 72,
+              child: _buildJoinGuestButton(),
+            ),
 
           // Guest controls (Agora): mic, flip and leave, while on camera.
           if (_iAmGuest)

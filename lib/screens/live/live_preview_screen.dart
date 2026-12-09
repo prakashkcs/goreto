@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'package:flutter/services.dart';
 import 'package:camera/camera.dart';
 import 'package:love_vibe_pro/screens/live/live_room_screen.dart';
@@ -31,6 +32,7 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
   @override
   void initState() {
     super.initState();
+    ScreenAwake.hold();
     _initCamera();
     _pulseController = AnimationController(
       vsync: this,
@@ -104,6 +106,7 @@ class _LivePreviewScreenState extends State<LivePreviewScreen>
 
   @override
   void dispose() {
+    ScreenAwake.release();
     _cameraController?.dispose();
     _pulseController.dispose();
     super.dispose();

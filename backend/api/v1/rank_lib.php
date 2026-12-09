@@ -577,8 +577,12 @@ function rank_update_affinity(PDO $pdo, int $now): int
 // Serving (posts.php feed and reels)
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Post ids worth ranking for this viewer. posts.php adds them as an IN filter. */
-function rank_candidate_ids(PDO $pdo, int $viewerId, array $excludeIds): array
+/**
+ * Post ids worth ranking for this viewer. posts.php adds them as an IN filter.
+ * $videosOnly (Reels): pick only videos, so photos don't use up the pool and
+ * push viral reels out.
+ */
+function rank_candidate_ids(PDO $pdo, int $viewerId, array $excludeIds, bool $videosOnly = false): array
 {
     $ids = [];
     $add = function (string $sql, array $params = []) use ($pdo, &$ids) {
@@ -589,6 +593,21 @@ function rank_candidate_ids(PDO $pdo, int $viewerId, array $excludeIds): array
         } catch (Throwable $e) {
         }
     };
+    if ($videosOnly) {
+        $v = "LOWER(p.type) IN ('reel','video')";
+        $add("SELECT pr.post_id FROM post_rank pr JOIN posts p ON p.id = pr.post_id WHERE $v ORDER BY pr.score DESC LIMIT 400");
+        $add("SELECT p.id FROM posts p WHERE $v AND p.created_at > NOW() - INTERVAL 14 DAY ORDER BY p.id DESC LIMIT 300");
+        // Most liked / commented reels of the last 30 days (viral even before
+        // the scoring cron has caught up with them).
+        $add("SELECT p.id FROM posts p
+            LEFT JOIN (SELECT post_id, COUNT(*) n FROM post_likes GROUP BY post_id) l ON l.post_id = p.id
+            LEFT JOIN (SELECT post_id, COUNT(*) n FROM post_comments GROUP BY post_id) c ON c.post_id = p.id
+            WHERE $v AND p.created_at > NOW() - INTERVAL 30 DAY
+            ORDER BY COALESCE(l.n, 0) + 2 * COALESCE(c.n, 0) DESC LIMIT 150");
+        if (count($ids) < 150) $add("SELECT p.id FROM posts p WHERE $v ORDER BY p.id DESC LIMIT 300");
+        foreach ($excludeIds as $x) unset($ids[(int)$x]);
+        return array_keys($ids);
+    }
     $add("SELECT post_id FROM post_rank ORDER BY score DESC LIMIT 400");
     $add("SELECT id FROM posts WHERE created_at > NOW() - INTERVAL 14 DAY ORDER BY id DESC LIMIT 300");
     if ($viewerId > 0) {
@@ -607,9 +626,21 @@ function rank_candidate_ids(PDO $pdo, int $viewerId, array $excludeIds): array
 /**
  * Orders formatted feed rows (posts.php output) for one viewer and returns at
  * most $limit of them, each with a 'rank_status'.
+ *
+ * $opts (Reels "For You"):
+ *   follow_boost  multiplier for people the viewer follows (feed: 1.3;
+ *                 For You: 1.0, they have their own Following tab)
+ *   viral         extra lift from likes / comments / views
+ *   interests     lowercase words the viewer likes (profile interests and the
+ *                 app's interest categories), matched against captions
  */
-function rank_order(PDO $pdo, array $posts, int $viewerId, int $limit): array
+function rank_order(PDO $pdo, array $posts, int $viewerId, int $limit, array $opts = []): array
 {
+    $followBoost = (float)($opts['follow_boost'] ?? 1.3);
+    $viral = !empty($opts['viral']);
+    $interestWords = array_values(array_filter(array_map(
+        fn($w) => mb_strtolower(trim((string)$w)), (array)($opts['interests'] ?? [])),
+        fn($w) => mb_strlen($w) >= 3));
     if (!$posts) return [];
     $ids = array_map(fn($p) => (int)$p['id'], $posts);
     $in = rank_ids_sql($ids);
@@ -690,8 +721,23 @@ function rank_order(PDO $pdo, array $posts, int $viewerId, int $limit): array
             + 0.2 * ($aff['type'][rank_norm_type((string)($p['type'] ?? ''))] ?? 0.0);
         $personal = max(0.35, min(2.5, exp(0.12 * max(-10, min(10, $a)))));
 
-        $s = $base * $personal
-            * ((int)($p['is_following'] ?? 0) === 1 ? 1.3 : 1.0)
+        $extra = 1.0;
+        if ($viral) {
+            $eng = (int)($p['likes_count'] ?? 0) + 2 * (int)($p['comments_count'] ?? 0)
+                + 0.1 * (int)($p['views_total'] ?? 0);
+            $extra *= 1.0 + min(0.6, log10(1 + $eng) / 5);
+        }
+        if ($interestWords) {
+            $cap = mb_strtolower((string)($p['caption'] ?? '') . ' ' . (string)($p['sound_name'] ?? ''));
+            $hits = 0;
+            foreach ($interestWords as $w) {
+                if ($cap !== '' && mb_strpos($cap, $w) !== false) $hits++;
+            }
+            if ($hits > 0) $extra *= min(1.45, 1.0 + 0.15 * $hits);
+        }
+
+        $s = $base * $personal * $extra
+            * ((int)($p['is_following'] ?? 0) === 1 ? $followBoost : 1.0)
             * ($trend ? 1.1 : 1.0)
             * (0.85 + mt_rand() / mt_getrandmax() * 0.3);
 
@@ -709,11 +755,20 @@ function rank_order(PDO $pdo, array $posts, int $viewerId, int $limit): array
     usort($seenList, $byScore);
 
     // Every 5th slot goes to a post still being tested, so new posts find an audience.
+    // Variety: the next post should be from someone not seen in the last 3
+    // posts and not a 3rd photo / video / text in a row; the best post that
+    // fits is taken, and the rules relax only when nothing fits.
     $out = $pinned;
     $recent = [];
-    $take = function (array &$list) use (&$recent) {
-        foreach ($list as $i => [$p, $_]) {
-            if (!in_array((int)$p['user_id'], $recent, true)) {
+    $recentTypes = [];
+    $kind = fn(array $p) => rank_norm_type((string)($p['type'] ?? ''));
+    $take = function (array &$list) use (&$recent, &$recentTypes, $kind) {
+        $sameTypeRun = count($recentTypes) >= 2 && $recentTypes[0] === $recentTypes[1]
+            ? $recentTypes[1] : null;
+        foreach ([true, false] as $strict) {
+            foreach ($list as $i => [$p, $_]) {
+                if (in_array((int)$p['user_id'], $recent, true)) continue;
+                if ($strict && $sameTypeRun !== null && $kind($p) === $sameTypeRun) continue;
                 array_splice($list, $i, 1);
                 return $p;
             }
@@ -721,17 +776,26 @@ function rank_order(PDO $pdo, array $posts, int $viewerId, int $limit): array
         if (!$list) return null;
         return array_shift($list)[0];
     };
+    $push = function (array $p) use (&$out, &$recent, &$recentTypes, $kind) {
+        $out[] = $p;
+        $recent[] = (int)$p['user_id'];
+        if (count($recent) > 3) array_shift($recent);
+        $recentTypes[] = $kind($p);
+        if (count($recentTypes) > 2) array_shift($recentTypes);
+    };
     while (count($out) < $limit && ($main || $testing)) {
         $useTest = $testing && (!$main || count($out) % 5 === 4);
         $p = $useTest ? $take($testing) : $take($main);
         if ($p === null) break;
-        $out[] = $p;
-        $recent[] = (int)$p['user_id'];
-        if (count($recent) > 3) array_shift($recent);
+        $push($p);
     }
-    foreach ($seenList as [$p, $_]) {
-        if (count($out) >= $limit) break;
-        $out[] = $p;
+    // Already seen in the last 3 days: still shown after the new ones (small
+    // catalogue), but in a fresh mixed order each time, not the same list.
+    shuffle($seenList);
+    while (count($out) < $limit && $seenList) {
+        $p = $take($seenList);
+        if ($p === null) break;
+        $push($p);
     }
     return $out;
 }
