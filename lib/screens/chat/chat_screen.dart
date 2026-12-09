@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:love_vibe_pro/widgets/message_banner.dart';
+import 'package:love_vibe_pro/services/nickname_store.dart';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -19,7 +21,6 @@ import 'package:love_vibe_pro/screens/chat/call/webrtc_call_screen.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/widgets/chat_link_text.dart';
 import 'package:love_vibe_pro/services/subscription_plan_service.dart';
-import 'package:love_vibe_pro/services/sound_service.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 import 'package:love_vibe_pro/config/app_env.dart';
@@ -159,6 +160,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _guest = !isSignedIn(context);
     if (_guest) return;
+    NicknameStore.load();
+    NicknameStore.changes.addListener(_onNicknameChanged);
+    MessageBanner.openChatUserId = widget.userId;
+    MessageBanner.dismiss();
     _loadMessages();
     _startLiveSync();
     _initSocket();
@@ -427,8 +432,16 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _socket.markRead(widget.userId);
   }
 
+  void _onNicknameChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    NicknameStore.changes.removeListener(_onNicknameChanged);
+    if (MessageBanner.openChatUserId == widget.userId) {
+      MessageBanner.openChatUserId = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     _liveSyncTimer?.cancel();
     _messageController.dispose();
@@ -459,6 +472,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         setState(() {
           _messages = cached.reversed.toList();
           _isLoading = false;
+          // There is a chat history, so messaging is allowed: show the input
+          // now instead of a second spinner while the check runs.
+          _isRestricted = false;
+          _isCheckedRestriction = true;
         });
       }
       final messages = await _chatService.getMessages(convId, withUserId: widget.userId);
@@ -957,7 +974,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _startCall(bool isVideo) async {
     _hapticFeedback();
-    SoundService().playOutgoingCallRingOnce();
+    // No ring here: the call screen starts the ringback loop itself, and a
+    // second copy of the same sound made the start sound doubled.
 
     // Check permissions
     if (isVideo) {
@@ -1150,15 +1168,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
             if (_isRestricted)
               _buildRestrictedInput()
+            // Still checking whether messaging is allowed: keep the input's
+            // space empty (one spinner on screen is enough).
             else if (!_isCheckedRestriction)
-              const SizedBox(
-                height: 80,
-                child: Center(
-                  child: CircularProgressIndicator(
-                    color: GalacticTheme.laserPink,
-                  ),
-                ),
-              )
+              SizedBox(height: 66 + MediaQuery.of(context).padding.bottom)
             // Someone messaged us first (we're the receiver of a pending
             // request): let us reply directly — sending accepts the request
             // server-side — instead of forcing a separate Accept step.
@@ -1512,7 +1525,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   Row(children: [
                     Flexible(
                       child: Text(
-                        widget.userName,
+                        NicknameStore.display(widget.userId, widget.userName),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1555,6 +1568,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             userId: widget.userId,
             userName: widget.userName,
             userAvatar: widget.userAvatar,
+            showNickname: true,
             onActionTaken: () {
               _loadMessages();
             },
@@ -2467,7 +2481,47 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Widget _buildStoryReplyContent(Message message, bool isMe) {
-    final label = isMe ? 'You replied to a story' : 'Replied to your story';
+    final text = (message.content ?? '').trim();
+    // A reaction is sent as a story reply that is only an emoji.
+    final isReaction = text.isNotEmpty &&
+        text.runes.length <= 4 &&
+        !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(text);
+    final label = isReaction
+        ? (isMe ? 'You reacted to their story' : 'Reacted to your story')
+        : (isMe ? 'You replied to their story' : 'Replied to your story');
+    final url = message.storyReplyMedia!;
+    final isVideo = RegExp(r'\.(mp4|mov|m4v|webm|3gp)(\?|$)', caseSensitive: false)
+        .hasMatch(url);
+
+    Widget tile(Widget child) => Container(
+          width: 84,
+          height: 120,
+          decoration: BoxDecoration(
+            color: Colors.white12,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: child,
+        );
+
+    final thumb = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: isVideo
+          ? tile(const Center(
+              child: Icon(Icons.play_circle_fill_rounded,
+                  color: Colors.white70, size: 32)))
+          : CachedNetworkImage(
+              imageUrl: url,
+              width: 84,
+              height: 120,
+              fit: BoxFit.cover,
+              memCacheWidth: 252,
+              placeholder: (_, __) => tile(const SizedBox()),
+              errorWidget: (_, __, ___) => tile(const Center(
+                  child: Icon(Icons.image_outlined,
+                      color: Colors.white30, size: 24))),
+            ),
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -2475,53 +2529,60 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.reply_rounded,
-                size: 13, color: Colors.white.withValues(alpha: 0.6)),
-            const SizedBox(width: 4),
+            Icon(
+                isReaction
+                    ? Icons.favorite_rounded
+                    : Icons.auto_stories_rounded,
+                size: 13,
+                color: Colors.white.withValues(alpha: 0.65)),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
-                fontSize: 11,
-                fontStyle: FontStyle.italic,
+                color: Colors.white.withValues(alpha: 0.65),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
         ),
-        const SizedBox(height: 5),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: CachedNetworkImage(
-            imageUrl: message.storyReplyMedia!,
-            width: 70,
-            height: 100,
-            fit: BoxFit.cover,
-            memCacheWidth: 210,
-            placeholder: (_, __) => Container(
-              width: 70,
-              height: 100,
-              color: Colors.white12,
+        const SizedBox(height: 6),
+        if (isReaction)
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              thumb,
+              Positioned(
+                right: -10,
+                bottom: -10,
+                child: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A1626),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.15)),
+                  ),
+                  child: Text(text, style: const TextStyle(fontSize: 24)),
+                ),
+              ),
+            ],
+          )
+        else ...[
+          thumb,
+          if (text.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            Text(
+              text,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14.5,
+                height: 1.3,
+              ),
             ),
-            errorWidget: (_, __, ___) => Container(
-              width: 70,
-              height: 100,
-              color: Colors.white12,
-              child: const Icon(Icons.image_outlined,
-                  color: Colors.white30, size: 22),
-            ),
-          ),
-        ),
-        if ((message.content ?? '').isNotEmpty) ...[
-          const SizedBox(height: 6),
-          Text(
-            message.content!,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              height: 1.3,
-            ),
-          ),
+          ],
         ],
+        if (isReaction) const SizedBox(height: 8),
       ],
     );
   }

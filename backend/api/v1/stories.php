@@ -267,7 +267,9 @@ try {
         $storyViewer = function_exists('optionalUser') ? optionalUser($pdo) : null;
         $demoHide = demo_hide_sql($pdo, (int) ($storyViewer['id'] ?? 0), 'u');
         $sql = "SELECT s.*, u.name as user_name, u.profile_pic as user_avatar, u.username as user_handle,
-                       (SELECT COUNT(*) FROM `story_views` v WHERE v.story_id = s.id) AS view_count
+                       (SELECT COUNT(*) FROM `story_views` v WHERE v.story_id = s.id) AS view_count,
+                       (SELECT COUNT(*) FROM `story_reactions` sr WHERE sr.story_id = s.id) AS reaction_count,
+                       (SELECT sr2.reaction FROM `story_reactions` sr2 WHERE sr2.story_id = s.id AND sr2.user_id = " . (int) ($storyViewer['id'] ?? 0) . " LIMIT 1) AS my_reaction
                 FROM `stories` s
                 JOIN `users` u ON u.id = s.user_id
                 WHERE s.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)$demoHide
@@ -291,6 +293,8 @@ try {
                 'sound_id' => isset($r['sound_id']) ? (int)$r['sound_id'] : 0,
                 'tags' => (string)$r['tags'],
                 'view_count' => (int)($r['view_count'] ?? 0),
+                'reaction_count' => (int)($r['reaction_count'] ?? 0),
+                'my_reaction' => (string)($r['my_reaction'] ?? ''),
                 'created_at' => (string)$r['created_at']
             ];
         }

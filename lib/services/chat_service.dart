@@ -786,7 +786,7 @@ class ChatService {
       // Story replies carry the story image in media_thumbnail; surface it so
       // the bubble can render the "Replied to your story" thumbnail header.
       storyReplyMedia: json['type'] == 'story_reply'
-          ? json['media_thumbnail']?.toString()
+          ? ((json['media_thumbnail'] ?? json['media_url'])?.toString())
           : null,
     );
   }

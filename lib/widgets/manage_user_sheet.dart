@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:love_vibe_pro/services/nickname_store.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +34,9 @@ class ManageUserSheet extends StatefulWidget {
   final bool showProposal;
   final VoidCallback? onSendProposal;
 
+  /// From a chat: offer "Nickname" (saved on this phone only).
+  final bool showNickname;
+
   const ManageUserSheet({
     super.key,
     required this.userId,
@@ -45,6 +49,7 @@ class ManageUserSheet extends StatefulWidget {
     this.onFollow,
     this.showProposal = false,
     this.onSendProposal,
+    this.showNickname = false,
   });
 
   /// Convenience method to show the sheet from anywhere.
@@ -60,6 +65,7 @@ class ManageUserSheet extends StatefulWidget {
     VoidCallback? onFollow,
     bool showProposal = false,
     VoidCallback? onSendProposal,
+    bool showNickname = false,
   }) {
     showModalBottomSheet(
       context: context,
@@ -76,6 +82,7 @@ class ManageUserSheet extends StatefulWidget {
         onFollow: onFollow,
         showProposal: showProposal,
         onSendProposal: onSendProposal,
+        showNickname: showNickname,
       ),
     );
   }
@@ -700,6 +707,22 @@ class _ManageUserSheetState extends State<ManageUserSheet> {
                   subtitle: 'Break your proposal connection',
                   color: const Color(0xFFEC4899),
                   onTap: _isActionLoading ? null : _disconnectProposal,
+                ),
+
+              if (widget.showNickname)
+                _buildOption(
+                  icon: Icons.badge_rounded,
+                  label: 'Nickname',
+                  subtitle: NicknameStore.of(widget.userId) != null
+                      ? 'Shown as "${NicknameStore.of(widget.userId)}" · only you see it'
+                      : 'Give ${widget.userName} a name only you see',
+                  color: const Color(0xFFB04DFF),
+                  onTap: () {
+                    final nav = Navigator.of(context);
+                    final rootCtx = nav.context;
+                    nav.pop();
+                    NicknameStore.edit(rootCtx, widget.userId, widget.userName);
+                  },
                 ),
 
               // Report

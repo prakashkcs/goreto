@@ -1,11 +1,11 @@
 import 'dart:async';
+import 'package:love_vibe_pro/widgets/message_banner.dart';
 import 'dart:convert';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:socket_io_client/socket_io_client.dart' as sio;
 import 'package:love_vibe_pro/models/message.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
-import 'package:love_vibe_pro/services/sound_service.dart';
 
 /// Real-time chat via Socket.IO.
 /// The server runs at wss://goreto.org/socket.io/ (proxied by nginx to port 3001).
@@ -156,7 +156,17 @@ class SocketService with WidgetsBindingObserver {
         // Play the in-app notification tone for messages received from others
         // (the server only emits new_message to the recipient, but guard anyway).
         if (_currentUserId.isEmpty || msg.senderId != _currentUserId) {
-          SoundService().playMessageNotification();
+          final c = (msg.content ?? '').trim();
+          MessageBanner.incoming(
+            senderId: msg.senderId,
+            text: (msg.storyReplyMedia ?? '').isNotEmpty
+                ? (_isReactionText(c) ? 'Reacted $c to your story' : 'Replied to your story: $c')
+                : msg.type == MessageType.text && c.isNotEmpty
+                ? c
+                : msg.type == MessageType.call
+                    ? (c.isNotEmpty ? c : 'Call')
+                    : 'Sent a ${msg.type.name}',
+          );
         }
       } catch (e) {
         debugPrint('[Socket] new_message parse error: $e');
@@ -351,6 +361,10 @@ class SocketService with WidgetsBindingObserver {
     return {};
   }
 
+  /// A story reaction is sent as a story reply that is just an emoji.
+  static bool _isReactionText(String s) =>
+      s.isNotEmpty && s.runes.length <= 4 && !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(s);
+
   Message _parseMessage(Map<String, dynamic> m) {
     final statusStr = (m['status'] ?? 'sent').toString();
     final status = MessageStatus.values.firstWhere(
@@ -369,6 +383,9 @@ class SocketService with WidgetsBindingObserver {
       type: type,
       content: m['content']?.toString(),
       mediaUrl: m['media_url']?.toString(),
+      storyReplyMedia: typeStr == 'story_reply'
+          ? ((m['media_thumbnail'] ?? m['media_url'] ?? m['story_media'])?.toString())
+          : null,
       status: status,
       createdAt: m['created_at'] != null
           ? DateUtil.parseServerTime(m['created_at'].toString())

@@ -306,6 +306,13 @@ class CallFirebaseMessagingService : FirebaseMessagingService() {
         val body         = data["notif_body"] ?: data["body"] ?: ""
         val senderAvatar = data["sender_avatar"] ?: ""
 
+        // Chat: one notification per person with a Reply box (Messenger style).
+        if (type == "chat" && !data["sender_id"].isNullOrEmpty()) {
+            ensureRegularChannels()
+            ChatNotifications.onIncoming(this, data)
+            return
+        }
+
         val isNearby  = (type == "nearby")
         val channelId = if (isNearby) NEARBY_CHANNEL_ID  else GENERAL_CHANNEL_ID
         val soundName = if (isNearby) "nearby"           else "notify"

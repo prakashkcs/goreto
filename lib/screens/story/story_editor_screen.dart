@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_cropper/image_cropper.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/services/sound_service.dart';
@@ -14,7 +15,16 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 
 // ── Enums ──────────────────────────────────────────────────────────────────────
-enum _Tool { none, text, draw, sticker, music }
+enum _Tool { none, text, draw, sticker, music, crop }
+
+/// 9:16 — full-screen story shape, offered in the crop screen.
+class _StoryRatio implements CropAspectRatioPresetData {
+  const _StoryRatio();
+  @override
+  (int, int)? get data => (9, 16);
+  @override
+  String get name => '9:16';
+}
 
 enum TextDisplayStyle { plain, shadow, neon, box, outline }
 
@@ -77,6 +87,9 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
 
   _Tool _activeTool = _Tool.none;
 
+  /// The photo being edited; replaced by the cropped copy after "Crop".
+  late File _image = widget.mediaFile;
+
   // Overlays
   final List<_Overlay> _overlays = [];
 
@@ -104,6 +117,48 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   bool _songsLoading = false;
   AudioPlayer? _musicPreviewPlayer;
   bool _musicPlaying = false;
+
+  /// Free crop (drag the corners) with story / square / original presets.
+  Future<void> _cropImage() async {
+    _stopMusicPreview();
+    try {
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: _image.path,
+        compressQuality: 92,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop',
+            toolbarColor: const Color(0xFF0D0B14),
+            toolbarWidgetColor: Colors.white,
+            statusBarColor: const Color(0xFF0D0B14),
+            backgroundColor: const Color(0xFF0D0B14),
+            activeControlsWidgetColor: _purple,
+            cropFrameColor: Colors.white,
+            lockAspectRatio: false,
+            // The bottom bar overlaps the nav bar on edge-to-edge phones; the
+            // frame is resized by dragging its corners instead.
+            hideBottomControls: true,
+          ),
+          IOSUiSettings(
+            title: 'Crop',
+            aspectRatioLockEnabled: false,
+            resetAspectRatioEnabled: true,
+            aspectRatioPresets: const [
+              _StoryRatio(),
+              CropAspectRatioPreset.original,
+              CropAspectRatioPreset.square,
+              CropAspectRatioPreset.ratio5x4,
+            ],
+          ),
+        ],
+      );
+      if (cropped != null && mounted) {
+        setState(() => _image = File(cropped.path));
+      }
+    } catch (e) {
+      if (mounted) NeonToast.error(context, "Couldn't crop: $e");
+    }
+  }
 
   Future<void> _openMusicPicker() async {
     _stopMusicPreview();
@@ -395,16 +450,16 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
       await Future.delayed(const Duration(milliseconds: 80));
       final boundary =
           _repaintKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-      if (boundary == null) return widget.mediaFile;
+      if (boundary == null) return _image;
       final img = await boundary.toImage(pixelRatio: 2.5);
       final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-      if (bytes == null) return widget.mediaFile;
+      if (bytes == null) return _image;
       final dir = await getTemporaryDirectory();
       final f = File('${dir.path}/story_${DateTime.now().millisecondsSinceEpoch}.png');
       await f.writeAsBytes(bytes.buffer.asUint8List());
       return f;
     } catch (_) {
-      return widget.mediaFile;
+      return _image;
     }
   }
 
@@ -541,13 +596,13 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
                           ImageFiltered(
                             imageFilter:
                                 ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                            child: Image.file(widget.mediaFile,
+                            child: Image.file(_image,
                                 fit: BoxFit.cover,
                                 width: double.infinity,
                                 height: double.infinity),
                           ),
                           Container(color: Colors.black.withValues(alpha: 0.18)),
-                          Image.file(widget.mediaFile,
+                          Image.file(_image,
                               fit: BoxFit.contain,
                               width: double.infinity,
                               height: double.infinity),
@@ -1196,6 +1251,8 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   // ── Bottom toolbar ─────────────────────────────────────────────────────────
   Widget _buildBottomToolbar() {
     final tools = [
+      if (widget.type == 'image')
+        (_Tool.crop,  Icons.crop_rounded,          'Crop',    const Color(0xFF34D399)),
       (_Tool.text,    Icons.text_fields_rounded,   'Text',    _pink),
       (_Tool.draw,    Icons.brush_rounded,          'Draw',    _cyan),
       (_Tool.sticker, Icons.emoji_emotions_rounded, 'Sticker', _purple),
@@ -1224,7 +1281,9 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
 
           return GestureDetector(
             onTap: () {
-              if (tool == _Tool.text) {
+              if (tool == _Tool.crop) {
+                _cropImage();
+              } else if (tool == _Tool.text) {
                 _openTextCompose();
               } else if (tool == _Tool.music) {
                 // Open the trending audio library / upload-your-own picker.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:love_vibe_pro/widgets/message_banner.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:dio/dio.dart';
@@ -8,6 +9,7 @@ import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/services/nearby_block_service.dart';
 import 'package:love_vibe_pro/main.dart';
 import 'package:love_vibe_pro/screens/notifications/notifications_screen.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,6 +19,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:love_vibe_pro/models/call_session.dart';
 import 'package:love_vibe_pro/screens/chat/chat_list_screen.dart';
+import 'package:love_vibe_pro/screens/chat/chat_screen.dart';
 import 'package:love_vibe_pro/screens/chat/call/webrtc_call_screen.dart';
 import 'package:love_vibe_pro/screens/settings/kyc_screen.dart';
 import 'package:love_vibe_pro/screens/settings/wallet_screen.dart';
@@ -80,6 +83,13 @@ Future<void> fcmBackgroundMessageHandler(RemoteMessage message) async {
       message.data['action']?.toString() == 'call_cancelled') {
     await FCMService._ensureLocalNotificationsReady();
     await FCMService.dismissCallNotification();
+    return;
+  }
+
+  // Android: the native CallFirebaseMessagingService already posts chat
+  // messages as a Messenger-style notification with a Reply box. Posting a
+  // second, plain one from here would duplicate it.
+  if (type == 'chat' && defaultTargetPlatform == TargetPlatform.android) {
     return;
   }
 
@@ -471,7 +481,18 @@ void _navigateToScreenWithRetry(String? type, String? action,
     Widget target;
     switch (type) {
       case 'chat':
-        target = const ChatListScreen();
+        // Open the conversation itself, like Messenger, not just the inbox.
+        if (senderId != null && senderId.isNotEmpty && senderId != '0') {
+          final n = customData?['sender_name']?.toString() ?? '';
+          final a = customData?['sender_avatar']?.toString();
+          target = ChatScreen(
+            userId: senderId,
+            userName: n.isNotEmpty ? n : 'Chat',
+            userAvatar: (a != null && a.isNotEmpty) ? a : null,
+          );
+        } else {
+          target = const ChatListScreen();
+        }
         break;
       case 'gift':
         // If we have a senderId, redirect to profile as requested
@@ -984,6 +1005,21 @@ class FCMService {
           } else {
             showTray(data);
           }
+          return;
+        }
+
+        // Chat while the app is open: Messenger-style popup at the top with a
+        // sound (works on Reels too) instead of a tray notification + toast.
+        if (type == 'chat') {
+          final settings = await SettingsStore.getInstance();
+          if (!await settings.getNotificationsEnabled()) return;
+          onNotificationReceived?.call();
+          MessageBanner.incoming(
+            senderId: data['sender_id']?.toString() ?? '',
+            name: data['sender_name']?.toString(),
+            avatar: data['sender_avatar']?.toString(),
+            text: (data['body'] ?? data['notif_body'] ?? 'New message').toString(),
+          );
           return;
         }
 

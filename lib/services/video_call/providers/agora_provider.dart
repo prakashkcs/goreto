@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'video_call_provider.dart';
 import '../video_call_manager.dart';
+import '../../../widgets/call_controls.dart';
 
 class AgoraProvider implements VideoCallProvider {
   @override
@@ -724,72 +725,40 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
         // styled duplicate there).
         if (!widget.isAudience && !widget.isLiveMode)
           Positioned(
-            bottom: 40,
+            bottom: 34 + MediaQuery.paddingOf(context).bottom,
             left: 0,
             right: 0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _ControlBtn(
-                  icon: _micMuted ? Icons.mic_off : Icons.mic,
-                  color: _micMuted ? Colors.red : Colors.white24,
-                  onTap: _toggleMic,
-                ),
-                const SizedBox(width: 20),
-                _ControlBtn(
-                  icon: Icons.call_end,
-                  color: Colors.red,
-                  onTap: () => widget.onCallEnded?.call(),
-                  size: 64,
-                ),
+            child: Center(
+              child: CallControlsBar(children: [
                 if (widget.isVideoCall) ...[
-                  const SizedBox(width: 20),
-                  _ControlBtn(
-                    icon: _videoOff ? Icons.videocam_off : Icons.videocam,
-                    color: _videoOff ? Colors.red : Colors.white24,
-                    onTap: _toggleVideo,
-                  ),
-                  const SizedBox(width: 20),
-                  _ControlBtn(
-                    icon: Icons.flip_camera_ios,
-                    color: Colors.white24,
+                  CallControlButton(
+                    icon: Icons.flip_camera_ios_rounded,
+                    label: 'Flip',
                     onTap: _switchCamera,
                   ),
+                  CallControlButton(
+                    icon: _videoOff ? Icons.videocam_off_rounded : Icons.videocam_rounded,
+                    label: _videoOff ? 'Camera off' : 'Camera',
+                    off: _videoOff,
+                    onTap: _toggleVideo,
+                  ),
                 ],
-              ],
+                CallControlButton(
+                  icon: _micMuted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                  label: _micMuted ? 'Muted' : 'Mic',
+                  off: _micMuted,
+                  onTap: _toggleMic,
+                ),
+                CallControlButton(
+                  icon: Icons.call_end_rounded,
+                  label: 'End',
+                  danger: true,
+                  onTap: () => widget.onCallEnded?.call(),
+                ),
+              ]),
             ),
           ),
       ],
-    );
-  }
-}
-
-class _ControlBtn extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final VoidCallback onTap;
-  final double size;
-
-  const _ControlBtn({
-    required this.icon,
-    required this.color,
-    required this.onTap,
-    this.size = 52,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: Colors.white, size: size * 0.45),
-      ),
     );
   }
 }

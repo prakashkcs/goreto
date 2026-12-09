@@ -1,4 +1,5 @@
 ﻿import 'dart:async';
+import 'package:love_vibe_pro/widgets/call_controls.dart';
 import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -653,47 +654,31 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        GestureDetector(
+        CallRingButton(
+          icon: Icons.call_end_rounded,
+          label: 'Decline',
+          color: const Color(0xFFFF3B30),
           onTap: _declineCall,
-          child: Container(
-            width: 70,
-            height: 70,
-            decoration: const BoxDecoration(
-              color: Colors.red,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.call_end, color: Colors.white, size: 32),
-          ),
         ),
-        const SizedBox(width: 50),
-        GestureDetector(
+        const SizedBox(width: 64),
+        CallRingButton(
+          icon: widget.callSession.type == CallType.video
+              ? Icons.videocam_rounded
+              : Icons.call_rounded,
+          label: 'Accept',
+          color: const Color(0xFF22C55E),
           onTap: _acceptCall,
-          child: Container(
-            width: 70,
-            height: 70,
-            decoration: const BoxDecoration(
-              color: Colors.green,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.call, color: Colors.white, size: 32),
-          ),
         ),
       ],
     );
   }
 
   Widget _buildOutgoingCallButtons() {
-    return GestureDetector(
+    return CallRingButton(
+      icon: Icons.call_end_rounded,
+      label: 'End',
+      color: const Color(0xFFFF3B30),
       onTap: _endCall,
-      child: Container(
-        width: 70,
-        height: 70,
-        decoration: const BoxDecoration(
-          color: Colors.red,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(Icons.call_end, color: Colors.white, size: 32),
-      ),
     );
   }
 }

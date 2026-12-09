@@ -138,6 +138,13 @@
                 <action android:name="com.nex.ekloapp.ACCEPT_CALL" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name=".ChatReplyReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.nex.ekloapp.CHAT_REPLY" />
+            </intent-filter>
+        </receiver>
 
         <!-- Boot receiver: touch Firebase on boot so the app process is in
              a state where FCM can deliver the first call notification after

@@ -952,6 +952,17 @@ class _VideoFeedItemState extends State<VideoFeedItem>
     );
   }
 
+  /// "5m ago", "2h ago", "3d ago" for the post header.
+  String _postAgo() {
+    final raw = (widget.post['created_at'] ?? widget.post['createdAt'] ?? '').toString();
+    if (raw.isEmpty) return '';
+    try {
+      return DateUtil.formatTimeAgo(DateUtil.parseServerTime(raw));
+    } catch (_) {
+      return '';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = widget.post['user'] ?? {};
@@ -1375,9 +1386,11 @@ class _VideoFeedItemState extends State<VideoFeedItem>
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
-                                if (location.isNotEmpty)
+                                if (location.isNotEmpty || _postAgo().isNotEmpty)
                                   Text(
-                                    location,
+                                    [_postAgo(), location]
+                                        .where((s) => s.isNotEmpty)
+                                        .join(' · '),
                                     style: const TextStyle(
                                       color: Colors.white70,
                                       fontSize: 10,

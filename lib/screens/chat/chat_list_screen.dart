@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:love_vibe_pro/services/nickname_store.dart';
 import 'package:flutter/material.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:flutter/services.dart';
@@ -55,6 +56,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
       _isLoading = false;
       return;
     }
+    NicknameStore.load();
+    NicknameStore.changes.addListener(_onNicknameChanged);
     final cached = _chatService.cachedConversations;
     if (cached.isNotEmpty) {
       _direct   = cached.where((c) => !c.showInRequests).toList();
@@ -102,7 +105,13 @@ class _ChatListScreenState extends State<ChatListScreen> {
   }
 
   @override
+  void _onNicknameChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    NicknameStore.changes.removeListener(_onNicknameChanged);
     _pollTimer?.cancel();
     _newMsgSub?.cancel();
     _statusSub?.cancel();
@@ -125,7 +134,11 @@ class _ChatListScreenState extends State<ChatListScreen> {
         setState(() {
           final filtered = _searchQuery.isEmpty
               ? all
-              : all.where((c) => c.otherUserName.toLowerCase().contains(_searchQuery.toLowerCase())).toList();
+              : all.where((c) {
+                  final q = _searchQuery.toLowerCase();
+                  return c.otherUserName.toLowerCase().contains(q) ||
+                      (NicknameStore.of(c.otherUserId) ?? '').toLowerCase().contains(q);
+                }).toList();
 
           _requests = filtered.where((c) => c.showInRequests).toList();
           _direct   = filtered.where((c) => !c.showInRequests).toList();
@@ -235,6 +248,15 @@ class _ChatListScreenState extends State<ChatListScreen> {
   String _getLastMessagePreview(Conversation conv) {
     final msg = conv.lastMessage;
     if (msg == null) return 'No messages';
+    if ((msg.storyReplyMedia ?? '').isNotEmpty) {
+      final c = (msg.content ?? '').trim();
+      final mine = msg.senderId == _chatService.currentUserId;
+      if (c.isNotEmpty && c.runes.length <= 4 &&
+          !RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(c)) {
+        return mine ? 'You reacted $c to their story' : 'Reacted $c to your story';
+      }
+      return mine ? 'You replied to their story: $c' : 'Replied to your story: $c';
+    }
     switch (msg.type) {
       case MessageType.text:  return msg.content ?? '';
       case MessageType.image: return '📷 Photo';
@@ -545,7 +567,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
         separatorBuilder: (_, __) => const SizedBox(width: 14),
         itemBuilder: (_, i) {
           final c = active[i];
-          final first = c.otherUserName.split(' ').first;
+          final first = NicknameStore.display(c.otherUserId, c.otherUserName).split(' ').first;
           return GestureDetector(
             onTap: () => _openConversation(c),
             child: SizedBox(
@@ -778,7 +800,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                     children: [
                       Flexible(
                         child: Text(
-                          conv.otherUserName,
+                          NicknameStore.display(conv.otherUserId, conv.otherUserName),
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 15,

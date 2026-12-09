@@ -433,6 +433,16 @@ try {
             }
         }
 
+        // Story reply / reaction: keep the story image with the message so the
+        // chat can show "Replied to your story" with the thumbnail. Only our own
+        // https media URLs are accepted.
+        if ($type === 'story_reply') {
+            $sm = trim((string)($_POST['story_media'] ?? ''));
+            if ($sm !== '' && strlen($sm) <= 500 && preg_match('~^https://(www\.)?goreto\.org/~i', $sm)) {
+                $mediaUrl = $sm;
+            }
+        }
+
         $stmt = $pdo->prepare("INSERT INTO messages (sender_id, receiver_id, type, content, media_url, voice_duration, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'sent', NOW())");
         $stmt->execute([$userId, $receiverId, $type, $content, $mediaUrl, $voiceDur]);
         $msgId = $pdo->lastInsertId();
@@ -445,7 +455,12 @@ try {
             $uname = $uSt->fetchColumn() ?: 'Someone';
         } catch (Exception $e) {}
 
-        $msgText    = $type === 'text' ? substr($content, 0, 40) : ($type === 'call' ? $content : "Sent a $type message");
+        if ($type === 'story_reply') {
+            $isReact = $content !== '' && mb_strlen($content) <= 4 && !preg_match('/[\p{L}\p{N}]/u', $content);
+            $msgText = $isReact ? "Reacted $content to your story" : 'Replied to your story: ' . mb_substr($content, 0, 60);
+        } else {
+            $msgText = $type === 'text' ? mb_substr($content, 0, 40) : ($type === 'call' ? $content : "Sent a $type message");
+        }
         $notifType  = $isNewRequest ? 'message_request' : 'chat';
         $notifTitle = $isNewRequest ? "Message request from $uname" : "Message from $uname";
         send_app_notification($pdo, $receiverId, $userId, $notifType, $notifTitle, $msgText);

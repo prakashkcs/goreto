@@ -9,6 +9,9 @@ import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
+import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:flutter/services.dart';
+import 'dart:ui' as ui;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  StoryViewScreen  –  Multi-story viewer with neon cyberpunk UI
@@ -51,6 +54,34 @@ class _StoryViewScreenState extends State<StoryViewScreen>
 
   /// Actively animating flying emojis
   final List<_FlyingEmojiEntry> _flyingEmojis = [];
+
+  /// My reaction per story id (seeded from the server's my_reaction).
+  final Map<String, String> _myReactions = {};
+
+  /// Stories whose owner already got a "Reacted ❤️ to your story" message
+  /// from this viewing, so tapping several emojis doesn't spam their chat.
+  final Set<String> _reactionDmSent = {};
+
+  String get _myReaction =>
+      _myReactions[_currentStoryId] ??
+      (_currentStory['my_reaction'] ?? '').toString();
+
+  /// Name, avatar and image of the current story's owner, for chat messages.
+  ({String name, String avatar, String media}) _ownerInfo() {
+    String pick(List<String> keys) {
+      for (final k in keys) {
+        final v = _currentStory[k];
+        if (v != null && v.toString().isNotEmpty) return v.toString();
+      }
+      return '';
+    }
+
+    return (
+      name: pick(['user_name', 'userName', 'name']),
+      avatar: pick(['user_avatar', 'userAvatar', 'profile_pic']),
+      media: pick(['media_url', 'mediaUrl', 'url']),
+    );
+  }
 
   // Reply bar
   final TextEditingController _replyController = TextEditingController();
@@ -191,6 +222,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
   Widget _buildOwnerViewersBar() {
     final count =
         int.tryParse((_currentStory['view_count'] ?? 0).toString()) ?? 0;
+    final reacts =
+        int.tryParse((_currentStory['reaction_count'] ?? 0).toString()) ?? 0;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: GestureDetector(
@@ -211,6 +244,16 @@ class _StoryViewScreenState extends State<StoryViewScreen>
               Text(count == 1 ? '1 viewer' : '$count viewers',
                   style: const TextStyle(
                       color: Colors.white, fontWeight: FontWeight.w600)),
+              if (reacts > 0) ...[
+                Text('  ·  ',
+                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5))),
+                const Icon(Icons.favorite_rounded,
+                    color: Color(0xFFFF007F), size: 17),
+                const SizedBox(width: 4),
+                Text('$reacts',
+                    style: const TextStyle(
+                        color: Colors.white, fontWeight: FontWeight.w600)),
+              ],
               const SizedBox(width: 6),
               const Icon(Icons.keyboard_arrow_up_rounded,
                   color: Colors.white54, size: 20),
@@ -238,7 +281,18 @@ class _StoryViewScreenState extends State<StoryViewScreen>
         builder: (ctx, scroll) => FutureBuilder<Map<String, dynamic>>(
           future: _api.getStoryViewers(id),
           builder: (ctx, snap) {
-            final viewers = (snap.data?['viewers'] as List?) ?? [];
+            final viewers = List<dynamic>.from(
+                (snap.data?['viewers'] as List?) ?? const []);
+            // People who reacted come first; count each emoji for the summary.
+            final tally = <String, int>{};
+            for (final v in viewers) {
+              final r = (v is Map ? v['reaction'] : null)?.toString() ?? '';
+              if (r.isNotEmpty) tally[r] = (tally[r] ?? 0) + 1;
+            }
+            int hasR(dynamic v) =>
+                ((v is Map ? v['reaction'] : null)?.toString() ?? '').isEmpty ? 1 : 0;
+            viewers.sort((a, b) => hasR(a).compareTo(hasR(b)));
+            final reactedCount = tally.values.fold<int>(0, (a, b) => a + b);
             return Column(
               children: [
                 Container(
@@ -261,8 +315,46 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w700)),
+                    if (reactedCount > 0) ...[
+                      const SizedBox(width: 12),
+                      const Icon(Icons.favorite_rounded,
+                          color: Color(0xFFFF007F), size: 18),
+                      const SizedBox(width: 4),
+                      Text('$reactedCount',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700)),
+                    ],
                   ]),
                 ),
+                if (tally.isNotEmpty)
+                  SizedBox(
+                    height: 40,
+                    child: ListView(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      children: (tally.entries.toList()
+                            ..sort((a, b) => b.value.compareTo(a.value)))
+                          .map((e) => Container(
+                                margin: const EdgeInsets.only(right: 8),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 12, vertical: 6),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.07),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                      color: Colors.white.withValues(alpha: 0.1)),
+                                ),
+                                child: Text('${e.key}  ${e.value}',
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w600)),
+                              ))
+                          .toList(),
+                    ),
+                  ),
                 if (snap.connectionState == ConnectionState.waiting)
                   const Expanded(
                       child: Center(
@@ -412,10 +504,31 @@ class _StoryViewScreenState extends State<StoryViewScreen>
 
   void _onEmojiTap(String emoji) {
     SoundService().playReact();
+    HapticFeedback.selectionClick();
     // Persist the reaction so the story owner can see who reacted (and with what).
     final id = _currentStoryId;
     if (id.isNotEmpty && !_isOwnStory) {
       _api.reactToStory(id, emoji);
+      setState(() => _myReactions[id] = emoji);
+      // Like other apps, the owner also gets it in chat:
+      // "Reacted ❤️ to your story" with the story thumbnail.
+      final ownerId = _currentStoryOwnerId;
+      if (ownerId.isNotEmpty && _reactionDmSent.add(id)) {
+        final o = _ownerInfo();
+        () async {
+          try {
+            await ChatService.instance.sendMessage(
+              receiverId: ownerId,
+              content: emoji,
+              recipientName: o.name,
+              recipientAvatar: o.avatar,
+              storyReplyMedia: o.media,
+            );
+          } catch (_) {
+            // The reaction itself is saved; the chat copy is best-effort.
+          }
+        }();
+      }
     }
     final key = UniqueKey();
     setState(() {
@@ -457,40 +570,22 @@ class _StoryViewScreenState extends State<StoryViewScreen>
     try {
       // Pass the story owner's name/avatar so the new conversation shows the
       // real person immediately (not a "User <id>" placeholder).
-      final ownerName = (_currentStory['user_name'] ??
-              _currentStory['userName'] ??
-              _currentStory['name'] ??
-              '')
-          .toString();
-      final ownerAvatar = (_currentStory['user_avatar'] ??
-              _currentStory['userAvatar'] ??
-              _currentStory['profile_pic'] ??
-              '')
-          .toString();
-      final storyMedia = (_currentStory['media_url'] ??
-              _currentStory['mediaUrl'] ??
-              _currentStory['url'] ??
-              '')
-          .toString();
+      final o = _ownerInfo();
       await ChatService.instance.sendMessage(
         receiverId: ownerId,
         content: text,
-        recipientName: ownerName,
-        recipientAvatar: ownerAvatar,
-        storyReplyMedia: storyMedia,
+        recipientName: o.name,
+        recipientAvatar: o.avatar,
+        storyReplyMedia: o.media,
       );
       _replyController.clear();
+      HapticFeedback.lightImpact();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Reply sent'), duration: Duration(seconds: 2)),
-        );
+        final who = o.name.isNotEmpty ? o.name.split(' ').first : 'them';
+        NeonToast.success(context, 'Reply sent to $who');
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to send: $e'), duration: const Duration(seconds: 3)),
-        );
-      }
+      if (mounted) NeonToast.error(context, "Couldn't send: $e");
     } finally {
       if (mounted) setState(() => _isSendingReply = false);
     }
@@ -812,107 +907,131 @@ class _StoryViewScreenState extends State<StoryViewScreen>
   Widget _buildBottomBar() {
     // Your own story: show a viewers bar (who saw / reacted) instead of reply.
     if (_isOwnStory) return _buildOwnerViewersBar();
-    const emojis = ['❤️', '🔥', '😂', '😮', '👏'];
+    const emojis = ['❤️', '😍', '🔥', '😂', '😮', '😢', '👏'];
+    final mine = _myReaction;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // ── Quick Emoji Reacts ──────────────────────────────────
+        // ── Quick reactions: frosted pill, my pick highlighted ──
         Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: emojis.map((emoji) {
-              return GestureDetector(
-                onTap: () => _onEmojiTap(emoji),
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFFFF007F).withValues(alpha: 0.65),
-                      width: 1.5,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFFFF007F).withValues(alpha: 0.35),
-                        blurRadius: 8,
-                      ),
-                    ],
-                  ),
-                  child: Text(emoji, style: const TextStyle(fontSize: 22)),
+          padding: const EdgeInsets.only(bottom: 12, left: 12, right: 12),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(32),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(32),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
                 ),
-              );
-            }).toList(),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: emojis.map((emoji) {
+                    final picked = emoji == mine;
+                    return GestureDetector(
+                      onTap: () => _onEmojiTap(emoji),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        curve: Curves.easeOutBack,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: picked
+                              ? const LinearGradient(colors: [
+                                  Color(0xFFFF007F),
+                                  Color(0xFF8B5CF6),
+                                ])
+                              : null,
+                          boxShadow: picked
+                              ? [
+                                  BoxShadow(
+                                    color: const Color(0xFFFF007F)
+                                        .withValues(alpha: 0.5),
+                                    blurRadius: 12,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: AnimatedScale(
+                          scale: picked ? 1.18 : 1.0,
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutBack,
+                          child: Text(emoji, style: const TextStyle(fontSize: 25)),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
           ),
         ),
 
-        // ── Neon Reply TextField ────────────────────────────────
+        // ── Reply field ──
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Container(
-            height: 50,
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(color: const Color(0xFF00E5FF), width: 1.5),
-              boxShadow: [
-                BoxShadow(
-                  color: const Color(0xFF00E5FF).withValues(alpha: 0.3),
-                  blurRadius: 10,
-                  spreadRadius: -2,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(30),
+            child: BackdropFilter(
+              filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: Container(
+                height: 50,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.2),
                 ),
-              ],
-            ),
-            child: Row(
-              children: [
-                const SizedBox(width: 20),
-                Expanded(
-                  child: TextField(
-                    controller: _replyController,
-                    focusNode: _replyFocus,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: const InputDecoration(
-                      hintText: 'Send a reply...',
-                      hintStyle: TextStyle(color: Colors.white54),
-                      border: InputBorder.none,
-                      isDense: true,
-                    ),
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _sendReply(),
-                  ),
-                ),
-                GestureDetector(
-                  onTap: _sendReply,
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: Container(
-                      height: 36,
-                      width: 36,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFFF007F), Color(0xFF00E5FF)],
+                child: Row(
+                  children: [
+                    const SizedBox(width: 20),
+                    Expanded(
+                      child: TextField(
+                        controller: _replyController,
+                        focusNode: _replyFocus,
+                        style: const TextStyle(color: Colors.white),
+                        cursorColor: const Color(0xFFFF007F),
+                        decoration: InputDecoration(
+                          hintText: _ownerInfo().name.isNotEmpty
+                              ? 'Reply to ${_ownerInfo().name.split(' ').first}...'
+                              : 'Send a reply...',
+                          hintStyle: const TextStyle(color: Colors.white60),
+                          border: InputBorder.none,
+                          isDense: true,
                         ),
-                        borderRadius: BorderRadius.circular(18),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(
-                              0xFFFF007F,
-                            ).withValues(alpha: 0.5),
-                            blurRadius: 6,
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.send_rounded,
-                        color: Colors.white,
-                        size: 18,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _sendReply(),
                       ),
                     ),
-                  ),
+                    GestureDetector(
+                      onTap: _sendReply,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Container(
+                          height: 38,
+                          width: 38,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: LinearGradient(
+                              colors: [Color(0xFFFF007F), Color(0xFF8B5CF6)],
+                            ),
+                          ),
+                          child: _isSendingReply
+                              ? const Padding(
+                                  padding: EdgeInsets.all(10),
+                                  child: CircularProgressIndicator(
+                                      color: Colors.white, strokeWidth: 2),
+                                )
+                              : const Icon(Icons.send_rounded,
+                                  color: Colors.white, size: 18),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),
