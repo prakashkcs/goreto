@@ -15,16 +15,11 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 
 // ── Enums ──────────────────────────────────────────────────────────────────────
-enum _Tool { none, text, draw, sticker, music, crop }
+enum _Tool { none, text, draw, sticker, music, crop, frame }
 
-/// 9:16 — full-screen story shape, offered in the crop screen.
-class _StoryRatio implements CropAspectRatioPresetData {
-  const _StoryRatio();
-  @override
-  (int, int)? get data => (9, 16);
-  @override
-  String get name => '9:16';
-}
+/// How a photo story is framed. The photo uses the post shape (5:7).
+enum _Frame { neon, clean, polaroid, full }
+
 
 enum TextDisplayStyle { plain, shadow, neon, box, outline }
 
@@ -90,6 +85,8 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   /// The photo being edited; replaced by the cropped copy after "Crop".
   late File _image = widget.mediaFile;
 
+  _Frame _frame = _Frame.neon;
+
   // Overlays
   final List<_Overlay> _overlays = [];
 
@@ -118,12 +115,14 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   AudioPlayer? _musicPreviewPlayer;
   bool _musicPlaying = false;
 
-  /// Free crop (drag the corners) with story / square / original presets.
+  /// Crop to the post shape (5:7).
   Future<void> _cropImage() async {
     _stopMusicPreview();
     try {
       final cropped = await ImageCropper().cropImage(
         sourcePath: _image.path,
+        // Same shape as photo posts (5:7), so stories and posts match.
+        aspectRatio: const CropAspectRatio(ratioX: 5, ratioY: 7),
         compressQuality: 92,
         uiSettings: [
           AndroidUiSettings(
@@ -134,21 +133,15 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
             backgroundColor: const Color(0xFF0D0B14),
             activeControlsWidgetColor: _purple,
             cropFrameColor: Colors.white,
-            lockAspectRatio: false,
-            // The bottom bar overlaps the nav bar on edge-to-edge phones; the
-            // frame is resized by dragging its corners instead.
+            lockAspectRatio: true,
+            // The bottom bar overlaps the nav bar on edge-to-edge phones.
             hideBottomControls: true,
           ),
           IOSUiSettings(
             title: 'Crop',
-            aspectRatioLockEnabled: false,
-            resetAspectRatioEnabled: true,
-            aspectRatioPresets: const [
-              _StoryRatio(),
-              CropAspectRatioPreset.original,
-              CropAspectRatioPreset.square,
-              CropAspectRatioPreset.ratio5x4,
-            ],
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+            aspectRatioPickerButtonHidden: true,
           ),
         ],
       );
@@ -584,31 +577,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
                 children: [
                   // Media
                   if (widget.type == 'image')
-                    SizedBox.expand(
-                      // The sharp photo is shown uncropped/unstretched (contain).
-                      // A blurred cover copy fills the letterbox area so there are
-                      // no black bars — without cropping or distorting the photo
-                      // itself. Captured into the uploaded image via ImageFiltered
-                      // (renders correctly in RepaintBoundary.toImage).
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          ImageFiltered(
-                            imageFilter:
-                                ui.ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                            child: Image.file(_image,
-                                fit: BoxFit.cover,
-                                width: double.infinity,
-                                height: double.infinity),
-                          ),
-                          Container(color: Colors.black.withValues(alpha: 0.18)),
-                          Image.file(_image,
-                              fit: BoxFit.contain,
-                              width: double.infinity,
-                              height: double.infinity),
-                        ],
-                      ),
-                    )
+                    _buildFramedPhoto()
                   else if (widget.type == 'video' && _videoReady && _videoCtrl != null)
                     SizedBox.expand(
                       child: Center(
@@ -763,6 +732,7 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
   Widget _buildToolPanel() {
     return switch (_activeTool) {
       _Tool.draw    => _buildDrawPanel(),
+      _Tool.frame   => _buildFramePanel(),
       _Tool.sticker => _buildStickerPanel(),
       _Tool.music   => _buildMusicPanel(),
       _             => const SizedBox.shrink(),
@@ -836,6 +806,243 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
         ],
       ),
     );
+  }
+
+  // ── Framed photo (captured into the story image) ───────────────────────────
+  Widget _buildFramedPhoto() {
+    final blurredBg = Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+          child: Image.file(_image,
+              fit: BoxFit.cover, width: double.infinity, height: double.infinity),
+        ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.45),
+                Colors.black.withValues(alpha: 0.15),
+                Colors.black.withValues(alpha: 0.55),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (_frame == _Frame.full) {
+      // Whole photo, uncropped, over its own blur — plus the small logo.
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          blurredBg,
+          Image.file(_image,
+              fit: BoxFit.contain, width: double.infinity, height: double.infinity),
+          Positioned(
+            top: MediaQuery.of(context).padding.top + 64,
+            left: 0,
+            right: 0,
+            child: const Center(child: _StoryLogo()),
+          ),
+        ],
+      );
+    }
+
+    return LayoutBuilder(builder: (context, c) {
+      final topInset = MediaQuery.of(context).padding.top;
+      // Card in the post shape (5:7), as wide as fits between the logo on top
+      // and the toolbar at the bottom.
+      final maxH = c.maxHeight - topInset - 200;
+      var w = c.maxWidth * 0.84;
+      if (w * 7 / 5 > maxH) w = maxH * 5 / 7;
+      final h = w * 7 / 5;
+      final photo = Image.file(_image, fit: BoxFit.cover, width: w, height: h);
+
+      Widget card;
+      switch (_frame) {
+        case _Frame.neon:
+          card = Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFF007F), Color(0xFF8B5CF6), Color(0xFF00E5FF)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                    color: const Color(0xFFFF007F).withValues(alpha: 0.55),
+                    blurRadius: 28),
+                BoxShadow(
+                    color: const Color(0xFF8B5CF6).withValues(alpha: 0.35),
+                    blurRadius: 50,
+                    spreadRadius: 4),
+              ],
+            ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(23), child: photo),
+          );
+        case _Frame.clean:
+          card = Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.5),
+              boxShadow: [
+                BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    blurRadius: 30,
+                    offset: const Offset(0, 14)),
+              ],
+            ),
+            child: ClipRRect(borderRadius: BorderRadius.circular(23), child: photo),
+          );
+        case _Frame.polaroid:
+          card = Transform.rotate(
+            angle: -0.025,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAF7F2),
+                borderRadius: BorderRadius.circular(6),
+                boxShadow: [
+                  BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.55),
+                      blurRadius: 26,
+                      offset: const Offset(0, 12)),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(3), child: photo),
+                  SizedBox(
+                    width: w,
+                    height: 46,
+                    child: Center(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Image.asset('assets/images/goreto.png',
+                              width: 18, height: 18, cacheWidth: 64),
+                          const SizedBox(width: 6),
+                          const Text('Goreto',
+                              style: TextStyle(
+                                  color: Color(0xFF2B2B2B),
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.3)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        case _Frame.full:
+          card = photo;
+      }
+
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          blurredBg,
+          Align(
+            alignment: const Alignment(0, 0.05),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const _StoryLogo(),
+                const SizedBox(height: 16),
+                card,
+              ],
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  // ── Frame panel ────────────────────────────────────────────────────────────
+  Widget _buildFramePanel() {
+    const options = [
+      (_Frame.neon, 'Neon'),
+      (_Frame.clean, 'Clean'),
+      (_Frame.polaroid, 'Polaroid'),
+      (_Frame.full, 'Full'),
+    ];
+    return _panel(
+      borderColor: const Color(0xFFFFC14D).withValues(alpha: 0.4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: options.map((o) {
+          final active = _frame == o.$1;
+          return GestureDetector(
+            onTap: () => setState(() => _frame = o.$1),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 50,
+                  height: 66,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                        color: active ? const Color(0xFFFFC14D) : Colors.white24,
+                        width: active ? 2 : 1),
+                  ),
+                  child: _frameThumb(o.$1),
+                ),
+                const SizedBox(height: 5),
+                Text(o.$2,
+                    style: TextStyle(
+                        color: active ? const Color(0xFFFFC14D) : Colors.white60,
+                        fontSize: 11,
+                        fontWeight: active ? FontWeight.w700 : FontWeight.w500)),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _frameThumb(_Frame f) {
+    final img = Image.file(_image, fit: BoxFit.cover, cacheWidth: 160);
+    switch (f) {
+      case _Frame.neon:
+        return Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            gradient: const LinearGradient(
+                colors: [Color(0xFFFF007F), Color(0xFF8B5CF6), Color(0xFF00E5FF)]),
+          ),
+          child: ClipRRect(borderRadius: BorderRadius.circular(6), child: img),
+        );
+      case _Frame.clean:
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: Colors.white, width: 1),
+          ),
+          child: ClipRRect(borderRadius: BorderRadius.circular(7), child: img),
+        );
+      case _Frame.polaroid:
+        return Container(
+          padding: const EdgeInsets.fromLTRB(3, 3, 3, 10),
+          color: const Color(0xFFFAF7F2),
+          child: img,
+        );
+      case _Frame.full:
+        return ClipRRect(borderRadius: BorderRadius.circular(8), child: img);
+    }
   }
 
   // ── Sticker panel ──────────────────────────────────────────────────────────
@@ -1253,6 +1460,8 @@ class _StoryEditorScreenState extends State<StoryEditorScreen> {
     final tools = [
       if (widget.type == 'image')
         (_Tool.crop,  Icons.crop_rounded,          'Crop',    const Color(0xFF34D399)),
+      if (widget.type == 'image')
+        (_Tool.frame, Icons.filter_frames_rounded, 'Frame',   const Color(0xFFFFC14D)),
       (_Tool.text,    Icons.text_fields_rounded,   'Text',    _pink),
       (_Tool.draw,    Icons.brush_rounded,          'Draw',    _cyan),
       (_Tool.sticker, Icons.emoji_emotions_rounded, 'Sticker', _purple),
@@ -1482,6 +1691,42 @@ class _DraggableItemState extends State<_DraggableItem> {
           angle: _rot,
           child: Transform.scale(scale: _scale, child: widget.child),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Small Goreto logo shown at the top of photo stories (baked into the image).
+class _StoryLogo extends StatelessWidget {
+  const _StoryLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.38),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Image.asset('assets/images/goreto.png',
+              width: 20, height: 20, cacheWidth: 72, filterQuality: FilterQuality.medium),
+          const SizedBox(width: 6),
+          const Text(
+            'Goreto',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.3,
+              height: 1.0,
+            ),
+          ),
+        ],
       ),
     );
   }

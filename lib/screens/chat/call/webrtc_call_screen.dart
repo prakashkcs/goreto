@@ -16,6 +16,9 @@ import 'package:uuid/uuid.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
 import 'package:love_vibe_pro/services/sound_service.dart';
 import 'package:love_vibe_pro/services/socket_service.dart';
+import 'package:love_vibe_pro/services/call_recorder.dart';
+import 'package:love_vibe_pro/main.dart' show navigatorKey;
+import 'package:love_vibe_pro/services/video_call/providers/agora_provider.dart';
 
 class WebRTCCallScreen extends StatefulWidget {
   final CallSession callSession;
@@ -37,6 +40,10 @@ class WebRTCCallScreen extends StatefulWidget {
   State<WebRTCCallScreen> createState() => _WebRTCCallScreenState();
 }
 
+/// Recording state in a random call. Recording only starts after the other
+/// person allows it, and both sides see the REC badge while it runs.
+enum _Rec { idle, asking, recording, otherRecording }
+
 class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
   final SignalingService _signaling = SignalingService.instance;
   final VideoCallManager _videoManager = VideoCallManager();
@@ -55,6 +62,271 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
 
   Timer? _callDurationTimer;
   int _callDurationSeconds = 0;
+
+  // ── Recording (random calls) ──
+  _Rec _rec = _Rec.idle;
+  StreamSubscription<String>? _sigSub;
+  Timer? _askTimer;
+  Timer? _recTimer;
+  int _recSeconds = 0;
+  bool _consentOpen = false;
+
+  AgoraProvider? get _agora {
+    final p = _videoManager.activeProvider;
+    return p is AgoraProvider ? p : null;
+  }
+
+  String get _otherShortName {
+    final n = widget.isOutgoing
+        ? widget.callSession.receiverName
+        : widget.callSession.callerName;
+    if (_hideCallerName || n.trim().isEmpty) return 'Stranger';
+    return n.trim().split(' ').first;
+  }
+
+  void _ensureSignals() {
+    if (_sigSub != null || !widget.callSession.isRandomCall) return;
+    final a = _agora;
+    if (a == null) return;
+    _sigSub = a.callSignals.listen(_onSignal);
+  }
+
+  void _onSignal(String msg) {
+    if (!mounted || _callEnded) return;
+    switch (msg) {
+      case 'REC_ASK':
+        _showConsentDialog();
+      case 'REC_YES':
+        if (_rec == _Rec.asking) _beginRecording();
+      case 'REC_NO':
+        if (_rec == _Rec.asking) {
+          _askTimer?.cancel();
+          setState(() => _rec = _Rec.idle);
+          NeonToast.info(context, "$_otherShortName didn't allow recording");
+        }
+      case 'REC_ON':
+        _recSeconds = 0;
+        _recTimer?.cancel();
+        _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+          if (mounted) setState(() => _recSeconds++);
+        });
+        setState(() => _rec = _Rec.otherRecording);
+        HapticFeedback.mediumImpact();
+      case 'REC_OFF':
+        if (_rec == _Rec.otherRecording) {
+          _recTimer?.cancel();
+          setState(() => _rec = _Rec.idle);
+        }
+      case 'REC_STOP':
+        if (_rec == _Rec.recording) {
+          NeonToast.info(context, '$_otherShortName stopped the recording');
+          _stopRecording();
+        }
+    }
+  }
+
+  Future<void> _askToRecord() async {
+    if (_rec != _Rec.idle) return;
+    final sent = await _agora?.sendCallSignal('REC_ASK') ?? false;
+    if (!mounted) return;
+    if (!sent) {
+      NeonToast.error(context, "Couldn't ask right now. Try again.");
+      return;
+    }
+    setState(() => _rec = _Rec.asking);
+    _askTimer?.cancel();
+    _askTimer = Timer(const Duration(seconds: 25), () {
+      if (mounted && _rec == _Rec.asking) {
+        setState(() => _rec = _Rec.idle);
+        NeonToast.info(context, '$_otherShortName didn\'t answer');
+      }
+    });
+  }
+
+  Future<void> _showConsentDialog() async {
+    if (_consentOpen) return;
+    _consentOpen = true;
+    HapticFeedback.mediumImpact();
+    bool answered = false;
+    final auto = Timer(const Duration(seconds: 20), () {
+      if (!answered && mounted) Navigator.of(context, rootNavigator: true).maybePop(false);
+    });
+    final allow = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1626),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Row(children: [
+          Icon(Icons.fiber_manual_record_rounded, color: Color(0xFFFF3B5C), size: 20),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text('Allow recording?',
+                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          ),
+        ]),
+        content: Text(
+          '$_otherShortName wants to record this video call (video and voice). '
+          'You will see REC while it records, and you can stop it any time.',
+          style: TextStyle(color: Colors.white.withValues(alpha: 0.75), height: 1.35),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text("Don't allow", style: TextStyle(color: Colors.white70)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Allow',
+                style: TextStyle(color: Color(0xFFFF3B5C), fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    answered = true;
+    auto.cancel();
+    _consentOpen = false;
+    if (_callEnded) return;
+    await _agora?.sendCallSignal(allow == true ? 'REC_YES' : 'REC_NO');
+  }
+
+  Future<void> _beginRecording() async {
+    _askTimer?.cancel();
+    final ok = await CallRecorder.start(_agora);
+    if (!mounted) return;
+    if (!ok || _callEnded) {
+      setState(() => _rec = _Rec.idle);
+      if (!ok) NeonToast.info(context, 'Recording was not started');
+      return;
+    }
+    await _agora?.sendCallSignal('REC_ON');
+    _recSeconds = 0;
+    _recTimer?.cancel();
+    _recTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _recSeconds++);
+    });
+    setState(() => _rec = _Rec.recording);
+  }
+
+  /// Stops my recording, tells the other side, and saves to the gallery.
+  Future<void> _stopRecording({bool notify = true}) async {
+    if (_rec != _Rec.recording) return;
+    _recTimer?.cancel();
+    if (mounted) setState(() => _rec = _Rec.idle);
+    if (notify) _agora?.sendCallSignal('REC_OFF');
+    final saved = await CallRecorder.stopAndSave();
+    final ctx = mounted ? context : null;
+    if (ctx != null && ctx.mounted) {
+      saved
+          ? NeonToast.success(ctx, 'Recording saved to your gallery')
+          : NeonToast.error(ctx, "Couldn't save the recording");
+    }
+  }
+
+  String _fmt(int s) =>
+      '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+
+  /// Small "Goreto · Nepali Dating App" mark, shown in random calls (and so in
+  /// screenshots and recordings that people share).
+  Widget _buildWatermark() {
+    return IgnorePointer(
+      child: Opacity(
+        opacity: 0.9,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(5, 5, 10, 5),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.28),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Image.asset('assets/images/goreto.png',
+                  width: 22, height: 22, cacheWidth: 72),
+              const SizedBox(width: 6),
+              const Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Goreto',
+                      style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w900,
+                          height: 1.0,
+                          shadows: [Shadow(color: Colors.black54, blurRadius: 6)])),
+                  SizedBox(height: 2),
+                  Text('Nepali Dating App',
+                      style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.0,
+                          shadows: [Shadow(color: Colors.black54, blurRadius: 6)])),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecordChip() {
+    const red = Color(0xFFFF3B5C);
+    late final String label;
+    late final VoidCallback? onTap;
+    var live = false;
+    switch (_rec) {
+      case _Rec.idle:
+        label = 'Record';
+        onTap = _askToRecord;
+      case _Rec.asking:
+        label = 'Asking $_otherShortName…';
+        onTap = null;
+      case _Rec.recording:
+        label = 'REC ${_fmt(_recSeconds)}  ·  Stop';
+        onTap = () => _stopRecording();
+        live = true;
+      case _Rec.otherRecording:
+        label = '$_otherShortName is recording  ·  Stop';
+        onTap = () {
+          _agora?.sendCallSignal('REC_STOP');
+          NeonToast.info(context, 'Asked to stop recording');
+        };
+        live = true;
+    }
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: live ? red.withValues(alpha: 0.9) : Colors.black.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+              color: live ? Colors.white24 : Colors.white.withValues(alpha: 0.18)),
+          boxShadow: live
+              ? [BoxShadow(color: red.withValues(alpha: 0.45), blurRadius: 14)]
+              : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.fiber_manual_record_rounded,
+              size: 13,
+              color: live ? Colors.white : red,
+            ),
+            const SizedBox(width: 6),
+            Text(label,
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
   Timer? _incomingStatusTimer;
   StreamSubscription<dynamic>? _statusSub;
   bool _targetOnline = false;
@@ -148,6 +420,10 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
 
   @override
   void dispose() {
+    _sigSub?.cancel();
+    _askTimer?.cancel();
+    _recTimer?.cancel();
+    if (_rec == _Rec.recording) CallRecorder.stopAndSave();
     ScreenAwake.release();
     _statusSub?.cancel();
     _socket.unsubscribeStatus(widget.isOutgoing
@@ -327,6 +603,17 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
   }
 
   void _endCall({bool showEnded = false}) {
+    // Finish and save a running recording before the engine goes away.
+    if (_rec == _Rec.recording) {
+      _rec = _Rec.idle;
+      _recTimer?.cancel();
+      CallRecorder.stopAndSave().then((saved) {
+        final ctx = navigatorKey.currentContext;
+        if (saved && ctx != null) {
+          NeonToast.success(ctx, 'Recording saved to your gallery');
+        }
+      });
+    }
     _callEnded = true;
     SoundService().stopOutgoingCallRing();
     SoundService().stopIncomingCallRing();
@@ -645,6 +932,29 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
               ),
             ),
           ], // End of else ...[
+
+          // Random call: Goreto watermark + record (with the other's consent).
+          if (_callState == CallState.connected &&
+              widget.callSession.isRandomCall) ...[
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 10,
+              right: 12,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _buildWatermark(),
+                  if (widget.callSession.type == CallType.video &&
+                      _agora != null) ...[
+                    const SizedBox(height: 10),
+                    Builder(builder: (_) {
+                      _ensureSignals();
+                      return _buildRecordChip();
+                    }),
+                  ],
+                ],
+              ),
+            ),
+          ],
         ], // End of Stack children
       ),
     );

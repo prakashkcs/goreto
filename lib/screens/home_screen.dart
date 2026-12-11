@@ -1314,12 +1314,35 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if (picked == null || !mounted) return;
 
-      // No forced crop — the editor shows the photo uncropped (contain) over a
-      // blurred fill, so any aspect ratio looks full without distortion.
+      // Crop to the post shape (5:7) first, so stories match photo posts; the
+      // editor then frames it with the Goreto logo.
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: picked.path,
+        aspectRatio: const CropAspectRatio(ratioX: 5, ratioY: 7),
+        compressQuality: 92,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop Story',
+            toolbarColor: const Color(0xFF0D0B14),
+            toolbarWidgetColor: Colors.white,
+            backgroundColor: const Color(0xFF0D0B14),
+            activeControlsWidgetColor: const Color(0xFFD946EF),
+            lockAspectRatio: true,
+            hideBottomControls: true,
+          ),
+          IOSUiSettings(
+            title: 'Crop Story',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+            aspectRatioPickerButtonHidden: true,
+          ),
+        ],
+      );
+      if (cropped == null || !mounted) return; // cancelled
       final result = await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => StoryEditorScreen(mediaFile: File(picked.path), type: 'image'),
+          builder: (_) => StoryEditorScreen(mediaFile: File(cropped.path), type: 'image'),
         ),
       );
       if (result == true && mounted) _fetchData();

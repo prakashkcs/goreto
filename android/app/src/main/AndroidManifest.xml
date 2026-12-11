@@ -38,7 +38,7 @@
     <!-- Not used by any app feature: pulled in transitively by the Zego SDK's
          bundled screen-share capability, which this app never invokes. Removed
          so Play Console doesn't require a usage justification/video for it. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <!-- Wake lock -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Full screen intent for incoming calls (Android 14+) -->
@@ -178,6 +178,12 @@
         <!-- Short-lived foreground service that holds a wake lock while the
              call FCM handler runs. Started from CallFirebaseMessagingService
              on every incoming-call push so the OS doesn't kill us mid-handle. -->
+        <!-- Call recording (only after both people agree in the call). -->
+        <service
+            android:name=".ScreenRecordService"
+            android:foregroundServiceType="mediaProjection"
+            android:exported="false" />
+
         <service
             android:name=".IncomingCallForegroundService"
             android:foregroundServiceType="phoneCall"

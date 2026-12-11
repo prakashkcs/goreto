@@ -29,11 +29,14 @@ class MainActivity : FlutterActivity() {
         private const val REFERRER_CHANNEL = "love_vibe/install_referrer"
         private const val SYSTEM_UI_CHANNEL = "com.nex.ekloapp/system_ui"
         private const val HAPTICS_CHANNEL = "com.nex.ekloapp/haptics"
+        private const val RECORDER_CHANNEL = "com.nex.ekloapp/recorder"
+        private const val REQ_SCREEN_CAPTURE = 7301
         private const val PREF_HIDE_NAV = "hide_nav_bar"
         var pendingCallIntent: Intent? = null
     }
 
     private var callChannel: MethodChannel? = null
+    private var pendingRecordResult: MethodChannel.Result? = null
     private var flutterReady = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -49,6 +52,38 @@ class MainActivity : FlutterActivity() {
                     flutterReady = true
                 }
                 result.success(null)
+            }
+
+        // Call recording (random calls, after both people agreed).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, RECORDER_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "start" -> {
+                        if (ScreenRecordService.instance != null) { result.success(true); return@setMethodCallHandler }
+                        try {
+                            val mpm = getSystemService(Context.MEDIA_PROJECTION_SERVICE)
+                                as android.media.projection.MediaProjectionManager
+                            pendingRecordResult?.success(false)
+                            pendingRecordResult = result
+                            @Suppress("DEPRECATION")
+                            startActivityForResult(mpm.createScreenCaptureIntent(), REQ_SCREEN_CAPTURE)
+                        } catch (_: Exception) {
+                            pendingRecordResult = null
+                            result.success(false)
+                        }
+                    }
+                    "stop" -> result.success(ScreenRecordService.instance?.finishRecording())
+                    "mux" -> {
+                        val v = call.argument<String>("video") ?: ""
+                        val a = call.argument<String>("audio") ?: ""
+                        val o = call.argument<String>("out") ?: ""
+                        Thread {
+                            val ok = ScreenRecordService.mux(v, a, o)
+                            runOnUiThread { result.success(if (ok) o else null) }
+                        }.start()
+                    }
+                    else -> result.notImplemented()
+                }
             }
 
         // Light, crisp haptics like iOS (Flutter's HapticFeedback is weak or
@@ -498,4 +533,31 @@ class MainActivity : FlutterActivity() {
             sendBroadcast(broadcast)
         } catch (_: Exception) {}
     }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_SCREEN_CAPTURE) {
+            val result = pendingRecordResult
+            pendingRecordResult = null
+            if (resultCode != RESULT_OK || data == null) {
+                result?.success(false)
+                return
+            }
+            ScreenRecordService.onStarted = { ok -> runOnUiThread { result?.success(ok) } }
+            val svc = Intent(this, ScreenRecordService::class.java).apply {
+                putExtra(ScreenRecordService.EXTRA_CODE, resultCode)
+                putExtra(ScreenRecordService.EXTRA_DATA, data)
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svc) else startService(svc)
+            } catch (_: Exception) {
+                ScreenRecordService.onStarted = null
+                result?.success(false)
+            }
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
 }

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../beauty_filter.dart';
@@ -40,6 +41,27 @@ class AgoraProvider implements VideoCallProvider {
 
   /// True while this viewer is on camera as a guest in someone's live.
   bool get isCoHosting => _coHosting;
+
+  // ── 1:1 call signals + recording ─────────────────────────────────────────
+  // Small text messages between the two people in a call (Agora data stream),
+  // used for the "may I record?" request and the REC on/off badge.
+  final StreamController<String> _signalCtrl = StreamController<String>.broadcast();
+  Future<bool> Function(String msg)? _sendSignalHandler;
+  Future<bool> Function(String path)? _startMixAudioHandler;
+  Future<void> Function()? _stopMixAudioHandler;
+
+  /// Messages from the other person in the current call.
+  Stream<String> get callSignals => _signalCtrl.stream;
+
+  /// Sends [msg] to the other person in the call.
+  Future<bool> sendCallSignal(String msg) async =>
+      await (_sendSignalHandler?.call(msg) ?? Future<bool>.value(false));
+
+  /// Records both voices (mixed) to an AAC file at [path].
+  Future<bool> startMixedAudioRecording(String path) async =>
+      await (_startMixAudioHandler?.call(path) ?? Future<bool>.value(false));
+
+  Future<void> stopMixedAudioRecording() async => _stopMixAudioHandler?.call();
 
   /// Live viewer -> guest: turn on camera + mic and appear next to the host.
   Future<bool> startCoHost() async =>
@@ -262,6 +284,59 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     widget.owner._switchCameraHandler = _switchCamera;
     widget.owner._startCoHostHandler = _startCoHost;
     widget.owner._stopCoHostHandler = _stopCoHost;
+    widget.owner._sendSignalHandler = _sendSignal;
+    widget.owner._startMixAudioHandler = _startMixAudio;
+    widget.owner._stopMixAudioHandler = _stopMixAudio;
+  }
+
+  int? _dataStreamId;
+
+  Future<int?> _ensureDataStream() async {
+    final e = _engine;
+    if (e == null) return null;
+    if (_dataStreamId != null) return _dataStreamId;
+    try {
+      final id = await e.createDataStream(
+          const DataStreamConfig(syncWithAudio: false, ordered: true));
+      if (id >= 0) _dataStreamId = id;
+    } catch (_) {}
+    return _dataStreamId;
+  }
+
+  Future<bool> _sendSignal(String msg) async {
+    final e = _engine;
+    final id = await _ensureDataStream();
+    if (e == null || id == null) return false;
+    try {
+      final bytes = Uint8List.fromList(utf8.encode(msg));
+      await e.sendStreamMessage(streamId: id, data: bytes, length: bytes.length);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> _startMixAudio(String path) async {
+    final e = _engine;
+    if (e == null) return false;
+    try {
+      await e.startAudioRecording(AudioRecordingConfiguration(
+        filePath: path,
+        encode: true,
+        sampleRate: 32000,
+        fileRecordingType: AudioFileRecordingType.audioFileRecordingMixed,
+        quality: AudioRecordingQualityType.audioRecordingQualityMedium,
+      ));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _stopMixAudio() async {
+    try {
+      await _engine?.stopAudioRecording();
+    } catch (_) {}
   }
 
   Future<void> _initAgora() async {
@@ -274,7 +349,13 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
         onJoinChannelSuccess: (_, __) {
           if (!mounted) return;
           setState(() => _localJoined = true);
+          if (!widget.isLiveMode) _ensureDataStream();
           widget.onLiveStarted?.call();
+        },
+        onStreamMessage: (_, __, ___, Uint8List data, ____, _____) {
+          try {
+            widget.owner._signalCtrl.add(utf8.decode(data, allowMalformed: true));
+          } catch (_) {}
         },
         onUserJoined: (_, int uid, __) {
           if (!mounted) return;
@@ -390,6 +471,11 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     if (identical(widget.owner._videoHandler, _setVideo)) widget.owner._videoHandler = null;
     if (identical(widget.owner._switchCameraHandler, _switchCamera)) {
       widget.owner._switchCameraHandler = null;
+    }
+    if (identical(widget.owner._sendSignalHandler, _sendSignal)) {
+      widget.owner._sendSignalHandler = null;
+      widget.owner._startMixAudioHandler = null;
+      widget.owner._stopMixAudioHandler = null;
     }
     if (identical(widget.owner._startCoHostHandler, _startCoHost)) {
       widget.owner._startCoHostHandler = null;

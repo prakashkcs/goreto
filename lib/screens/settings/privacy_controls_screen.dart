@@ -28,6 +28,7 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
   bool _privacyShareDistance = false;       // OFF by default
 
   // ── Communication ──
+  bool _privacyDirectRandomCall = true;    // random calls may ring me (still needs my accept)
   bool _privacyAllowDirectCall = false;     // "show name on random call" — OFF by default
   bool _privacyAllowUnknownInbox = true;    // ON by default
   bool _crossGenderProposal = true; // cross-gender primary: Send Proposal (ON) vs Follow (OFF)
@@ -176,6 +177,7 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
     _privacyNearbyAlert    = _asBool(user['privacy_nearby_alert'],     defaultValue: true);
     _privacyShareDistance  = _asBool(user['privacy_share_distance'],   defaultValue: false);
     _privacyAllowDirectCall  = _asBool(user['privacy_allow_direct_call'],  defaultValue: false);
+    _privacyDirectRandomCall = _asBool(user['privacy_direct_random_call'], defaultValue: true);
     _privacyAllowUnknownInbox = _asBool(user['privacy_allow_unknown_inbox'], defaultValue: true);
     _crossGenderProposal = _asBool(user['cross_gender_proposal'], defaultValue: true);
     _privacyShowOnline     = _asBool(user['privacy_show_online'],      defaultValue: true);
@@ -388,6 +390,7 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
               case 'privacy_nearby_alert':      _privacyNearbyAlert = v;
               case 'privacy_share_distance':    _privacyShareDistance = v;
               case 'privacy_allow_direct_call': _privacyAllowDirectCall = v;
+              case 'privacy_direct_random_call': _privacyDirectRandomCall = v;
               case 'privacy_allow_unknown_inbox':_privacyAllowUnknownInbox = v;
               case 'cross_gender_proposal':_crossGenderProposal = v;
               case 'privacy_show_online':       _privacyShowOnline = v;
@@ -409,6 +412,7 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
                 case 'privacy_nearby_alert':      _privacyNearbyAlert = r;
                 case 'privacy_share_distance':    _privacyShareDistance = r;
                 case 'privacy_allow_direct_call': _privacyAllowDirectCall = r;
+                case 'privacy_direct_random_call': _privacyDirectRandomCall = r;
                 case 'privacy_allow_unknown_inbox':_privacyAllowUnknownInbox = r;
                 case 'cross_gender_proposal':_crossGenderProposal = r;
                 case 'privacy_show_online':       _privacyShowOnline = r;
@@ -454,8 +458,13 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
       // ── COMMUNICATION ──────────────────────────────────────────
       const SizedBox(height: 20),
       _buildSectionHeader('Communication', Icons.chat_bubble_outline),
-      // "Direct random video calls" was removed: random matches always need
-      // both people to accept (App Store 1.2), so the switch did nothing.
+      // Whether someone searching for a random call may ring this phone.
+      // The call still only connects after both people accept (App Store 1.2).
+      tog('privacy_direct_random_call',
+          'Random video calls can ring me',
+          'ON — when someone looks for a random video call, your phone may ring. You decide to accept or decline.',
+          Icons.casino_outlined, const Color(0xFFFF007F),
+          _privacyDirectRandomCall, true),
       tog('privacy_allow_direct_call',
           'Show name on random video call',
           'OFF — turn ON to show your name during random video calls (otherwise shown as Stranger).',

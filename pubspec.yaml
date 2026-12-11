@@ -2,7 +2,7 @@ name: love_vibe_pro
 description: "Eklo - Nepali Social App"
 publish_to: 'none'
 
-version: 1.1.13+24
+version: 1.1.14+25
 
 environment:
   sdk: '>=3.6.0 <4.0.0'
