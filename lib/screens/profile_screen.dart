@@ -1123,7 +1123,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               actions: [
-                if (_profile != null)
+                // Own profile gets Share inside _ownProfileActions.
+                if (_profile != null && !_isOwnProfileView)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: GlassCircleButton(icon: Icons.ios_share_rounded, onTap: _shareProfile),
@@ -1289,6 +1290,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Navigator.push(context, MaterialPageRoute(builder: (_) => const ProfileViewersScreen()));
       }, color: const Color(0xFF00E5FF)),
       btn(Icons.edit_rounded, 'Edit profile', _openEditScreen),
+      btn(Icons.ios_share_rounded, 'Share profile', _shareProfile),
       btn(Icons.logout_rounded, 'Logout', _handleLogout, color: const Color(0xFFFF5A5F)),
     ];
   }
