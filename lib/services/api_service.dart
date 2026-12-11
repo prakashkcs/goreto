@@ -1701,9 +1701,12 @@ class ApiService {
   Future<bool> deletePost(dynamic postId) async {
     final dio = await _ensureInitializedDio();
     try {
-      final response = await dio.delete(
+      // POST, not DELETE: the server's .htaccess rejects every method other
+      // than GET/POST/OPTIONS, so a DELETE got a 403 and the post stayed.
+      final response = await dio.post(
         'posts.php',
-        data: {'post_id': postId, 'id': postId},
+        queryParameters: {'action': 'delete'},
+        data: {'action': 'delete', 'post_id': postId, 'id': postId},
         options: Options(responseType: ResponseType.plain),
       );
       dynamic payload = response.data;

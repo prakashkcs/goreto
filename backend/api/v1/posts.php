@@ -156,9 +156,16 @@ try {
   /* =========================================================
    🗑️ DELETE: Remove a post
    ========================================================= */
-  if ($_SERVER['REQUEST_METHOD'] === 'DELETE') {
+  // The .htaccess only lets GET/POST/OPTIONS through, so a real DELETE never
+  // reaches PHP. Clients send POST action=delete; DELETE stays accepted for
+  // setups without that rule.
+  $isDeleteReq = $_SERVER['REQUEST_METHOD'] === 'DELETE'
+    || ($_SERVER['REQUEST_METHOD'] === 'POST'
+        && ($_POST['action'] ?? $_GET['action'] ?? $reqPayload['action'] ?? '') === 'delete');
+  if ($isDeleteReq) {
     $viewer = requireUser($pdo);
-    $postId = intval($_GET['id'] ?? $reqPayload['id'] ?? $reqPayload['post_id'] ?? 0);
+    $postId = intval($_GET['id'] ?? $reqPayload['id'] ?? $reqPayload['post_id']
+      ?? $_POST['post_id'] ?? $_POST['id'] ?? 0);
     if ($postId <= 0)
       out_json(400, ['status' => 'error', 'message' => 'Post ID required']);
 

@@ -809,8 +809,35 @@ class _ReelsScreenState extends State<ReelsScreen>
   Future<void> _deleteReel(dynamic reel) async {
     final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
     if (postId.isEmpty) return;
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A1A),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: const Text('Delete this reel?',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+        content: const Text('It will be removed from your profile and feeds.',
+            style: TextStyle(color: Colors.white70)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete',
+                style: TextStyle(color: Color(0xFFFF4D6D), fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
     try {
-      await _apiService.deletePost(postId);
+      final ok = await _apiService.deletePost(postId);
+      if (!ok) {
+        if (mounted) NeonToast.error(context, 'Failed to delete');
+        return;
+      }
       if (mounted) {
         NeonToast.show(context, 'Reel deleted');
         setState(() {
@@ -1251,6 +1278,13 @@ class _ReelsScreenState extends State<ReelsScreen>
                                 );
                               },
                             ),
+                          // Visible "More" so Delete/Save/Report aren't
+                          // hidden behind a long-press only.
+                          PostActionButton(
+                            icon: Icons.more_horiz_rounded,
+                            label: 'More',
+                            onTap: () => _showReelOptionsSheet(reel),
+                          ),
                           GestureDetector(
                             onTap: () => _openSoundDetails(reel),
                             child: _buildSoundDisc(reel),
