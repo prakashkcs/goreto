@@ -14,6 +14,10 @@ import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/wallet_service.dart';
 import 'package:love_vibe_pro/providers/match_provider.dart';
 import 'package:love_vibe_pro/services/signaling_service.dart';
+import 'package:love_vibe_pro/services/user_prefs_cache.dart';
+import 'package:love_vibe_pro/services/nickname_store.dart';
+import 'package:love_vibe_pro/services/kyc_status_controller.dart';
+import 'package:love_vibe_pro/services/notification_service.dart';
 
 /// Result of an email/password login attempt.
 enum LoginOutcome { success, twoFactorRequired, cancelled }
@@ -216,6 +220,7 @@ class AuthProvider with ChangeNotifier {
     await prefs.remove('cached_profile');
     await prefs.remove('cached_feed_items');
     await prefs.remove('shown_gift_ids'); // legacy non-scoped key
+    await _wipeAccountPrefs(prefs);
     _isAuthenticated = false;
     _isDebugMode = false;
     _isGuest = false;
@@ -495,8 +500,45 @@ class AuthProvider with ChangeNotifier {
   /// running), then points the chat layer at the new user id. Call from EVERY
   /// session-establishing path (login, Google, signup) so a freshly-created or
   /// switched account never shows the previous user's chats or history.
+  /// Prefs that belong to the phone, not to an account. Everything else
+  /// (cached groups, wallet, KYC, likes, privacy toggles, ...) is removed at
+  /// logout so the next account never sees the previous one's data.
+  static const Set<String> _deviceKeys = {
+    'api_base_url', 'api_mode', 'language_code', 'theme_mode',
+    'terms_accepted', 'enable_guest_mode', 'notifications_enabled',
+    'blink_background_scan', 'blink_closed_threshold', 'blink_cooldown_ms',
+    'blink_double_window_ms', 'blink_open_threshold',
+    'eye_blink_scroll_enabled', 'beauty_filter_enabled', 'beauty_filter_look',
+    'fx_haptic_enabled', 'fx_sound_enabled', 'ble_consent',
+    'prominent_disclosure_ack_v1', 'fsi_prompt_last_ms',
+    'install_referrer_applied', 'install_referrer_checked',
+    'wallet_pending_install_referral_code', 'ios_invite_claim_done',
+    'store_billing_enabled', 'withdrawals_enabled', 'engagement_tracker_v2',
+  };
+
+  Future<void> _wipeAccountPrefs(SharedPreferences prefs) async {
+    try {
+      for (final k in prefs.getKeys().toList()) {
+        // Nicknames are already scoped per account (nick_<me>_<them>).
+        if (_deviceKeys.contains(k) || k.startsWith('nick_')) continue;
+        await prefs.remove(k);
+      }
+    } catch (_) {}
+    UserPrefsCache.instance.reset();
+    NicknameStore.reset();
+    KycStatusController.instance.resetForLogout();
+    NotificationService().clearCache();
+  }
+
   Future<void> _bindAccountCaches(String userId) async {
     if (userId.isEmpty) return;
+    // Re-read the new account's id/token: UserPrefsCache otherwise keeps the
+    // previous account's id until the app restarts ("own reel", "Your story").
+    try {
+      await UserPrefsCache.instance.refresh();
+      NicknameStore.reset();
+      await NicknameStore.load();
+    } catch (_) {}
     try {
       ChatService.instance.clearForLogout();
       await ProfileService.instance.clearCachedProfile();

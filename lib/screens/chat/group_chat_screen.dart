@@ -19,11 +19,13 @@ import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:love_vibe_pro/models/group_chat.dart';
 import 'package:love_vibe_pro/providers/auth_provider.dart';
+import 'package:love_vibe_pro/screens/chat/group_forward_sheet.dart';
 import 'package:love_vibe_pro/screens/chat/group_invites.dart';
 import 'package:love_vibe_pro/screens/chat/group_settings_screen.dart';
 import 'package:love_vibe_pro/screens/chat/group_ui.dart';
 import 'package:love_vibe_pro/services/group_chat_service.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/widgets/report_user_dialog.dart';
 import 'package:love_vibe_pro/widgets/user_preview_sheet.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
@@ -64,6 +66,17 @@ class _GroupChatScreenState extends State<GroupChatScreen>
   bool _isSending = false;
   bool _isSyncing = false;
   bool _notMember = false;
+  // Read-only look at a public group the user hasn't joined.
+  bool _preview = false;
+  bool _joining = false;
+  // In-chat search
+  bool _searching = false;
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+  // Width / height of media, learned from the file, so photos and videos
+  // show in the shape they were uploaded in.
+  final Map<String, double> _ratios = {};
+  final Map<String, Future<double?>> _ratioJobs = {};
   String? _serverTime;
   Timer? _timer;
   int _myId = 0;
@@ -137,6 +150,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     _completionSub?.cancel();
     _scrollController.dispose();
     _msgController.dispose();
+    _searchController.dispose();
     _inputFocus.dispose();
     _audioRecorder.dispose();
     _audioPlayer.dispose();
@@ -171,8 +185,10 @@ class _GroupChatScreenState extends State<GroupChatScreen>
         return;
       }
       if (res.serverTime != null) _serverTime = res.serverTime;
+      final previewChanged = res.preview != _preview;
+      _preview = res.preview;
 
-      bool changed = false;
+      bool changed = previewChanged;
       if (res.messages.isNotEmpty) {
         final known = _messages.map((m) => m.id).toSet();
         final fresh = res.messages.where((m) => !known.contains(m.id));
@@ -226,6 +242,10 @@ class _GroupChatScreenState extends State<GroupChatScreen>
   // ── Navigation ────────────────────────────────────────────────────────────
 
   Future<void> _openInfo() async {
+    if (!_group.isMember) {
+      _showGroupAbout();
+      return;
+    }
     final result = await Navigator.push<String>(
       context,
       MaterialPageRoute(
@@ -251,6 +271,61 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     }
     _refreshGroup();
     _loadMessages(showLoading: false);
+  }
+
+  /// Group info for someone who hasn't joined (no member tools).
+  void _showGroupAbout() {
+    final g = _group;
+    showGSheet<void>(
+      context,
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GroupAvatar.of(g, size: 84),
+            const SizedBox(height: 12),
+            Text(g.name,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: GUI.textHi, fontSize: 19, fontWeight: FontWeight.w800)),
+            if ((g.username ?? '').isNotEmpty)
+              Text('@${g.username}',
+                  style: const TextStyle(color: GUI.accent, fontSize: 13.5)),
+            const SizedBox(height: 6),
+            Text(
+                '${g.isPrivate ? 'Private' : 'Public'} group · ${formatMemberCount(g.memberCount)}',
+                style: const TextStyle(color: GUI.textLo, fontSize: 13)),
+            if ((g.bio ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(g.bio!.trim(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: GUI.textMid, fontSize: 14, height: 1.4)),
+            ],
+            const SizedBox(height: 16),
+            if (!g.isPrivate)
+              GSheetAction(
+                icon: Icons.ios_share_rounded,
+                label: 'Share group',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  shareGroup(g);
+                },
+              ),
+            GSheetAction(
+              icon: Icons.flag_outlined,
+              label: 'Report group',
+              destructive: true,
+              onTap: () {
+                Navigator.pop(ctx);
+                _reportGroup();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _addMembers() async {
@@ -405,8 +480,9 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     HapticFeedback.selectionClick();
     final isMe = msg.senderId == _myId;
     final isMedia = ['image', 'video'].contains(msg.type);
-    final canEdit = isMe && msg.type == 'text' && !msg.isDeleted;
-    final canUnsendAll = !msg.isDeleted && (isMe || _isAdmin);
+    final canEdit = isMe && msg.type == 'text' && !msg.isDeleted && !_preview;
+    final canUnsendAll = !msg.isDeleted && (isMe || _isAdmin) && !_preview;
+    final member = !_preview && !_notMember;
 
     showGSheet<void>(
       context,
@@ -448,6 +524,16 @@ class _GroupChatScreenState extends State<GroupChatScreen>
                   _startEdit(msg);
                 },
               ),
+            if (member && !msg.isDeleted)
+              GSheetAction(
+                icon: Icons.shortcut_rounded,
+                label: 'Forward',
+                onTap: () {
+                  Navigator.pop(ctx);
+                  GroupForwardSheet.show(context,
+                      message: msg, currentGroupId: _group.id);
+                },
+              ),
             if (isMedia && !msg.isDeleted)
               GSheetAction(
                 icon: Icons.download_rounded,
@@ -466,6 +552,22 @@ class _GroupChatScreenState extends State<GroupChatScreen>
                   _viewUser(msg);
                 },
               ),
+            if (!isMe && !msg.isDeleted)
+              GSheetAction(
+                icon: Icons.flag_outlined,
+                label: 'Report message',
+                destructive: true,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  ReportUserDialog.show(context,
+                      userId: msg.senderId.toString(),
+                      userName: msg.senderName,
+                      where: 'Group "${_group.name}" (id ${_group.id}), '
+                          'message ${msg.id}: '
+                          '${msg.type == 'text' ? msg.message : '[${msg.type}] ${_mediaUrl(msg.message)}'}');
+                },
+              ),
+            if (member)
             GSheetAction(
               icon: Icons.delete_outline_rounded,
               label: canUnsendAll ? 'Unsend' : 'Delete for me',
@@ -772,11 +874,25 @@ class _GroupChatScreenState extends State<GroupChatScreen>
 
   // ── Build ─────────────────────────────────────────────────────────────────
 
+  List<GroupMessage> get _visibleMessages {
+    final q = _searchQuery.trim().toLowerCase();
+    if (q.isEmpty) return _messages;
+    return _messages
+        .where((m) =>
+            !m.isDeleted &&
+            !m.isSystem &&
+            m.type == 'text' &&
+            (m.message.toLowerCase().contains(q) ||
+                m.senderName.toLowerCase().contains(q)))
+        .toList();
+  }
+
   List<_Entry> _buildEntries() {
     final entries = <_Entry>[];
     DateTime? lastDay;
-    for (var i = 0; i < _messages.length; i++) {
-      final m = _messages[i];
+    final list = _visibleMessages;
+    for (var i = 0; i < list.length; i++) {
+      final m = list[i];
       final day = DateTime(m.createdAt.year, m.createdAt.month, m.createdAt.day);
       if (lastDay == null || day != lastDay) {
         entries.add(_Entry.day(day));
@@ -789,8 +905,8 @@ class _GroupChatScreenState extends State<GroupChatScreen>
           a.senderId == b.senderId &&
           b.createdAt.difference(a.createdAt).inMinutes.abs() < 5 &&
           a.createdAt.day == b.createdAt.day;
-      final prev = i > 0 ? _messages[i - 1] : null;
-      final next = i < _messages.length - 1 ? _messages[i + 1] : null;
+      final prev = i > 0 ? list[i - 1] : null;
+      final next = i < list.length - 1 ? list[i + 1] : null;
       entries.add(_Entry.message(
         m,
         firstInRun: !sameRun(prev, m),
@@ -817,8 +933,15 @@ class _GroupChatScreenState extends State<GroupChatScreen>
         child: Column(
         children: [
           if (_isAdmin && _group.pendingRequests > 0) _requestsBanner(),
+          if (_searching) _searchBar(),
           Expanded(
-            child: _isLoading && _messages.isEmpty
+            child: (_notMember && !_group.isMember)
+                ? _lockedView()
+                : _searching && _searchQuery.trim().isNotEmpty && entries.isEmpty
+                ? const Center(
+                    child: Text('No messages match your search',
+                        style: TextStyle(color: GUI.textLo, fontSize: 13.5)))
+                : _isLoading && _messages.isEmpty
                 ? const Center(
                     child: CircularProgressIndicator(
                         color: GUI.accent, strokeWidth: 2))
@@ -839,7 +962,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
                       ),
           ),
           if (_uploadProgress != null) _uploadBar(),
-          _notMember ? _notMemberBar() : _buildComposer(),
+          _bottomBar(),
         ],
       ),
       ),
@@ -952,7 +1075,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
         ),
       ),
       actions: [
-        if (canInvite && !_notMember)
+        if (canInvite && !_notMember && !_preview)
           _barIcon(Icons.person_add_alt_1_rounded, _addMembers, tooltip: 'Add members'),
         PopupMenuButton<String>(
           padding: EdgeInsets.zero,
@@ -970,17 +1093,43 @@ class _GroupChatScreenState extends State<GroupChatScreen>
               case 'requests':
                 _openRequests();
                 break;
+              case 'search':
+                setState(() => _searching = true);
+                break;
+              case 'media':
+                _openSharedMedia();
+                break;
+              case 'share':
+                shareGroup(_group);
+                break;
+              case 'copy':
+                Clipboard.setData(ClipboardData(text: groupShareUrl(_group)));
+                NeonToast.success(context, 'Group link copied');
+                break;
+              case 'report':
+                _reportGroup();
+                break;
             }
           },
           itemBuilder: (_) => [
             _menuItem('info', Icons.info_outline_rounded, 'Group info'),
-            if (canInvite && !_notMember)
+            if (canInvite && !_notMember && !_preview)
               _menuItem('add', Icons.person_add_alt_1_outlined, 'Add members'),
             if (_isAdmin)
               _menuItem('requests', Icons.how_to_reg_outlined,
                   _group.pendingRequests > 0
                       ? 'Join requests (${_group.pendingRequests})'
                       : 'Requests & invites'),
+            if (!_notMember || _preview) ...[
+              _menuItem('search', Icons.search_rounded, 'Search in chat'),
+              _menuItem('media', Icons.photo_library_outlined, 'Photos & videos'),
+            ],
+            if (!_group.isPrivate || _group.isMember)
+              _menuItem('share', Icons.ios_share_rounded, 'Share group'),
+            if (!_group.isPrivate || _group.isMember)
+              _menuItem('copy', Icons.link_rounded, 'Copy group link'),
+            if (_group.createdBy != _myId)
+              _menuItem('report', Icons.flag_outlined, 'Report group'),
           ],
           child: _barIcon(Icons.more_horiz_rounded, null),
         ),
@@ -1148,6 +1297,365 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     );
   }
 
+  // ── Preview / join ────────────────────────────────────────────────────────
+
+  Widget _bottomBar() {
+    if (_preview || (_notMember && !_group.isMember)) return _joinBar();
+    if (_notMember) return _notMemberBar();
+    return _buildComposer();
+  }
+
+  Future<void> _join() async {
+    if (_joining) return;
+    final g = _group;
+    if (g.requestPending) {
+      final cancel = await gConfirm(
+        context,
+        title: 'Cancel request?',
+        message: 'Your request to join ${g.name} is waiting for admin approval.',
+        confirmLabel: 'Cancel request',
+        destructive: true,
+      );
+      if (!cancel || !mounted) return;
+      setState(() => _joining = true);
+      final ok = await _service.cancelJoinRequest(g.id);
+      if (!mounted) return;
+      setState(() {
+        _joining = false;
+        if (ok) _group = g.copyWith(requestPending: false);
+      });
+      return;
+    }
+    if (g.joinFee > 0) {
+      final ok = await gConfirm(
+        context,
+        title: 'Join ${g.name}?',
+        message: 'Joining costs ${g.joinFee} coins.',
+        confirmLabel: 'Pay & join',
+        icon: Icons.monetization_on_outlined,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _joining = true);
+    final res = await _service.joinGroup(g.id);
+    if (!mounted) return;
+    setState(() => _joining = false);
+    if (res['success'] != true) {
+      NeonToast.error(context, (res['msg'] ?? 'Could not join').toString());
+      return;
+    }
+    if (res['state'] == 'requested') {
+      FeedbackFx.play(Fx.tick);
+      NeonToast.info(context, 'Request sent. An admin will review it.');
+      setState(() => _group = g.copyWith(requestPending: true));
+      return;
+    }
+    FeedbackFx.play(Fx.send);
+    NeonToast.success(context, 'Joined ${g.name}!');
+    setState(() {
+      _group = g.copyWith(
+          isMember: true, myRole: 'member', memberCount: g.memberCount + 1);
+      _preview = false;
+      _notMember = false;
+      _messages.clear();
+      _serverTime = null;
+    });
+    await _loadMessages();
+    _startPolling();
+    _refreshGroup();
+  }
+
+  Widget _joinBar() {
+    final g = _group;
+    final String label;
+    final IconData icon;
+    if (g.requestPending) {
+      label = 'Requested · tap to cancel';
+      icon = Icons.hourglass_top_rounded;
+    } else if (g.joinFee > 0) {
+      label = 'Join · ${g.joinFee} coins';
+      icon = Icons.monetization_on_rounded;
+    } else if (g.isPrivate || g.joinApproval) {
+      label = 'Request to join';
+      icon = Icons.how_to_reg_rounded;
+    } else {
+      label = 'Join group';
+      icon = Icons.group_add_rounded;
+    }
+    return SafeArea(
+      top: false,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        decoration: const BoxDecoration(
+          color: GUI.surface,
+          border: Border(top: BorderSide(color: GUI.border)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_preview)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.visibility_outlined, size: 14, color: GUI.textLo),
+                    SizedBox(width: 6),
+                    Text('Preview · join to chat',
+                        style: TextStyle(color: GUI.textLo, fontSize: 12.5)),
+                  ],
+                ),
+              ),
+            GestureDetector(
+              onTap: _joining ? null : _join,
+              child: Container(
+                height: 48,
+                decoration: BoxDecoration(
+                  gradient: g.requestPending ? null : GUI.gradient,
+                  color: g.requestPending ? GUI.surface2 : null,
+                  borderRadius: BorderRadius.circular(24),
+                  border: g.requestPending
+                      ? Border.all(color: Colors.white24)
+                      : null,
+                ),
+                alignment: Alignment.center,
+                child: _joining
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                            color: Colors.white, strokeWidth: 2))
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(icon, color: Colors.white, size: 20),
+                          const SizedBox(width: 8),
+                          Text(label,
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15)),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Private group (or one you can't read): show who it is, never the chat.
+  Widget _lockedView() {
+    final g = _group;
+    Widget fakeBubble(double w, bool right) => Align(
+          alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: w,
+            height: 38,
+            margin: const EdgeInsets.symmetric(vertical: 5),
+            decoration: BoxDecoration(
+              color: right
+                  ? const Color(0xFF8B5CF6).withValues(alpha: 0.5)
+                  : Colors.white.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+        );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+          child: ListView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20),
+            children: [
+              fakeBubble(180, false),
+              fakeBubble(120, true),
+              fakeBubble(230, false),
+              fakeBubble(150, false),
+              fakeBubble(200, true),
+              fakeBubble(110, false),
+              fakeBubble(240, true),
+              fakeBubble(170, false),
+            ],
+          ),
+        ),
+        Container(color: const Color(0xFF0D0B14).withValues(alpha: 0.35)),
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 36),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    GroupAvatar.of(g, size: 84),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: const BoxDecoration(
+                            gradient: GUI.gradient, shape: BoxShape.circle),
+                        child: const Icon(Icons.lock_rounded,
+                            color: Colors.white, size: 16),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(g.name,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        color: GUI.textHi,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800)),
+                const SizedBox(height: 4),
+                Text(
+                    '${g.isPrivate ? 'Private group' : 'Group'} · ${formatMemberCount(g.memberCount)}',
+                    style: const TextStyle(color: GUI.textLo, fontSize: 13)),
+                const SizedBox(height: 12),
+                Text(
+                  g.isPrivate
+                      ? 'Messages are only visible to members. Ask to join to see the chat.'
+                      : 'You can\'t see this group\'s messages right now.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: GUI.textMid, fontSize: 13.5, height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Extra options ─────────────────────────────────────────────────────────
+
+  Widget _searchBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      color: const Color(0xFF110E1A),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              autofocus: true,
+              style: const TextStyle(color: Colors.white, fontSize: 14),
+              onChanged: (v) => setState(() => _searchQuery = v),
+              decoration: InputDecoration(
+                hintText: 'Search messages',
+                hintStyle: const TextStyle(color: Colors.white38),
+                prefixIcon:
+                    const Icon(Icons.search, color: Colors.white38, size: 20),
+                isDense: true,
+                filled: true,
+                fillColor: GUI.surface2,
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Close search',
+            icon: const Icon(Icons.close_rounded, color: Colors.white70),
+            onPressed: () => setState(() {
+              _searching = false;
+              _searchQuery = '';
+              _searchController.clear();
+            }),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _openSharedMedia() {
+    final media = _messages
+        .where((m) => !m.isDeleted && (m.type == 'image' || m.type == 'video'))
+        .toList()
+        .reversed
+        .toList();
+    showGSheet<void>(
+      context,
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.7,
+        child: Column(
+          children: [
+            GSheetHeader(
+                title: 'Photos & videos',
+                subtitle: media.isEmpty
+                    ? 'Nothing shared in the loaded messages yet.'
+                    : '${media.length} in recent messages'),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3, mainAxisSpacing: 4, crossAxisSpacing: 4),
+                itemCount: media.length,
+                itemBuilder: (_, i) {
+                  final m = media[i];
+                  final url = _mediaUrl(m.message);
+                  return GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _openMediaViewer(url, m.type);
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          if (m.type == 'image')
+                            CachedNetworkImage(
+                              imageUrl: url,
+                              fit: BoxFit.cover,
+                              memCacheWidth: 300,
+                              errorWidget: (_, __, ___) =>
+                                  Container(color: GUI.surface2),
+                            )
+                          else
+                            FutureBuilder<Uint8List?>(
+                              future: _videoThumb(url),
+                              builder: (_, snap) => snap.data != null
+                                  ? Image.memory(snap.data!, fit: BoxFit.cover)
+                                  : Container(color: GUI.surface2),
+                            ),
+                          if (m.type == 'video')
+                            const Center(
+                              child: Icon(Icons.play_circle_fill_rounded,
+                                  color: Colors.white70, size: 30),
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _reportGroup() async {
+    await ReportUserDialog.show(
+      context,
+      userId: _group.createdBy.toString(),
+      userName: _group.name,
+      where: 'Group "${_group.name}" (id ${_group.id}'
+          '${(_group.username ?? '').isNotEmpty ? ', @${_group.username}' : ''})',
+    );
+  }
+
   Widget _notMemberBar() {
     return SafeArea(
       top: false,
@@ -1287,6 +1795,25 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     );
   }
 
+  Widget _forwardedTag() {
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 3),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.shortcut_rounded, size: 13, color: Colors.white60),
+          SizedBox(width: 4),
+          Text('Forwarded',
+              style: TextStyle(
+                  color: Colors.white60,
+                  fontSize: 11.5,
+                  fontStyle: FontStyle.italic,
+                  fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
   Widget _bubbleShell({
     required bool isMe,
     required _Entry e,
@@ -1321,6 +1848,7 @@ class _GroupChatScreenState extends State<GroupChatScreen>
         mainAxisSize: MainAxisSize.min,
         children: [
           if (showName) _senderName(msg),
+          if (msg.isForwarded) _forwardedTag(),
           child,
           const SizedBox(height: 3),
           Align(alignment: Alignment.bottomRight, widthFactor: 1, child: _meta(msg)),
@@ -1370,6 +1898,10 @@ class _GroupChatScreenState extends State<GroupChatScreen>
       children: [
         if (showName)
           Padding(padding: const EdgeInsets.only(left: 4), child: _senderName(msg)),
+        if (msg.isForwarded)
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: _forwardedTag()),
         ClipRRect(
           borderRadius: _radius(isMe, e),
           child: Stack(
@@ -1394,36 +1926,95 @@ class _GroupChatScreenState extends State<GroupChatScreen>
     );
   }
 
+  // ── Media shape ───────────────────────────────────────────────────────────
+
+  /// Display size for a photo / video bubble: full bubble width, height from
+  /// the file's own ratio, capped so tall portrait media doesn't fill the screen.
+  Size _mediaSize(String key, double maxW) {
+    final r = _ratios[key];
+    final maxH = MediaQuery.of(context).size.height * 0.45;
+    if (r == null || r <= 0) return Size(maxW, maxW * 0.75);
+    var w = maxW;
+    var h = w / r;
+    if (h > maxH) {
+      h = maxH;
+      w = h * r;
+    }
+    if (w < 120) w = 120;
+    return Size(w, h);
+  }
+
+  void _learnRatio(String key, Future<double?> Function() job) {
+    if (_ratios.containsKey(key) || _ratioJobs.containsKey(key)) return;
+    _ratioJobs[key] = job().then((r) {
+      if (r != null && r > 0 && r.isFinite && mounted) {
+        setState(() => _ratios[key] = r);
+      }
+      return r;
+    }).catchError((_) => null);
+  }
+
+  Future<double?> _imageRatio(ImageProvider provider) {
+    final done = Completer<double?>();
+    final stream = provider.resolve(ImageConfiguration.empty);
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener((info, _) {
+      if (!done.isCompleted) {
+        done.complete(info.image.width / info.image.height);
+      }
+      stream.removeListener(listener);
+    }, onError: (_, __) {
+      if (!done.isCompleted) done.complete(null);
+      stream.removeListener(listener);
+    });
+    stream.addListener(listener);
+    return done.future;
+  }
+
+  Future<double?> _bytesRatio(Uint8List? bytes) async {
+    if (bytes == null || bytes.isEmpty) return null;
+    final codec = await ui.instantiateImageCodec(bytes);
+    final frame = await codec.getNextFrame();
+    final r = frame.image.width / frame.image.height;
+    frame.image.dispose();
+    codec.dispose();
+    return r;
+  }
+
   Widget _buildImage(GroupMessage msg, double maxW) {
     final url = _mediaUrl(msg.message);
-    final w = maxW;
-    final h = maxW * 0.8;
     final dpr = MediaQuery.of(context).devicePixelRatio;
+    final provider =
+        ResizeImage(CachedNetworkImageProvider(url), width: (maxW * dpr).round());
+    _learnRatio(url, () => _imageRatio(provider));
+    final size = _mediaSize(url, maxW);
     return GestureDetector(
       onTap: () => _openMediaViewer(url, 'image'),
-      child: CachedNetworkImage(
-        imageUrl: url,
-        width: w,
-        height: h,
-        fit: BoxFit.cover,
-        memCacheWidth: (w * dpr).round(),
-        fadeInDuration: const Duration(milliseconds: 150),
-        placeholder: (_, __) => Container(
-          width: w,
-          height: h,
-          color: GUI.surface2,
-          child: const Center(
-            child: SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(strokeWidth: 2, color: GUI.accent)),
+      child: SizedBox(
+        width: size.width,
+        height: size.height,
+        child: Image(
+          image: provider,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          frameBuilder: (_, child, frame, sync) {
+            if (sync || frame != null) return child;
+            return Container(
+              color: GUI.surface2,
+              child: const Center(
+                child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: GUI.accent)),
+              ),
+            );
+          },
+          errorBuilder: (_, __, ___) => Container(
+            color: GUI.surface2,
+            child: const Icon(Icons.broken_image_outlined,
+                color: GUI.textLo, size: 36),
           ),
-        ),
-        errorWidget: (_, __, ___) => Container(
-          width: w,
-          height: h,
-          color: GUI.surface2,
-          child: const Icon(Icons.broken_image_outlined, color: GUI.textLo, size: 36),
         ),
       ),
     );
@@ -1431,13 +2022,13 @@ class _GroupChatScreenState extends State<GroupChatScreen>
 
   Widget _buildVideo(GroupMessage msg, double maxW) {
     final url = _mediaUrl(msg.message);
-    final w = maxW;
-    final h = maxW * 0.62;
+    _learnRatio(url, () async => _bytesRatio(await _videoThumb(url)));
+    final size = _mediaSize(url, maxW);
     return GestureDetector(
       onTap: () => _openMediaViewer(url, 'video'),
       child: SizedBox(
-        width: w,
-        height: h,
+        width: size.width,
+        height: size.height,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -1856,6 +2447,9 @@ class _GrpMediaViewerScreenState extends State<_GrpMediaViewerScreen> {
       if (!mounted) return;
       _chewieCtrl = ChewieController(
         videoPlayerController: _vpCtrl!,
+        aspectRatio: _vpCtrl!.value.aspectRatio > 0
+            ? _vpCtrl!.value.aspectRatio
+            : null,
         autoPlay: true,
         looping: false,
         allowFullScreen: true,

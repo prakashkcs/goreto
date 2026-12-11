@@ -1,3 +1,4 @@
+import 'package:love_vibe_pro/widgets/report_user_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'package:flutter/services.dart';
@@ -2293,6 +2294,26 @@ class _LiveRoomScreenState extends State<LiveRoomScreen>
             ),
           ),
         if (!_isHost) ...[
+          const SizedBox(width: 8),
+          // Report the streamer (App Store 1.2: live content must be reportable).
+          GestureDetector(
+            onTap: () => ReportUserDialog.show(
+              context,
+              userId: widget.userId,
+              userName: widget.userName ?? 'this streamer',
+              where: 'Live stream',
+            ),
+            child: Container(
+              width: 34, height: 34,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.5),
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white24),
+              ),
+              child: const Icon(Icons.flag_rounded,
+                  color: Color(0xFFFF9F43), size: 16),
+            ),
+          ),
           const SizedBox(width: 8),
           GestureDetector(
             onTap: () => Navigator.pop(context),

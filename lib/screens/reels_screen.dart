@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show ImageFilter;
+import 'package:love_vibe_pro/widgets/comments_sheet.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:love_vibe_pro/widgets/swipe_back_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -188,7 +191,7 @@ class _ReelsScreenState extends State<ReelsScreen>
   void _onTabChanged() {
     if (_tabController.index == _lastTabIdx) return;
     _lastTabIdx = _tabController.index;
-    FeedbackFx.play(Fx.tick);
+    FeedbackFx.play(Fx.swipe);
     _flushWatchTime(_currentIndex);
     _disposeCurrentControllerCache();
     final idx = _tabController.index;
@@ -381,6 +384,7 @@ class _ReelsScreenState extends State<ReelsScreen>
 
   void _handlePageChanged(int index) {
     if (index == _currentIndex) return;
+    FeedbackFx.play(Fx.swipe);
 
     // Flush watch-time for the reel we're leaving
     _flushWatchTime(_currentIndex);
@@ -670,13 +674,18 @@ class _ReelsScreenState extends State<ReelsScreen>
 
   Future<void> _openProfileFromSwipe(dynamic reel) async {
     final userId = (reel['user_id'] ?? reel['user']?['id'] ?? '').toString();
+    FeedbackFx.play(Fx.swipe);
+    // Slides in from the side like the swipe that opened it, and a swipe
+    // back to the right anywhere on the page returns to the reel.
     await Navigator.push(
       context,
-      MaterialPageRoute(
-        builder: (_) =>
-            ProfileScreen(userId: userId.isNotEmpty ? userId : null),
+      CupertinoPageRoute(
+        builder: (_) => SwipeBackPage(
+          child: ProfileScreen(userId: userId.isNotEmpty ? userId : null),
+        ),
       ),
     );
+    // ReelsVideoPlayer resumes by itself once this page is visible again.
   }
 
   Future<void> _refreshActiveReelsAfterShare() async {
@@ -799,8 +808,11 @@ class _ReelsScreenState extends State<ReelsScreen>
   Future<void> _reportReel(String postId) async {
     if (postId.isEmpty) return;
     try {
-      await _apiService.reportPost(postId, 'inappropriate');
-      if (mounted) NeonToast.show(context, 'Report submitted');
+      final ok = await _apiService.reportPost(postId, 'inappropriate');
+      if (!mounted) return;
+      ok
+          ? NeonToast.show(context, 'Report submitted')
+          : NeonToast.error(context, 'Failed to submit report');
     } catch (_) {
       if (mounted) NeonToast.error(context, 'Failed to submit report');
     }
@@ -874,19 +886,11 @@ class _ReelsScreenState extends State<ReelsScreen>
     final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
     if (postId.isEmpty) return;
 
-    final comments = (reel['comments'] is List)
-        ? List<dynamic>.from(reel['comments'] as List)
-        : <dynamic>[];
-
-    await showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      isScrollControlled: true,
-      builder: (sheetContext) {
-        return _ReelCommentsSheet(
+    await CommentsSheet.show(
+          context,
           postId: postId,
-          initialComments: comments,
-          apiService: _apiService,
+          api: _apiService,
+          postOwnerId: (reel['user_id'] ?? reel['user']?['id'])?.toString(),
           onCommentAdded: () {
             if (mounted) {
               setState(() {
@@ -899,8 +903,6 @@ class _ReelsScreenState extends State<ReelsScreen>
               });
             }
           },
-        );
-      },
     );
   }
 
@@ -2815,129 +2817,6 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
   }
 }
 
-class _ReelCommentsSheet extends StatefulWidget {
-  final String postId;
-  final List<dynamic> initialComments;
-  final ApiService apiService;
-  final VoidCallback? onCommentAdded;
-  const _ReelCommentsSheet(
-      {required this.postId,
-      required this.initialComments,
-      required this.apiService,
-      this.onCommentAdded});
-  @override
-  State<_ReelCommentsSheet> createState() => _ReelCommentsSheetState();
-}
-
-class _ReelCommentsSheetState extends State<_ReelCommentsSheet> {
-  late List<dynamic> _comments;
-  final TextEditingController _controller = TextEditingController();
-  bool _sending = false;
-  bool _loading = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _comments = List.from(widget.initialComments);
-    _fetchComments();
-  }
-
-  Future<void> _fetchComments() async {
-    if (mounted) setState(() => _loading = true);
-    try {
-      final fresh = await widget.apiService.listComments(widget.postId);
-      if (mounted) setState(() => _comments = fresh);
-    } catch (_) {
-      // keep initialComments on error
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.7,
-      decoration: const BoxDecoration(
-          color: Color(0xFF101010),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      child: Column(
-        children: [
-          const SizedBox(height: 10),
-          const Text('Comments',
-              style:
-                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
-            ),
-          Expanded(
-            child: ListView.builder(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              itemCount: _comments.length,
-              itemBuilder: (context, index) {
-                final c = _comments[index];
-                return ListTile(
-                  leading: const CircleAvatar(backgroundColor: Colors.grey),
-                  title: Text(c['user_name'] ?? 'User',
-                      style: const TextStyle(color: Colors.white)),
-                  subtitle: Text(c['comment'] ?? '',
-                      style: const TextStyle(color: Colors.white70)),
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: EdgeInsets.only(
-                // viewInsets.bottom = keyboard; padding.bottom = nav bar (0 when keyboard up)
-                bottom: MediaQuery.of(context).viewInsets.bottom +
-                    MediaQuery.of(context).padding.bottom +
-                    10,
-                left: 10,
-                right: 10),
-            child: Row(
-              children: [
-                Expanded(
-                    child: TextField(
-                        controller: _controller,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(
-                            hintText: 'Add comment...',
-                            hintStyle: TextStyle(color: Colors.white54)))),
-                IconButton(
-                    icon: const Icon(Icons.send, color: Colors.blue),
-                    onPressed: () async {
-                      if (_controller.text.isEmpty || _sending) return;
-                      setState(() => _sending = true);
-                      FeedbackFx.play(Fx.send);
-                      try {
-                        await widget.apiService
-                            .addComment(widget.postId, _controller.text);
-                        if (mounted) {
-                          setState(() {
-                            _comments.add({
-                              'user_name': 'You',
-                              'comment': _controller.text
-                            });
-                            _controller.clear();
-                          });
-                          widget.onCommentAdded?.call();
-                        }
-                      } finally {
-                        if (mounted) setState(() => _sending = false);
-                      }
-                    }),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Small pulsing eye badge shown in the corner when blink-to-scroll is active.
 class _BlinkIndicator extends StatefulWidget {
   const _BlinkIndicator();
 

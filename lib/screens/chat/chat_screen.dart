@@ -1568,7 +1568,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             userId: widget.userId,
             userName: widget.userName,
             userAvatar: widget.userAvatar,
-            showNickname: true,
+            // Nicknames are for friends only (mutual follow / accepted).
+            showNickname: _isFriend,
             onActionTaken: () {
               _loadMessages();
             },

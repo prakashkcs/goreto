@@ -2806,6 +2806,9 @@ class _HomeScreenState extends State<HomeScreen> {
     // Group flat list â†’ one circle per user
     final grouped = _groupStoriesByUser(stories);
     final userIds = grouped.keys.toList();
+    // Your own story comes first, right after the "create" card.
+    final myId = UserPrefsCache.instance.userId ?? '';
+    if (myId.isNotEmpty && userIds.remove(myId)) userIds.insert(0, myId);
 
     return Container(
       height: 164,
@@ -2961,13 +2964,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final imageUrl = _resolveStoryPreviewMediaUrl(story);
     // stories.php returns the display name as `user_name` (and handle as
     // `user_handle`) — include them so the tray shows the real name, not 'User'.
-    final name = (story['author_name'] ??
-            story['user_name'] ??
-            story['name'] ??
-            story['username'] ??
-            story['user_handle'] ??
-            'User')
-        .toString();
+    final myId = UserPrefsCache.instance.userId ?? '';
+    final storyOwner = (story['user_id'] ?? story['userId'] ?? '').toString();
+    final name = (myId.isNotEmpty && storyOwner == myId)
+        ? 'Your story'
+        : (story['author_name'] ??
+                story['user_name'] ??
+                story['name'] ??
+                story['username'] ??
+                story['user_handle'] ??
+                'User')
+            .toString();
     final userAvatar = _normalizeStoryUrl(
       story['author_avatar'] ??
           story['avatar_url'] ??

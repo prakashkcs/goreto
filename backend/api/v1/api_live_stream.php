@@ -59,22 +59,170 @@ try {
     // ── GET LIVE USERS (no auth required) ──────────────────────────────────
     if ($action === 'get_live_users') {
         $proto   = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host    = $_SERVER['HTTP_HOST'] ?? 'coinzop.com';
+        $host    = $_SERVER['HTTP_HOST'] ?? 'goreto.org';
         $siteUrl = $proto . '://' . $host;
+
+        // ── Ranking ───────────────────────────────────────────────────────
+        // Which live shows first. Each stream gets a score; higher first.
+        //   audience   log-scaled viewers (10 → 100 is not 10x better)
+        //   heat       coins gifted in this stream, last 15 min weighted more
+        //   fresh      a new stream gets a boost for ~10 min so it can be found
+        //   friends    viewer follows the host / they are friends / host follows viewer
+        //   nearby     host within 5 / 25 / 100 km of the viewer
+        //   match      host's gender differs from the viewer's (dating app)
+        //   trust      KYC-verified host, real profile photo
+        //   reports    pending reports against the host in the last 7 days
+        //   long run   gentle decay after 3 h so the top doesn't freeze
+        //   rotation   tiny per-viewer jitter that changes every 10 min, so
+        //              equal streams take turns at the top
+        // Blocked either way, banned hosts and stale streams are left out.
+        // Viewer is optional and must never turn this public list into a 401
+        // (requireUser exits on a bad token), so look the token up directly.
+        $viewerId = 0;
+        try {
+            $tok = normalize_token(getBearerToken());
+            if ($tok) {
+                $q = $pdo->prepare("SELECT user_id FROM user_auth_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1");
+                $q->execute([$tok]);
+                $viewerId = (int) ($q->fetchColumn() ?: 0);
+                if ($viewerId === 0) {
+                    $q = $pdo->prepare("SELECT id FROM users WHERE api_token = ? LIMIT 1");
+                    $q->execute([$tok]);
+                    $viewerId = (int) ($q->fetchColumn() ?: 0);
+                }
+            }
+        } catch (Throwable $e) { $viewerId = 0; }
+
+        $vLat = null; $vLng = null; $vGender = '';
+        if ($viewerId > 0) {
+            try {
+                $vs = $pdo->prepare("SELECT latitude, longitude, gender FROM users WHERE id = ?");
+                $vs->execute([$viewerId]);
+                if ($vr = $vs->fetch(PDO::FETCH_ASSOC)) {
+                    $vLat = is_numeric($vr['latitude'] ?? null) ? (float) $vr['latitude'] : null;
+                    $vLng = is_numeric($vr['longitude'] ?? null) ? (float) $vr['longitude'] : null;
+                    $vGender = strtolower(trim((string) ($vr['gender'] ?? '')));
+                }
+            } catch (Throwable $e) {}
+        }
 
         $stmt = $pdo->query("
             SELECT ls.user_id, ls.user_name, ls.viewer_count, ls.started_at,
+                   TIMESTAMPDIFF(SECOND, ls.started_at, NOW()) AS age_s,
                    COALESCE(u.profile_pic, ls.avatar) AS avatar,
-                   COALESCE(u.name, u.username, ls.user_name) AS display_name
+                   COALESCE(u.name, u.username, ls.user_name) AS display_name,
+                   u.gender, u.latitude, u.longitude, u.kyc_status,
+                   COALESCE(u.is_banned, 0) AS is_banned
             FROM   live_streams ls
             LEFT   JOIN users u ON u.id = ls.user_id
             WHERE  ls.last_heartbeat > DATE_SUB(NOW(), INTERVAL 45 SECOND)
-            ORDER  BY ls.viewer_count DESC, ls.started_at ASC
         ");
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $hostIds = array_map(fn($r) => (int) $r['user_id'], $rows);
+
+        // Per-host lookups in one query each (no N+1).
+        $in = $hostIds ? implode(',', array_map('intval', $hostIds)) : '0';
+        $coinsAll = []; $coinsRecent = []; $reports = [];
+        $iFollow = []; $followsMe = []; $blocked = [];
+        try {
+            foreach ($pdo->query("
+                SELECT gt.receiver_id AS h,
+                       SUM(gt.coins) AS all_c,
+                       SUM(CASE WHEN gt.created_at >= NOW() - INTERVAL 15 MINUTE THEN gt.coins ELSE 0 END) AS recent_c
+                FROM gift_transactions gt
+                JOIN live_streams ls ON ls.user_id = gt.receiver_id
+                WHERE gt.context_type = 'live' AND gt.receiver_id IN ($in)
+                  AND gt.created_at >= ls.started_at
+                GROUP BY gt.receiver_id") as $g) {
+                $coinsAll[(int) $g['h']] = (int) $g['all_c'];
+                $coinsRecent[(int) $g['h']] = (int) $g['recent_c'];
+            }
+        } catch (Throwable $e) {}
+        try {
+            foreach ($pdo->query("
+                SELECT reported_id AS h, COUNT(*) AS n FROM user_reports
+                WHERE reported_id IN ($in) AND status = 'pending'
+                  AND created_at >= NOW() - INTERVAL 7 DAY
+                GROUP BY reported_id") as $r) {
+                $reports[(int) $r['h']] = (int) $r['n'];
+            }
+        } catch (Throwable $e) {}
+        if ($viewerId > 0) {
+            try {
+                $q = $pdo->prepare("SELECT following_id FROM follows WHERE follower_id = ? AND following_id IN ($in)");
+                $q->execute([$viewerId]);
+                foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $h) $iFollow[(int) $h] = true;
+                $q = $pdo->prepare("SELECT follower_id FROM follows WHERE following_id = ? AND follower_id IN ($in)");
+                $q->execute([$viewerId]);
+                foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $h) $followsMe[(int) $h] = true;
+            } catch (Throwable $e) {}
+            try {
+                $q = $pdo->prepare("
+                    SELECT CASE WHEN blocker_id = ? THEN blocked_id ELSE blocker_id END
+                    FROM user_blocks
+                    WHERE (blocker_id = ? AND blocked_id IN ($in)) OR (blocked_id = ? AND blocker_id IN ($in))");
+                $q->execute([$viewerId, $viewerId, $viewerId]);
+                foreach ($q->fetchAll(PDO::FETCH_COLUMN) as $h) $blocked[(int) $h] = true;
+            } catch (Throwable $e) {}
+        }
+
+        $km = function (?float $aLat, ?float $aLng, $bLat, $bLng): ?float {
+            if ($aLat === null || $aLng === null || !is_numeric($bLat) || !is_numeric($bLng)) return null;
+            $bLat = (float) $bLat; $bLng = (float) $bLng;
+            if (($aLat == 0 && $aLng == 0) || ($bLat == 0 && $bLng == 0)) return null;
+            $dLat = deg2rad($bLat - $aLat); $dLng = deg2rad($bLng - $aLng);
+            $h = sin($dLat / 2) ** 2 + cos(deg2rad($aLat)) * cos(deg2rad($bLat)) * sin($dLng / 2) ** 2;
+            return 6371 * 2 * asin(min(1, sqrt($h)));
+        };
+        $bucket = intdiv(time(), 600);
+
+        $scored = [];
+        foreach ($rows as $r) {
+            $h = (int) $r['user_id'];
+            if (!empty($blocked[$h]) || (int) $r['is_banned'] === 1) continue;
+
+            $viewers = max(0, (int) $r['viewer_count']);
+            $ageMin  = max(0, (int) $r['age_s']) / 60;
+            $score   = 0.0;
+
+            $score += 14 * log(1 + $viewers, 2);                       // audience
+            $score += 6 * log(1 + ($coinsAll[$h] ?? 0), 10)             // heat
+                    + 9 * log(1 + ($coinsRecent[$h] ?? 0), 10);
+            if ($ageMin < 10) $score += 18 * (1 - $ageMin / 10);         // fresh
+            if ($ageMin > 180) $score -= min(15, ($ageMin - 180) / 20);  // long run
+
+            if ($viewerId > 0 && $h !== $viewerId) {
+                $f = !empty($iFollow[$h]); $fm = !empty($followsMe[$h]);
+                if ($f && $fm)      $score += 40;                        // friends
+                elseif ($f)         $score += 28;
+                elseif ($fm)        $score += 8;
+
+                $d = $km($vLat, $vLng, $r['latitude'], $r['longitude']);
+                if ($d !== null) {                                       // nearby
+                    if ($d <= 5)        $score += 16;
+                    elseif ($d <= 25)   $score += 11;
+                    elseif ($d <= 100)  $score += 6;
+                }
+                $hg = strtolower(trim((string) ($r['gender'] ?? '')));
+                if ($vGender !== '' && $hg !== '' && $hg !== $vGender) $score += 6; // match
+            }
+
+            if (in_array(strtolower((string) ($r['kyc_status'] ?? '')), ['approved', 'verified', 'full', 'basic'], true)) {
+                $score += 5;                                             // trust
+            }
+            $av = (string) ($r['avatar'] ?? '');
+            if ($av !== '') $score += 3;
+
+            $score -= min(45, 15 * ($reports[$h] ?? 0));                 // reports
+
+            $score += (crc32($viewerId . ':' . $h . ':' . $bucket) % 400) / 100; // rotation 0–4
+
+            $scored[] = [$score, $r];
+        }
+        usort($scored, fn($a, $b) => $b[0] <=> $a[0]);
 
         $profiles = [];
-        foreach ($rows as $r) {
+        foreach ($scored as [$score, $r]) {
             $av = (string)($r['avatar'] ?? '');
             if ($av !== '' && strpos($av, 'http') !== 0) {
                 $av = $siteUrl . '/' . ltrim($av, '/');

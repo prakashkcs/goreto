@@ -6,7 +6,7 @@ require_once __DIR__ . '/auth_middleware.php';
 // Bump this when the schema below changes. Migrations then run once per
 // version instead of firing ~15 ALTER TABLE statements on every request
 // (which made every 2-second chat poll slow).
-const GROUP_SCHEMA_VERSION = 3;
+const GROUP_SCHEMA_VERSION = 4;
 
 function init_group_chat_tables(PDO $pdo): void
 {
@@ -78,6 +78,7 @@ function init_group_chat_tables(PDO $pdo): void
         "ALTER TABLE chat_group_messages ADD COLUMN is_deleted TINYINT(1) DEFAULT 0",
         "ALTER TABLE chat_group_messages ADD COLUMN updated_at DATETIME NULL DEFAULT NULL",
         "ALTER TABLE chat_group_messages ADD INDEX idx_group_updated (group_id, updated_at)",
+        "ALTER TABLE chat_group_messages ADD COLUMN is_forwarded TINYINT(1) DEFAULT 0",
     ];
     foreach ($msgAlters as $sql) {
         try { $pdo->exec($sql); } catch (Exception $e) {}
@@ -590,15 +591,15 @@ try {
             " . MEMBER_COUNT_SQL . " AS member_count,
             1 AS is_member,
             CASE WHEN m.role = 'admin' THEN (SELECT COUNT(*) FROM chat_group_join_requests r WHERE r.group_id = g.id AND r.status = 'pending') ELSE 0 END AS pending_requests,
-            (SELECT CASE WHEN is_deleted = 1 THEN 'This message was unsent' ELSE message END FROM chat_group_messages WHERE group_id = g.id ORDER BY id DESC LIMIT 1) AS last_message,
-            (SELECT CASE WHEN is_deleted = 1 THEN 'text' ELSE type END FROM chat_group_messages WHERE group_id = g.id ORDER BY id DESC LIMIT 1) AS last_message_type,
-            (SELECT sender_id  FROM chat_group_messages WHERE group_id = g.id ORDER BY id DESC LIMIT 1) AS last_message_sender_id,
-            (SELECT u.name FROM chat_group_messages cgm JOIN users u ON u.id = cgm.sender_id WHERE cgm.group_id = g.id ORDER BY cgm.id DESC LIMIT 1) AS last_message_sender,
-            (SELECT created_at FROM chat_group_messages WHERE group_id = g.id ORDER BY id DESC LIMIT 1) AS last_message_time
+            (SELECT CASE WHEN x.is_deleted = 1 THEN 'This message was unsent' ELSE x.message END FROM chat_group_messages x WHERE x.group_id = g.id AND NOT EXISTS (SELECT 1 FROM chat_group_message_hidden h WHERE h.message_id = x.id AND h.user_id = m.user_id) ORDER BY x.id DESC LIMIT 1) AS last_message,
+            (SELECT CASE WHEN x.is_deleted = 1 THEN 'text' ELSE x.type END FROM chat_group_messages x WHERE x.group_id = g.id AND NOT EXISTS (SELECT 1 FROM chat_group_message_hidden h WHERE h.message_id = x.id AND h.user_id = m.user_id) ORDER BY x.id DESC LIMIT 1) AS last_message_type,
+            (SELECT x.sender_id FROM chat_group_messages x WHERE x.group_id = g.id AND NOT EXISTS (SELECT 1 FROM chat_group_message_hidden h WHERE h.message_id = x.id AND h.user_id = m.user_id) ORDER BY x.id DESC LIMIT 1) AS last_message_sender_id,
+            (SELECT u.name FROM chat_group_messages x JOIN users u ON u.id = x.sender_id WHERE x.group_id = g.id AND NOT EXISTS (SELECT 1 FROM chat_group_message_hidden h WHERE h.message_id = x.id AND h.user_id = m.user_id) ORDER BY x.id DESC LIMIT 1) AS last_message_sender,
+            (SELECT x.created_at FROM chat_group_messages x WHERE x.group_id = g.id AND NOT EXISTS (SELECT 1 FROM chat_group_message_hidden h WHERE h.message_id = x.id AND h.user_id = m.user_id) ORDER BY x.id DESC LIMIT 1) AS last_message_time
             FROM chat_groups g
             JOIN chat_group_members m ON g.id = m.group_id
             WHERE m.user_id = ?
-            ORDER BY last_message_time DESC
+            ORDER BY COALESCE(last_message_time, g.last_active, g.created_at) DESC
         ");
         $stmt->execute([$userId]);
         $groups = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -626,23 +627,107 @@ try {
         $msgId = $pdo->lastInsertId();
         $pdo->prepare("UPDATE chat_groups SET last_active = NOW() WHERE id = ?")->execute([$groupId]);
         out_json(200, ['status' => 'success', 'message_id' => $msgId, 'created_at' => gmdate('Y-m-d H:i:s')]);
+    } elseif ($action === 'forward') {
+        // Copy one group message into other groups and/or direct chats.
+        // The copy is marked as forwarded so every reader can see it.
+        $messageId = (int) ($input['message_id'] ?? 0);
+        $toGroups = array_values(array_unique(array_filter(array_map('intval',
+            is_array($input['group_ids'] ?? null) ? $input['group_ids'] : explode(',', (string) ($input['group_ids'] ?? ''))))));
+        $toUsers = array_values(array_unique(array_filter(array_map('intval',
+            is_array($input['user_ids'] ?? null) ? $input['user_ids'] : explode(',', (string) ($input['user_ids'] ?? ''))))));
+        if ($messageId <= 0 || (!$toGroups && !$toUsers)) {
+            out_json(400, ['status' => 'error', 'message' => 'Nothing to forward']);
+        }
+        if (count($toGroups) + count($toUsers) > 20) {
+            out_json(400, ['status' => 'error', 'message' => 'You can forward to at most 20 chats at once']);
+        }
+        $st = $pdo->prepare("SELECT * FROM chat_group_messages WHERE id = ?");
+        $st->execute([$messageId]);
+        $src = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$src || (int) ($src['is_deleted'] ?? 0) === 1 || $src['type'] === 'system') {
+            out_json(404, ['status' => 'error', 'message' => 'Message not found']);
+        }
+        requireGroupMember($pdo, (int) $src['group_id'], $userId);
+
+        $type = (string) $src['type'];
+        $permKey = ['text' => 'can_send_text', 'image' => 'can_send_media', 'video' => 'can_send_media', 'audio' => 'can_send_voice'][$type] ?? 'can_send_text';
+        $sent = 0;
+        $failed = [];
+
+        foreach ($toGroups as $gid) {
+            $role = member_role($pdo, $gid, $userId);
+            if ($role === null) { $failed[] = "group:$gid"; continue; }
+            if ($role !== 'admin') {
+                $stP = $pdo->prepare("SELECT permissions FROM chat_groups WHERE id = ?");
+                $stP->execute([$gid]);
+                $perm = json_decode((string) $stP->fetchColumn(), true) ?: default_permissions();
+                if ((int) ($perm[$permKey] ?? 1) !== 1) { $failed[] = "group:$gid"; continue; }
+            }
+            $pdo->prepare("INSERT INTO chat_group_messages (group_id, sender_id, message, type, voice_duration, is_forwarded) VALUES (?, ?, ?, ?, ?, 1)")
+                ->execute([$gid, $userId, $src['message'], $type, (int) ($src['voice_duration'] ?? 0)]);
+            $pdo->prepare("UPDATE chat_groups SET last_active = NOW() WHERE id = ?")->execute([$gid]);
+            $sent++;
+        }
+
+        if ($toUsers) {
+            // Direct chats keep media as an absolute URL and call voice notes "voice".
+            $dmType = $type === 'audio' ? 'voice' : $type;
+            $mediaUrl = null;
+            $content = $src['message'];
+            if ($type !== 'text') {
+                // Group files live under api/v1 (e.g. /uploads/chat/x.mp4).
+                $raw = (string) $src['message'];
+                $mediaUrl = preg_match('~^https?://~i', $raw) ? $raw
+                    : site_root($config) . 'api/v1/' . ltrim($raw, '/');
+                $content = '';
+            }
+            $stB = $pdo->prepare("SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1");
+            $stIns = $pdo->prepare("INSERT INTO messages (sender_id, receiver_id, type, content, media_url, voice_duration, status, created_at, forwarded_from)
+                                    VALUES (?, ?, ?, ?, ?, ?, 'sent', NOW(), ?)");
+            foreach ($toUsers as $uid) {
+                if ($uid === $userId) { $failed[] = "user:$uid"; continue; }
+                $stB->execute([$userId, $uid, $uid, $userId]);
+                if ($stB->fetchColumn()) { $failed[] = "user:$uid"; continue; }
+                try {
+                    $stIns->execute([$userId, $uid, $dmType, $content, $mediaUrl, (int) ($src['voice_duration'] ?? 0), (int) $src['sender_id']]);
+                    $sent++;
+                } catch (Throwable $e) {
+                    $failed[] = "user:$uid";
+                }
+            }
+        }
+
+        out_json(200, ['status' => $sent > 0 ? 'success' : 'error', 'sent' => $sent, 'failed' => $failed,
+            'message' => $sent > 0 ? "Forwarded to $sent chat" . ($sent === 1 ? '' : 's') : 'Could not forward']);
     } elseif ($action === 'sync') {
         $groupId = (int) ($input['group_id'] ?? 0);
         $lastId = (int) ($input['last_id'] ?? 0);
         $since = trim((string) ($input['since'] ?? ''));
 
-        requireGroupMember($pdo, $groupId, $userId);
+        // Non-members may read a public group (read-only preview) unless banned.
+        $isPreview = false;
+        if (member_role($pdo, $groupId, $userId) === null) {
+            $stPv = $pdo->prepare("SELECT is_private FROM chat_groups WHERE id = ?");
+            $stPv->execute([$groupId]);
+            $priv = $stPv->fetchColumn();
+            $stBn = $pdo->prepare("SELECT 1 FROM chat_group_bans WHERE group_id = ? AND user_id = ?");
+            $stBn->execute([$groupId, $userId]);
+            if ($priv === false || (int) $priv === 1 || $stBn->fetchColumn()) {
+                out_json(403, ['status' => 'error', 'message' => 'Not a group member']);
+            }
+            $isPreview = true;
+        }
         $serverTime = (string) $pdo->query("SELECT NOW()")->fetchColumn();
 
         $select = "SELECT m.id, m.sender_id, CASE WHEN m.is_deleted = 1 THEN '' ELSE m.message END AS message, m.type,
-                   m.voice_duration, m.created_at, m.is_edited, m.is_deleted,
+                   m.voice_duration, m.created_at, m.is_edited, m.is_deleted, COALESCE(m.is_forwarded, 0) AS is_forwarded,
                    u.name AS sender_name, u.username AS sender_username, u.profile_pic AS sender_avatar
             FROM chat_group_messages m
             LEFT JOIN users u ON m.sender_id = u.id
             WHERE m.group_id = ? AND m.id > ?
               AND NOT EXISTS (SELECT 1 FROM chat_group_message_hidden h WHERE h.message_id = m.id AND h.user_id = ?)";
         if ($lastId === 0) {
-            $st = $pdo->prepare("$select ORDER BY m.id DESC LIMIT 60");
+            $st = $pdo->prepare("$select ORDER BY m.id DESC LIMIT " . ($isPreview ? 40 : 60));
             $st->execute([$groupId, $lastId, $userId]);
             $messages = array_reverse($st->fetchAll(PDO::FETCH_ASSOC));
         } else {
@@ -661,7 +746,7 @@ try {
             $changes = $stC->fetchAll(PDO::FETCH_ASSOC);
         }
 
-        out_json(200, ['status' => 'success', 'messages' => $messages, 'changes' => $changes, 'server_time' => $serverTime]);
+        out_json(200, ['status' => 'success', 'messages' => $messages, 'changes' => $changes, 'server_time' => $serverTime, 'preview' => $isPreview]);
     } elseif ($action === 'edit_message') {
         $messageId = (int) ($input['message_id'] ?? 0);
         $text = trim((string) ($input['message'] ?? ''));

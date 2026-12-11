@@ -173,6 +173,14 @@ class GroupChatService {
     return null;
   }
 
+  Future<ChatGroup?> getGroupByUsername(String username) async {
+    final data = await _get('get_group_by_username', {'username': username});
+    if (_ok(data) && data['group'] is Map) {
+      return ChatGroup.fromJson(Map<String, dynamic>.from(data['group']));
+    }
+    return null;
+  }
+
   Future<UsernameCheck> checkUsername(String username,
       {int groupId = 0, String? name}) async {
     final data = await _get('check_username', {
@@ -332,7 +340,20 @@ class GroupChatService {
       messages: msgs,
       changes: changes,
       serverTime: data['server_time']?.toString(),
+      preview: data['preview'] == true,
     );
+  }
+
+  /// Copies a group message into other groups and/or direct chats.
+  /// The copies are marked "Forwarded".
+  Future<GroupResult> forwardMessage(int messageId,
+      {List<int> groupIds = const [], List<String> userIds = const []}) async {
+    final data = await _post('forward', {
+      'message_id': messageId,
+      'group_ids': groupIds.join(','),
+      'user_ids': userIds.join(','),
+    });
+    return _result(data, fallback: 'Could not forward');
   }
 
   Future<GroupResult> sendMessage(int groupId, String message,

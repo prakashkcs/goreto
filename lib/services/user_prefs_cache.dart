@@ -60,6 +60,13 @@ class UserPrefsCache {
     _prefs?.setStringList('liked_post_ids', _likedPostIds.toList());
   }
 
+  /// Forget the signed-out account (its id, token and liked posts).
+  void reset() {
+    _userId = null;
+    _authToken = null;
+    _likedPostIds = {};
+  }
+
   /// Re-read prefs from disk (e.g. after login)
   Future<void> refresh() async {
     _initialized = false;

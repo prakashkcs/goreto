@@ -650,6 +650,15 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
             const GSectionLabel('More'),
             GSection(children: [
               GTile(
+                icon: Icons.link_rounded,
+                title: 'Copy group link',
+                subtitle: groupShareUrl(_group),
+                onTap: () {
+                  Clipboard.setData(ClipboardData(text: groupShareUrl(_group)));
+                  NeonToast.success(context, 'Group link copied');
+                },
+              ),
+              GTile(
                 icon: Icons.cleaning_services_outlined,
                 iconColor: GUI.warning,
                 title: 'Clear chat history',
@@ -823,9 +832,9 @@ class _GroupSettingsScreenState extends State<GroupSettingsScreen> {
             label: 'Add',
             onTap: _addMembers),
       _QuickAction(
-          icon: Icons.alternate_email_rounded,
-          label: 'Copy @',
-          onTap: _copyUsername),
+          icon: Icons.ios_share_rounded,
+          label: 'Share',
+          onTap: () => shareGroup(_group)),
       if (_isAdmin)
         _QuickAction(
             icon: Icons.how_to_reg_rounded,

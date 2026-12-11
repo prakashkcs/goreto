@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Small UI sounds + light vibrations.
-enum Fx { tap, tick, like, toggle, send, success, open, close, error, pop }
+enum Fx { tap, tick, like, toggle, send, success, open, close, error, pop, swipe }
 
 /// Plays a short sound and a light vibration for UI actions (taps, likes,
 /// sends, gifts...). Sounds: our own short sine tones in assets/sfx, made by
@@ -36,6 +36,8 @@ class FeedbackFx {
     Fx.close: 0.14,
     Fx.error: 0.28,
     Fx.pop: 0.3,
+    // Swiping reels/stories/tabs happens a lot: keep it a whisper.
+    Fx.swipe: 0.13,
   };
 
   static final Map<Fx, AudioPlayer> _players = {};
@@ -118,7 +120,7 @@ class FeedbackFx {
       // Light everywhere: a soft tick for taps, a slightly firmer tick for
       // likes / sends, a gentle double for success and error.
       final kind = switch (fx) {
-        Fx.tap || Fx.tick || Fx.open || Fx.close || Fx.toggle => 'tick',
+        Fx.tap || Fx.tick || Fx.open || Fx.close || Fx.toggle || Fx.swipe => 'tick',
         Fx.like || Fx.send || Fx.pop => 'click',
         Fx.success || Fx.error => 'double',
       };
@@ -134,6 +136,7 @@ class FeedbackFx {
       case Fx.like:
       case Fx.send:
       case Fx.pop:
+      case Fx.swipe:
         HapticFeedback.selectionClick();
         break;
       case Fx.success:

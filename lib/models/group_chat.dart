@@ -281,6 +281,7 @@ class GroupMessage {
   final DateTime createdAt;
   final bool isEdited;
   final bool isDeleted;
+  final bool isForwarded;
 
   GroupMessage({
     required this.id,
@@ -294,6 +295,7 @@ class GroupMessage {
     required this.createdAt,
     this.isEdited = false,
     this.isDeleted = false,
+    this.isForwarded = false,
   });
 
   String? get senderAvatarUrl => resolveUserAvatar(senderAvatar);
@@ -313,6 +315,7 @@ class GroupMessage {
       createdAt: createdAt,
       isEdited: isEdited ?? this.isEdited,
       isDeleted: isDeleted ?? this.isDeleted,
+      isForwarded: isForwarded,
     );
   }
 
@@ -330,6 +333,7 @@ class GroupMessage {
           : null,
       createdAt: DateUtil.parseServerTime(json['created_at']),
       isEdited: _asBool(json['is_edited']),
+      isForwarded: _asBool(json['is_forwarded']),
       isDeleted: _asBool(json['is_deleted']),
     );
   }
@@ -364,11 +368,16 @@ class GroupSyncResult {
   final String? serverTime;
   final bool notMember;
 
+  /// True when the server returned a read-only preview of a public group
+  /// the user hasn't joined.
+  final bool preview;
+
   const GroupSyncResult({
     this.messages = const [],
     this.changes = const [],
     this.serverTime,
     this.notMember = false,
+    this.preview = false,
   });
 }
 

@@ -1,3 +1,5 @@
+import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/screens/home_screen.dart';
 import 'dart:async';
 import 'package:love_vibe_pro/services/nickname_store.dart';
 import 'package:flutter/material.dart';
@@ -36,6 +38,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
   Timer? _pollTimer;
+  bool _leavingToProfile = false;
+  bool _tabFxBound = false;
   StreamSubscription<dynamic>? _newMsgSub;
   StreamSubscription<dynamic>? _statusSub;
   StreamSubscription<dynamic>? _typingSub;
@@ -314,14 +318,45 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 _buildSearchBar(),
                 _buildTabs(),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      _isLoading
-                          ? const Center(child: CircularProgressIndicator(color: _pink, strokeWidth: 2.4))
-                          : _buildDirectTab(),
-                      const GroupChatListTab(),
-                    ],
-                  ),
+                  // Swiping past Groups (the last tab) carries on to the
+                  // Profile tab, like the rest of the bottom tabs.
+                  child: Builder(builder: (tabCtx) {
+                    final tabs = DefaultTabController.maybeOf(tabCtx);
+                    if (tabs != null && !_tabFxBound) {
+                      _tabFxBound = true;
+                      var last = tabs.index;
+                      tabs.addListener(() {
+                        if (tabs.index != last) {
+                          last = tabs.index;
+                          FeedbackFx.play(Fx.swipe);
+                        }
+                      });
+                    }
+                    return NotificationListener<OverscrollNotification>(
+                      onNotification: (n) {
+                        final ctrl = DefaultTabController.maybeOf(tabCtx);
+                        if (n.metrics.axis == Axis.horizontal &&
+                            ctrl != null &&
+                            ctrl.index == ctrl.length - 1 &&
+                            n.overscroll > 6 &&
+                            !_leavingToProfile) {
+                          _leavingToProfile = true;
+                          HomeScreen.switchToProfileTab?.call();
+                          Future.delayed(const Duration(milliseconds: 600),
+                              () => _leavingToProfile = false);
+                        }
+                        return false;
+                      },
+                      child: TabBarView(
+                        children: [
+                          _isLoading
+                              ? const Center(child: CircularProgressIndicator(color: _pink, strokeWidth: 2.4))
+                              : _buildDirectTab(),
+                          const GroupChatListTab(),
+                        ],
+                      ),
+                    );
+                  }),
                 ),
               ],
             ),

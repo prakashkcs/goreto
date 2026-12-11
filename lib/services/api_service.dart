@@ -1768,6 +1768,9 @@ class ApiService {
         return true;
       }
       return false;
+    } on DioException catch (e) {
+      // 409 = this user already reported the post: the report exists.
+      return e.response?.statusCode == 409;
     } catch (e) {
       return false;
     }

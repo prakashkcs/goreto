@@ -15,6 +15,8 @@
 
 declare(strict_types=1);
 
+require __DIR__ . '/share_common.php';
+
 $config  = @require '/var/www/html/ekloadmin/config/config.php';
 $baseUrl = rtrim((string) ($config['base_url'] ?? 'https://goreto.org/ekloadmin'), '/');
 $siteUrl = preg_replace('~/ekloadmin/?$~', '', $baseUrl) ?: 'https://goreto.org';
@@ -80,7 +82,10 @@ $thumb  = $post ? abs_url($post['thumbnail_url'] ?? '', $baseUrl) : '';
 $avatar = $post ? abs_url($post['author_avatar'] ?? '', $baseUrl) : '';
 $isVideo = $post && in_array(strtolower((string) $post['type']), ['video', 'reel'], true);
 $preview = $thumb !== '' ? $thumb : ($isVideo ? '' : $media);
-$pageUrl = $siteUrl . '/ekloadmin/view_post.php?id=' . $postId;
+$handle  = $post ? (string) ($post['author_username'] ?? '') : '';
+$pageUrl = $handle !== '' ? $siteUrl . '/' . rawurlencode($handle) . '/' . $postId
+                         : $siteUrl . '/post.php?id=' . $postId;
+if ($preview === '') $preview = $siteUrl . '/og-image.jpg';
 $appLink = 'goreto://post/' . $postId;
 ?>
 <!doctype html>
@@ -90,61 +95,38 @@ $appLink = 'goreto://post/' . $postId;
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($title) ?></title>
 <meta name="description" content="<?= e($desc) ?>">
-
-<meta property="og:site_name" content="Goreto">
+<meta property="og:site_name" content="Goreto — Nepali Dating App">
 <meta property="og:type" content="<?= $isVideo ? 'video.other' : 'article' ?>">
 <meta property="og:title" content="<?= e($title) ?>">
 <meta property="og:description" content="<?= e($desc) ?>">
 <meta property="og:url" content="<?= e($pageUrl) ?>">
-<?php if ($preview !== ''): ?>
 <meta property="og:image" content="<?= e($preview) ?>">
-<?php endif; ?>
 <?php if ($isVideo && $media !== ''): ?>
 <meta property="og:video" content="<?= e($media) ?>">
 <?php endif; ?>
-<meta name="twitter:card" content="<?= $preview !== '' ? 'summary_large_image' : 'summary' ?>">
-
-<link rel="icon" href="/favicon.ico">
+<meta name="twitter:card" content="summary_large_image">
+<?php gs_head(); ?>
 <style>
-  :root { color-scheme: dark; }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; min-height: 100vh;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    background: #0b0714; color: #fff;
-    display: flex; flex-direction: column; align-items: center;
-    padding: 24px 16px 40px;
-  }
-  .brand { font-size: 26px; font-weight: 800; letter-spacing: -.5px; margin-bottom: 20px;
-           background: linear-gradient(90deg,#ff2d55,#b86bff,#00e5ff);
-           -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .card { width: 100%; max-width: 460px; background: #15101f;
-          border: 1px solid rgba(255,255,255,.08); border-radius: 16px; overflow: hidden; }
-  .head { display: flex; align-items: center; gap: 10px; padding: 14px 16px; }
-  .avatar { width: 38px; height: 38px; border-radius: 50%; object-fit: cover;
-            background: #2a2140; flex: none; }
+  .head { display: flex; align-items: center; gap: 11px; padding: 14px 16px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none;
+            background: #2a2140; border: 2px solid #ff2e93; }
   .who { min-width: 0; }
-  .name { font-weight: 700; font-size: 15px; }
-  .handle { color: rgba(255,255,255,.45); font-size: 13px; }
-  .media { width: 100%; display: block; background: #000; max-height: 70vh; object-fit: contain; }
-  .caption { padding: 14px 16px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; }
-  .stats { padding: 0 16px 14px; color: rgba(255,255,255,.45); font-size: 13px; }
-  .cta { display: block; max-width: 460px; width: 100%; margin-top: 18px; padding: 15px 20px;
-         text-align: center; text-decoration: none; font-weight: 700; font-size: 15px;
-         color: #fff; border-radius: 30px; background: linear-gradient(135deg,#ff2d55,#b86bff); }
-  .alt { margin-top: 12px; color: rgba(255,255,255,.4); font-size: 13px; text-decoration: none; }
-  .empty { max-width: 460px; text-align: center; padding: 48px 20px; color: rgba(255,255,255,.6); }
+  .name { font-weight: 800; font-size: 15px; }
+  .handle { color: #c79bff; font-size: 13px; }
+  .media { width: 100%; display: block; background: #000; max-height: 68vh; object-fit: contain; }
+  .caption { padding: 14px 16px 6px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-wrap: break-word; }
+  .stats { display: flex; gap: 16px; padding: 10px 16px 16px; color: rgba(255,255,255,.6); font-size: 13.5px; font-weight: 600; }
 </style>
 </head>
 <body>
-  <div class="brand">Goreto</div>
+<?php gs_brand(); ?>
 
 <?php if (!$post): ?>
-  <div class="empty">
-    <p style="font-size:17px;color:#fff;font-weight:600;">Post not found</p>
+  <div class="card"><div class="empty">
+    <h2>Post not found</h2>
     <p>It may have been deleted or made private.</p>
-  </div>
-  <a class="cta" href="<?= e($siteUrl) ?>/">Go to Goreto</a>
+  </div></div>
+<?php gs_footer(null); ?>
 <?php else: ?>
   <div class="card">
     <div class="head">
@@ -175,12 +157,11 @@ $appLink = 'goreto://post/' . $postId;
     <?php endif; ?>
 
     <div class="stats">
-      <?= (int) $post['likes_count'] ?> likes · <?= (int) $post['comments_count'] ?> comments
+      <span>❤️ <?= (int) $post['likes_count'] ?></span>
+      <span>💬 <?= (int) $post['comments_count'] ?></span>
     </div>
   </div>
-
-  <a class="cta" href="<?= e($appLink) ?>">Open in the Goreto app</a>
-  <a class="alt" href="<?= e($siteUrl) ?>/">Don't have the app? Get Goreto</a>
+<?php gs_footer('post/' . $postId, 'Open post in Goreto'); ?>
 <?php endif; ?>
 </body>
 </html>

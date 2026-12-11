@@ -1,42 +1,63 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 
 /// Chat nicknames. A nickname is private: it is saved on this phone only and
 /// shown instead of the person's name in the chat list and chat screen.
+/// Nicknames belong to the signed-in account (key `nick_<me>_<them>`), so
+/// another account on the same phone never sees them.
 class NicknameStore {
   NicknameStore._();
 
-  static const _prefix = 'nick_';
+  static const _base = 'nick_';
   static final Map<String, String> _names = {};
   static bool _loaded = false;
+  static String _owner = '';
 
   /// Bumps whenever a nickname changes, so open screens rebuild.
   static final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
+  static String get _me => UserPrefsCache.instance.userId ?? '';
+  static String get _prefix => '$_base${_me}_';
+
+  /// Drop the in-memory names (logout / account switch).
+  static void reset() {
+    _names.clear();
+    _loaded = false;
+    _owner = '';
+    changes.value++;
+  }
+
   static Future<void> load() async {
-    if (_loaded) return;
+    if (_loaded && _owner == _me) return;
+    _names.clear();
+    _owner = _me;
     _loaded = true;
+    if (_owner.isEmpty) return;
     try {
       final p = await SharedPreferences.getInstance();
+      final prefix = _prefix;
       for (final k in p.getKeys()) {
-        if (k.startsWith(_prefix)) {
+        if (k.startsWith(prefix)) {
           final v = p.getString(k);
-          if (v != null && v.isNotEmpty) _names[k.substring(_prefix.length)] = v;
+          if (v != null && v.isNotEmpty) _names[k.substring(prefix.length)] = v;
         }
       }
       changes.value++;
     } catch (_) {}
   }
 
-  static String? of(String userId) => _names[userId];
+  static String? of(String userId) => _owner == _me ? _names[userId] : null;
 
   /// The nickname if one is set, otherwise [name].
   static String display(String userId, String name) {
-    final n = _names[userId];
+    final n = of(userId);
     return (n != null && n.isNotEmpty) ? n : name;
   }
 
   static Future<void> set(String userId, String? nickname) async {
+    if (_me.isEmpty) return;
+    await load();
     final v = (nickname ?? '').trim();
     final p = await SharedPreferences.getInstance();
     if (v.isEmpty) {

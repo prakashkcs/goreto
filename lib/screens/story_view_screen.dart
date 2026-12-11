@@ -1,3 +1,4 @@
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
@@ -604,6 +605,7 @@ class _StoryViewScreenState extends State<StoryViewScreen>
           // 1. Media content
           GestureDetector(
             onTapDown: (d) {
+              FeedbackFx.play(Fx.swipe);
               if (d.localPosition.dx < size.width / 2) {
                 _prevStory();
               } else {

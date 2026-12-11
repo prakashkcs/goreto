@@ -14,6 +14,9 @@ class NotificationService {
 
   List<AppNotification> getCached() => _cache;
 
+  /// Logout: the next account must not see these.
+  void clearCache() => _cache = [];
+
   Future<List<AppNotification>> getNotifications() async {
     if (_cache.isNotEmpty) {
       // Return cache immediately; refresh in background so caller shows data fast

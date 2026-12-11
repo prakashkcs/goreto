@@ -438,14 +438,16 @@ class _DiscoverGroupsScreenState extends State<DiscoverGroupsScreen> {
                     return _GroupCard(
                       group: g,
                       formatCount: _fmt,
-                      onTap: () {
-                        if (g.isMember) {
-                          Navigator.push(ctx,
-                              MaterialPageRoute(
-                                  builder: (_) => GroupChatScreen(group: g)));
-                        } else {
-                          _join(g);
-                        }
+                      // Members open the chat; everyone else gets a preview
+                      // (public: read-only messages, private: locked card)
+                      // with a Join / Request button at the bottom.
+                      onTap: () async {
+                        await Navigator.push(ctx,
+                            MaterialPageRoute(
+                                builder: (_) => GroupChatScreen(group: g)));
+                        if (!mounted || g.isMember) return;
+                        final fresh = await _service.getGroupDetails(g.id);
+                        if (mounted && fresh != null) _replace(fresh);
                       },
                       onJoin: () => _join(g),
                     );

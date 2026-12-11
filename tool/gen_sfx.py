@@ -1,7 +1,7 @@
 """Generate Goreto's UI sounds: short, soft, sweet sine tones (no samples).
 
 Usage:  python tool/gen_sfx.py assets/sfx
-Writes tap, tick, open, close, toggle, like, send, pop, success and error
+Writes tap, tick, open, close, toggle, like, send, pop, swipe, success and error
 .wav files (mono, 44.1 kHz). Change the notes or lengths below and run again.
 """
 import math, struct, sys, wave
@@ -49,4 +49,7 @@ save("send",    tone(700, 1600, 0.080, 0.040, harm=0.08), peak=0.50)
 save("pop",     tone(520, 1100, 0.040, 0.015, harm=0.2), peak=0.55)
 save("success", mix([(0, tone(C6, C6, 0.080, 0.035)), (0.060, tone(E6, E6, 0.080, 0.035)),
                      (0.120, tone(G6, G6, 0.140, 0.060)), (0.120, tone(C7, C7, 0.120, 0.045, amp=0.18))]), peak=0.55)
+# Page swipe (reels, stories, tabs): a soft upward bloop with a faint sparkle.
+save("swipe",   mix([(0, tone(620, 940, 0.075, 0.030, harm=0.05, attack=0.008)),
+                     (0.012, tone(1240, 1880, 0.050, 0.015, amp=0.12, harm=0.0))]), peak=0.40)
 save("error",   mix([(0, tone(440, 430, 0.080, 0.040, harm=0.2)), (0.070, tone(349, 340, 0.110, 0.050, harm=0.2))]), peak=0.50)

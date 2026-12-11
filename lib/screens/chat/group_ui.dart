@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:love_vibe_pro/models/group_chat.dart';
 import 'package:love_vibe_pro/services/group_chat_service.dart';
 
@@ -39,6 +40,24 @@ class GUI {
 
   static List<Color> gradientFor(int seed) =>
       avatarGradients[seed.abs() % avatarGradients.length];
+}
+
+// ── Sharing ──────────────────────────────────────────────────────────────────
+
+/// Public web link for a group. It opens a preview page on goreto.org that
+/// hands off to the app (private groups show a blurred preview there).
+String groupShareUrl(ChatGroup g) {
+  final u = (g.username ?? '').trim();
+  return u.isNotEmpty
+      ? 'https://goreto.org/g/$u'
+      : 'https://goreto.org/group.php?id=${g.id}';
+}
+
+Future<void> shareGroup(ChatGroup g) async {
+  await SharePlus.instance.share(ShareParams(
+    text: 'Join "${g.name}" on Goreto: ${groupShareUrl(g)}',
+    subject: '${g.name} on Goreto',
+  ));
 }
 
 // ── Avatars ──────────────────────────────────────────────────────────────────

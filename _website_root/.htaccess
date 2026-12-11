@@ -1,18 +1,41 @@
-# ── Serve index.html as the landing page — NO redirects ──────────────────────
+# ─────────────────────────────────────────────────────────────────────────────
+# goreto.org document root
+# Merged from _website_root/.htaccess + _ftp_root/.htaccess
+# ─────────────────────────────────────────────────────────────────────────────
+
 DirectoryIndex index.html
 
-# ── Remove old redirect to /ekloadmin/admin if it existed ────────────────────
 RewriteEngine On
 
-# Block any request that tries to redirect to the admin panel
+# Legacy rule (from _website_root/.htaccess): admin panel is not exposed here.
+# Remove this line to make /ekloadmin/admin/ reachable from the web.
 RewriteRule ^ekloadmin/admin/?$ / [R=301,L]
 
-# Serve static files and directories directly
+# Real files and directories are served directly
 RewriteCond %{REQUEST_FILENAME} -f [OR]
 RewriteCond %{REQUEST_FILENAME} -d
 RewriteRule ^ - [L]
 
-# ── Security headers ──────────────────────────────────────────────────────────
+# Public policy pages (store listings link here). Must come before the
+# /{username} rule, which otherwise answers "Profile not found".
+RewriteRule ^child-safety/?$ /ekloadmin/legal.php?doc=child_safety [L,QSA]
+RewriteRule ^privacy/?$ /ekloadmin/legal.php?doc=privacy [L,QSA]
+RewriteRule ^terms/?$ /ekloadmin/legal.php?doc=terms [L,QSA]
+RewriteRule ^community-guidelines/?$ /ekloadmin/legal.php?doc=content_policy [L,QSA]
+
+# Group preview page: /g/{group username}
+RewriteRule ^g/([A-Za-z0-9._-]{2,40})/?$ /group.php?u=$1 [L,QSA]
+
+# Share links the app builds for posts: /{username}/{postId} → post.php
+RewriteCond %{REQUEST_URI} !^/(ekloadmin|\.well-known|wp-admin|wp-content|wp-includes|api|static|assets)(/|$)
+RewriteRule ^([A-Za-z0-9._][A-Za-z0-9._-]{0,29})/([0-9]+)/?$ /post.php?id=$2 [L,QSA]
+
+# Route /{username} → profile.php?username={username}
+RewriteCond %{REQUEST_URI} ^/([A-Za-z0-9._][A-Za-z0-9._-]{0,29})/?$
+RewriteCond %{REQUEST_URI} !^/(ekloadmin|\.well-known|wp-admin|wp-content|wp-includes|api|static|assets)(/|$)
+RewriteRule ^([A-Za-z0-9._][A-Za-z0-9._-]{0,29})/?$ /profile.php?username=$1 [L,QSA]
+
+# ── Security headers ─────────────────────────────────────────────────────────
 <IfModule mod_headers.c>
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"
@@ -20,21 +43,17 @@ RewriteRule ^ - [L]
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
     Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains; preload" env=HTTPS
 
-    # Cache static assets aggressively
     <FilesMatch "\.(ico|png|jpg|jpeg|webp|svg|woff2|woff|css|js)$">
         Header set Cache-Control "public, max-age=31536000, immutable"
     </FilesMatch>
 
-    # Cache HTML for a short time so SEO crawlers always see fresh content
     <FilesMatch "\.html$">
         Header set Cache-Control "public, max-age=3600"
     </FilesMatch>
 </IfModule>
 
-# ── Disable directory listing ─────────────────────────────────────────────────
 Options -Indexes
 
-# ── Gzip compression ─────────────────────────────────────────────────────────
 <IfModule mod_deflate.c>
     AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
 </IfModule>

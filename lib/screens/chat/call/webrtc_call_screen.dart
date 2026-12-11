@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+﻿import 'package:love_vibe_pro/widgets/report_user_dialog.dart';
+import 'dart:async';
 import 'package:love_vibe_pro/widgets/call_controls.dart';
 import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'dart:ui';
@@ -267,6 +268,40 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Random calls are with strangers: reporting must be one tap away.
+  Widget _buildReportChip() {
+    return GestureDetector(
+      onTap: () {
+        final otherId = widget.isOutgoing
+            ? widget.callSession.receiverId
+            : widget.callSession.callerId;
+        ReportUserDialog.show(
+          context,
+          userId: otherId,
+          userName: _otherShortName,
+          where: 'Random video call',
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFF9F43).withValues(alpha: 0.6)),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.flag_rounded, color: Color(0xFFFF9F43), size: 15),
+            SizedBox(width: 5),
+            Text('Report',
+                style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          ],
         ),
       ),
     );
@@ -951,6 +986,8 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
                       return _buildRecordChip();
                     }),
                   ],
+                  const SizedBox(height: 10),
+                  _buildReportChip(),
                 ],
               ),
             ),

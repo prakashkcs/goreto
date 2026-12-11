@@ -42,8 +42,15 @@ class ReelsVideoPlayer extends StatefulWidget {
 }
 
 class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   VideoPlayerController? _videoPlayerController;
+
+  // Sound must stop when the reel can't be seen: the app went to the
+  // background, or another page was pushed on top (an opaque route turns
+  // TickerMode off for the pages under it).
+  bool _appInBackground = false;
+  bool _coveredByRoute = false;
+  bool get _mayPlay => !_appInBackground && !_coveredByRoute;
   bool _isInitializing = false;
   bool _isPausedByUser = false;
   bool _isVideoPlaying = false;
@@ -59,6 +66,7 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _heartController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 460),
@@ -93,6 +101,43 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !TickerMode.of(context);
+    if (covered == _coveredByRoute) return;
+    _coveredByRoute = covered;
+    covered ? _pauseForVisibility() : _resumeIfAllowed();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final bg = state != AppLifecycleState.resumed;
+    if (bg == _appInBackground) return;
+    _appInBackground = bg;
+    bg ? _pauseForVisibility() : _resumeIfAllowed();
+  }
+
+  void _pauseForVisibility() {
+    final c = _videoPlayerController;
+    if (c == null) return;
+    try {
+      if (c.value.isPlaying) c.pause();
+    } catch (_) {}
+    if (mounted && _isVideoPlaying) setState(() => _isVideoPlaying = false);
+  }
+
+  void _resumeIfAllowed() {
+    final c = _videoPlayerController;
+    if (!widget.isActive || _isPausedByUser || !_mayPlay || c == null) return;
+    try {
+      if (c.value.isInitialized && !c.value.isPlaying) {
+        c.play();
+        if (mounted) setState(() => _isVideoPlaying = true);
+      }
+    } catch (_) {}
+  }
+
+  @override
   void didUpdateWidget(covariant ReelsVideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
 
@@ -121,7 +166,7 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
         _initializePlayer();
       } else {
         // Controller was preloaded — play immediately.
-        if (!_isPausedByUser) {
+        if (!_isPausedByUser && _mayPlay) {
           final c = _videoPlayerController!;
           c.play();
           if (mounted) setState(() => _isVideoPlaying = true);
@@ -147,6 +192,10 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
     _disposeControllers();
     try {
       final controller = await _makeController();
+      if (!mounted) {
+        controller.dispose();
+        return;
+      }
       _videoPlayerController = controller;
 
       final thumbUrl = widget.thumbnailUrl?.trim() ?? '';
@@ -168,7 +217,7 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
 
       setState(() => _isInitializing = false);
 
-      if (!_isPausedByUser) {
+      if (!_isPausedByUser && _mayPlay) {
         await controller.play();
         _isVideoPlaying = true;
       }
@@ -196,6 +245,10 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
     _disposeControllers();
     try {
       final controller = await _makeController();
+      if (!mounted) {
+        controller.dispose();
+        return;
+      }
       _videoPlayerController = controller;
       await controller.initialize();
       await controller.setLooping(true);
@@ -258,6 +311,7 @@ class _ReelsVideoPlayerState extends State<ReelsVideoPlayer>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _disposeControllers();
     _heartController.dispose();
     super.dispose();

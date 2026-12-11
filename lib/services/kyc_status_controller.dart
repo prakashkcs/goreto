@@ -23,6 +23,13 @@ class KycStatusController extends ChangeNotifier {
   bool get basicApproved => _status.basicApproved;
   bool get fullApproved => _status.fullApproved;
 
+  /// Logout: forget the previous account's KYC state.
+  void resetForLogout() {
+    _status = KycStatusModel.empty;
+    _initialized = false;
+    notifyListeners();
+  }
+
   Future<void> init({bool refresh = false}) async {
     if (!_initialized) {
       await _loadCached();

@@ -355,7 +355,7 @@ class _ManageUserSheetState extends State<ManageUserSheet> {
   }
 
   void _shareProfile() {
-    final profileUrl = 'https://goreto.org/ekloadmin/profile/${widget.userId}';
+    final profileUrl = 'https://goreto.org/profile.php?id=${widget.userId}';
     Share.share(
       'Check out ${widget.userName}\'s profile on Goreto! $profileUrl',
       subject: '${widget.userName} on Goreto',
@@ -363,7 +363,7 @@ class _ManageUserSheetState extends State<ManageUserSheet> {
   }
 
   void _copyProfileLink() {
-    final profileUrl = 'https://goreto.org/ekloadmin/profile/${widget.userId}';
+    final profileUrl = 'https://goreto.org/profile.php?id=${widget.userId}';
     Clipboard.setData(ClipboardData(text: profileUrl));
     NeonToast.success(context, 'Profile link copied!');
   }

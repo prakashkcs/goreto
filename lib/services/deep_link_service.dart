@@ -3,8 +3,11 @@ import 'dart:convert';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:love_vibe_pro/models/group_chat.dart';
+import 'package:love_vibe_pro/screens/chat/group_chat_screen.dart';
 import 'package:love_vibe_pro/screens/profile/post_detail_screen.dart';
 import 'package:love_vibe_pro/screens/profile_screen.dart';
+import 'package:love_vibe_pro/services/group_chat_service.dart';
 
 /// Handles incoming deep links in two scenarios:
 ///   • Cold start  — app was not running; the link that launched it
@@ -13,6 +16,9 @@ import 'package:love_vibe_pro/screens/profile_screen.dart';
 /// Supported URL patterns (custom scheme + HTTPS):
 ///   goreto://post/{postId}
 ///   goreto://profile/{userId}
+///   goreto://group/{groupId}
+///   https://goreto.org/g/{groupUsername}
+///   https://goreto.org/group.php?id={groupId}
 ///   https://goreto.org/ekloadmin/view_post.php?id={postId}
 ///   https://goreto.org/ekloadmin/api/v1/view_post.php?id={postId}
 ///   https://goreto.org/{username}/{postId}
@@ -108,6 +114,14 @@ class DeepLinkService {
   }
 
   void _route(NavigatorState nav, Uri uri) {
+    // 0. Group link
+    final group = _extractGroup(uri);
+    if (group != null) {
+      debugPrint('[DeepLink] → group $group');
+      _openGroup(nav, group);
+      return;
+    }
+
     // 1. Post link (highest priority — must beat profile ?id= check)
     final postId = _extractPostId(uri);
     if (postId != null && postId.isNotEmpty) {
@@ -138,12 +152,61 @@ class DeepLinkService {
 
   // ── Extractors ────────────────────────────────────────────────────────────
 
+  /// Path parts of a link. For the custom scheme the first part is the URI
+  /// host: goreto://profile/16 parses as host "profile", path "/16", so
+  /// without this the old checks for segs[0] == 'profile' never matched and
+  /// "Open in Goreto" only opened the app.
+  List<String> _segs(Uri uri) {
+    final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (uri.scheme == 'goreto' && uri.host.isNotEmpty) {
+      return [uri.host.toLowerCase(), ...parts];
+    }
+    return parts;
+  }
+
+  /// Group patterns. Returns "id:123" or "u:username".
+  String? _extractGroup(Uri uri) {
+    final segs = _segs(uri);
+    if (uri.scheme == 'goreto') {
+      if (segs.length >= 2 && segs[0] == 'group') return 'id:${segs[1]}';
+      return null;
+    }
+    if (!_isGoretoHost(uri)) return null;
+    if (segs.length == 2 && segs[0].toLowerCase() == 'g') return 'u:${segs[1]}';
+    if (segs.isNotEmpty && segs.last.toLowerCase() == 'group.php') {
+      final id = uri.queryParameters['id'];
+      if (id != null && id.isNotEmpty) return 'id:$id';
+      final u = uri.queryParameters['u'];
+      if (u != null && u.isNotEmpty) return 'u:$u';
+    }
+    return null;
+  }
+
+  Future<void> _openGroup(NavigatorState nav, String key) async {
+    final service = GroupChatService();
+    ChatGroup? g;
+    try {
+      if (key.startsWith('id:')) {
+        final id = int.tryParse(key.substring(3));
+        if (id != null) g = await service.getGroupDetails(id);
+      } else {
+        g = await service.getGroupByUsername(key.substring(2));
+      }
+    } catch (_) {}
+    if (g == null) {
+      debugPrint('[DeepLink] group not found: $key');
+      return;
+    }
+    final group = g;
+    nav.push(MaterialPageRoute(builder: (_) => GroupChatScreen(group: group)));
+  }
+
   /// Post patterns:
   ///   goreto://post/{postId}
   ///   https://goreto.org/ekloadmin[/api/v1]/view_post.php?id={postId}
   ///   https://goreto.org/{username}/{postId}   (2-segment, first not a known prefix)
   String? _extractPostId(Uri uri) {
-    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    final segs = _segs(uri);
 
     // Custom scheme
     if (uri.scheme == 'goreto') {
@@ -163,7 +226,7 @@ class DeepLinkService {
 
     // goreto.org/{username}/{postId}  — 2-segment paths where first isn't a reserved word
     if (segs.length == 2) {
-      const skip = {'ekloadmin', 'profile', 'u', 'post', 'api', 'admin'};
+      const skip = {'ekloadmin', 'profile', 'u', 'g', 'post', 'api', 'admin'};
       if (!skip.contains(segs[0].toLowerCase())) return segs[1];
     }
 
@@ -174,7 +237,7 @@ class DeepLinkService {
   ///   goreto://profile/{userId}
   ///   .../profile_preview.php?id={userId}    ← only when path explicitly says "profile"
   String? _extractUserId(Uri uri) {
-    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    final segs = _segs(uri);
 
     // Custom scheme: goreto://profile/123
     if (uri.scheme == 'goreto' && segs.length >= 2 && segs[0] == 'profile') {
@@ -213,7 +276,7 @@ class DeepLinkService {
     final qUsername = uri.queryParameters['username'];
     if (qUsername != null && qUsername.isNotEmpty) return qUsername;
 
-    final segs = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    final segs = _segs(uri);
     if (segs.length == 1) {
       const skip = {'ekloadmin', 'profile', 'u', 'post', 'api', 'login', 'register', 'admin'};
       if (!skip.contains(segs[0].toLowerCase())) return segs[0];
@@ -236,6 +299,7 @@ class DeepLinkService {
     // Try the ekloadmin profile_preview endpoint with username param
     const ekloadmin = 'https://goreto.org/ekloadmin';
     final candidates = [
+      'https://goreto.org/profile.php?username=${Uri.encodeComponent(username)}&format=json',
       '$ekloadmin/profile_preview.php?username=${Uri.encodeComponent(username)}&format=json',
       '$ekloadmin/api/v1/profile_v19.php?action=get&username=${Uri.encodeComponent(username)}',
     ];
