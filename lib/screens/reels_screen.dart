@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' show ImageFilter;
+
 import 'package:love_vibe_pro/widgets/comments_sheet.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:love_vibe_pro/widgets/swipe_back_page.dart';
@@ -30,7 +31,7 @@ import 'package:video_player/video_player.dart';
 import 'package:love_vibe_pro/services/user_prefs_cache.dart';
 import 'package:love_vibe_pro/services/profile_service.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
-import 'package:love_vibe_pro/services/settings_store.dart';
+import 'package:love_vibe_pro/widgets/swipe_feel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
@@ -131,22 +132,35 @@ class _ReelsScreenState extends State<ReelsScreen>
     _initBlinkService();
   }
 
+  bool _pausedByLookAway = false;
+
   Future<void> _initBlinkService() async {
-    final store = await SettingsStore.getInstance();
-    final enabled = await store.getEyeBlinkScrollEnabled();
-    if (!enabled || !mounted) return;
+    final prefs = await BlinkPrefs.load();
+    if (!prefs.enabled || !prefs.reels || !mounted) return;
 
-    final svc = EyeBlinkService.instance;
-    svc.closedThreshold = await store.getBlinkClosedThreshold();
-    svc.openThreshold   = await store.getBlinkOpenThreshold();
-    svc.cooldownMs      = await store.getBlinkCooldownMs();
-    svc.doubleWindowMs  = await store.getBlinkDoubleWindowMs();
-
-    final started = await svc.start(
-      onSingleBlink: _blinkNext,
-      onDoubleBlink: _blinkPrev,
+    final started = await EyeBlinkService.instance.start(
+      onNext: _blinkNext,
+      onPrev: _blinkPrev,
+      // Optional: the reel pauses while nobody is looking at the phone.
+      onFaceLost: prefs.pauseOnLookAway ? _onLookAway : null,
+      onFaceBack: prefs.pauseOnLookAway ? _onLookBack : null,
+      prefs: prefs,
+      owner: this,
     );
     if (mounted) setState(() => _blinkEnabled = started);
+  }
+
+  void _onLookAway() {
+    final c = _currentController;
+    if (!mounted || c == null || !c.value.isPlaying) return;
+    _pausedByLookAway = true;
+    c.pause();
+  }
+
+  void _onLookBack() {
+    if (!mounted || !_pausedByLookAway) return;
+    _pausedByLookAway = false;
+    _currentController?.play();
   }
 
   void _blinkNext() {
@@ -223,7 +237,6 @@ class _ReelsScreenState extends State<ReelsScreen>
     }
   }
 
-
   static const _kForYouCacheKey = 'cached_reels_for_you';
 
   Future<void> _loadCachedReels() async {
@@ -233,7 +246,10 @@ class _ReelsScreenState extends State<ReelsScreen>
       if (raw == null || !mounted) return;
       final list = jsonDecode(raw) as List<dynamic>;
       if (list.isNotEmpty && mounted) {
-        setState(() { _forYouReels = list; _isLoading = false; });
+        setState(() {
+          _forYouReels = list;
+          _isLoading = false;
+        });
       }
     } catch (_) {}
   }
@@ -255,7 +271,8 @@ class _ReelsScreenState extends State<ReelsScreen>
       setState(() {
         _forYouReels = reels;
         for (final r in reels) {
-          final isFollowing = r['is_following'] == true ||
+          final isFollowing =
+              r['is_following'] == true ||
               r['is_following'] == 1 ||
               r['is_following'] == '1';
           if (isFollowing) {
@@ -282,7 +299,9 @@ class _ReelsScreenState extends State<ReelsScreen>
 
     for (final r in reels) {
       final thumbUrl = (r['thumbnail_url'] ?? '').toString().trim();
-      final videoUrl = (r['file_url'] ?? r['video_url'] ?? '').toString().trim();
+      final videoUrl = (r['file_url'] ?? r['video_url'] ?? '')
+          .toString()
+          .trim();
 
       if (thumbUrl.isNotEmpty && thumbUrl.startsWith('http')) {
         // Network thumbnail — push into Flutter's ImageCache so it's ready
@@ -384,7 +403,7 @@ class _ReelsScreenState extends State<ReelsScreen>
 
   void _handlePageChanged(int index) {
     if (index == _currentIndex) return;
-    FeedbackFx.play(Fx.swipe);
+    // The "tot" sound plays from SwipeFeel once the page has settled.
 
     // Flush watch-time for the reel we're leaving
     _flushWatchTime(_currentIndex);
@@ -405,7 +424,11 @@ class _ReelsScreenState extends State<ReelsScreen>
   void _prefetchUpcomingVideos() {
     final reels = _activeReels;
     final urls = <String>[];
-    for (var i = _currentIndex + 1; i <= _currentIndex + 3 && i < reels.length; i++) {
+    for (
+      var i = _currentIndex + 1;
+      i <= _currentIndex + 3 && i < reels.length;
+      i++
+    ) {
       final r = reels[i];
       final u = (r['file_url'] ?? r['video_url'] ?? '').toString().trim();
       if (u.startsWith('http')) urls.add(u);
@@ -440,7 +463,7 @@ class _ReelsScreenState extends State<ReelsScreen>
   }
 
   void _handleBack() {
-    EyeBlinkService.instance.stop();
+    EyeBlinkService.instance.stop(owner: this);
     _disposeCurrentControllerCache();
     if (Navigator.canPop(context)) {
       Navigator.pop(context);
@@ -464,7 +487,10 @@ class _ReelsScreenState extends State<ReelsScreen>
     _watchLastMs = 0;
     _watchLoops = 0;
     _watchTimer?.cancel();
-    _watchTimer = Timer.periodic(const Duration(milliseconds: 500), (_) => _sampleWatch());
+    _watchTimer = Timer.periodic(
+      const Duration(milliseconds: 500),
+      (_) => _sampleWatch(),
+    );
     _tracker.recordImpression(reel);
     if (_currentIndex >= _activeReels.length - 3) _loadMoreReels();
   }
@@ -496,7 +522,9 @@ class _ReelsScreenState extends State<ReelsScreen>
     final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
     final watchPct = _watchLoops > 0
         ? 100
-        : (_watchDurMs > 0 ? (_watchMaxMs * 100 ~/ _watchDurMs).clamp(0, 100) : 0);
+        : (_watchDurMs > 0
+              ? (_watchMaxMs * 100 ~/ _watchDurMs).clamp(0, 100)
+              : 0);
     final skipped = spentMs < 2000;
     if (postId.isNotEmpty) {
       AnalyticsService.instance.trackImpression(
@@ -518,17 +546,24 @@ class _ReelsScreenState extends State<ReelsScreen>
 
   // For You: fetch the next ranked page when 3 reels from the end.
   Future<void> _loadMoreReels() async {
-    if (!_isForYou || _loadingMore || _noMoreReels || _forYouReels.isEmpty) return;
+    if (!_isForYou || _loadingMore || _noMoreReels || _forYouReels.isEmpty)
+      return;
     _loadingMore = true;
     try {
       final have = {
-        for (final r in _forYouReels) (r['id'] ?? r['post_id'] ?? '').toString(),
+        for (final r in _forYouReels)
+          (r['id'] ?? r['post_id'] ?? '').toString(),
         ..._shownReelIds,
       }..remove('');
-      final more = await _apiService.getReels(type: 'trending', excludeIds: have.toList());
+      final more = await _apiService.getReels(
+        type: 'trending',
+        excludeIds: have.toList(),
+      );
       if (!mounted) return;
       final fresh = more
-          .where((r) => !have.contains((r['id'] ?? r['post_id'] ?? '').toString()))
+          .where(
+            (r) => !have.contains((r['id'] ?? r['post_id'] ?? '').toString()),
+          )
           .toList();
       if (fresh.isEmpty) {
         _noMoreReels = true;
@@ -548,7 +583,6 @@ class _ReelsScreenState extends State<ReelsScreen>
     _disposeCurrentControllerCache();
     super.deactivate();
   }
-
 
   bool _isReelLiked(dynamic reel) {
     final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
@@ -578,7 +612,8 @@ class _ReelsScreenState extends State<ReelsScreen>
       if (alreadyLiked) {
         _likedReelIds.remove(postId);
         reel['is_liked'] = false;
-        final count = int.tryParse(
+        final count =
+            int.tryParse(
               (reel['likes_count'] ?? reel['likes'] ?? 0).toString(),
             ) ??
             0;
@@ -586,7 +621,8 @@ class _ReelsScreenState extends State<ReelsScreen>
       } else {
         _likedReelIds.add(postId);
         reel['is_liked'] = true;
-        final count = int.tryParse(
+        final count =
+            int.tryParse(
               (reel['likes_count'] ?? reel['likes'] ?? 0).toString(),
             ) ??
             0;
@@ -603,7 +639,8 @@ class _ReelsScreenState extends State<ReelsScreen>
       setState(() {
         // Parse liked field robustly â€” server may return bool, int, or string
         final rawLiked = result['liked'];
-        final serverLiked = rawLiked == true ||
+        final serverLiked =
+            rawLiked == true ||
             rawLiked == 1 ||
             rawLiked == '1' ||
             (rawLiked == null ? _isReelLiked(reel) : false);
@@ -696,8 +733,9 @@ class _ReelsScreenState extends State<ReelsScreen>
 
       if (!mounted) return;
 
-      final safeIndex =
-          updated.isEmpty ? 0 : _currentIndex.clamp(0, updated.length - 1);
+      final safeIndex = updated.isEmpty
+          ? 0
+          : _currentIndex.clamp(0, updated.length - 1);
 
       setState(() {
         if (_isForYou) {
@@ -718,7 +756,9 @@ class _ReelsScreenState extends State<ReelsScreen>
     HapticFeedback.mediumImpact();
     final isOwn = _isOwnReel(reel);
     final postId = (reel['id'] ?? reel['post_id'] ?? '').toString();
-    final videoUrl = (reel['file_url'] ?? reel['video_url'] ?? reel['image'] ?? '').toString();
+    final videoUrl =
+        (reel['file_url'] ?? reel['video_url'] ?? reel['image'] ?? '')
+            .toString();
 
     showModalBottomSheet(
       context: context,
@@ -734,7 +774,8 @@ class _ReelsScreenState extends State<ReelsScreen>
             children: [
               const SizedBox(height: 8),
               Container(
-                width: 40, height: 4,
+                width: 40,
+                height: 4,
                 decoration: BoxDecoration(
                   color: Colors.white24,
                   borderRadius: BorderRadius.circular(2),
@@ -750,16 +791,22 @@ class _ReelsScreenState extends State<ReelsScreen>
                 _showShareSheet(reel);
               }),
               if (!isOwn) ...[
-                _reelOptionTile(Icons.not_interested_rounded, 'Not Interested', () {
-                  Navigator.pop(context);
-                  if (postId.isNotEmpty) AnalyticsService.instance.trackNotInterested(postId);
-                  bool same(dynamic r) => '${r['id'] ?? r['post_id']}' == postId;
-                  setState(() {
-                    _forYouReels.removeWhere(same);
-                    _followingReels.removeWhere(same);
-                  });
-                  NeonToast.show(context, 'Hidden');
-                }),
+                _reelOptionTile(
+                  Icons.not_interested_rounded,
+                  'Not Interested',
+                  () {
+                    Navigator.pop(context);
+                    if (postId.isNotEmpty)
+                      AnalyticsService.instance.trackNotInterested(postId);
+                    bool same(dynamic r) =>
+                        '${r['id'] ?? r['post_id']}' == postId;
+                    setState(() {
+                      _forYouReels.removeWhere(same);
+                      _followingReels.removeWhere(same);
+                    });
+                    NeonToast.show(context, 'Hidden');
+                  },
+                ),
                 _reelOptionTile(Icons.flag_rounded, 'Report', () {
                   Navigator.pop(context);
                   _reportReel(postId);
@@ -783,10 +830,22 @@ class _ReelsScreenState extends State<ReelsScreen>
     );
   }
 
-  Widget _reelOptionTile(IconData icon, String label, VoidCallback onTap, {Color? color}) {
+  Widget _reelOptionTile(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    Color? color,
+  }) {
     return ListTile(
       leading: Icon(icon, color: color ?? Colors.white, size: 24),
-      title: Text(label, style: TextStyle(color: color ?? Colors.white, fontSize: 15, fontWeight: FontWeight.w600)),
+      title: Text(
+        label,
+        style: TextStyle(
+          color: color ?? Colors.white,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
       onTap: onTap,
     );
   }
@@ -796,8 +855,13 @@ class _ReelsScreenState extends State<ReelsScreen>
     try {
       NeonToast.show(context, 'Saving video...');
       final dir = await getTemporaryDirectory();
-      final path = '${dir.path}/reel_${DateTime.now().millisecondsSinceEpoch}.mp4';
-      await Dio().download(url, path, options: Options(receiveTimeout: const Duration(minutes: 2)));
+      final path =
+          '${dir.path}/reel_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      await Dio().download(
+        url,
+        path,
+        options: Options(receiveTimeout: const Duration(minutes: 2)),
+      );
       await Gal.putVideo(path);
       if (mounted) NeonToast.success(context, 'Saved to gallery');
     } catch (_) {
@@ -826,19 +890,31 @@ class _ReelsScreenState extends State<ReelsScreen>
       builder: (ctx) => AlertDialog(
         backgroundColor: const Color(0xFF1A1A1A),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-        title: const Text('Delete this reel?',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-        content: const Text('It will be removed from your profile and feeds.',
-            style: TextStyle(color: Colors.white70)),
+        title: const Text(
+          'Delete this reel?',
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        ),
+        content: const Text(
+          'It will be removed from your profile and feeds.',
+          style: TextStyle(color: Colors.white70),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white70),
+            ),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete',
-                style: TextStyle(color: Color(0xFFFF4D6D), fontWeight: FontWeight.w700)),
+            child: const Text(
+              'Delete',
+              style: TextStyle(
+                color: Color(0xFFFF4D6D),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -867,12 +943,13 @@ class _ReelsScreenState extends State<ReelsScreen>
     final postId = reel['id'] ?? reel['post_id'];
     if (postId == null) return;
     final reelUser = reel['user'] ?? {};
-    final reelUsername = (reel['author_username'] ??
-            reel['username'] ??
-            reelUser['username'] ??
-            reelUser['name'] ??
-            '')
-        .toString();
+    final reelUsername =
+        (reel['author_username'] ??
+                reel['username'] ??
+                reelUser['username'] ??
+                reelUser['name'] ??
+                '')
+            .toString();
 
     ShareBottomSheet.show(
       context: context,
@@ -887,22 +964,22 @@ class _ReelsScreenState extends State<ReelsScreen>
     if (postId.isEmpty) return;
 
     await CommentsSheet.show(
-          context,
-          postId: postId,
-          api: _apiService,
-          postOwnerId: (reel['user_id'] ?? reel['user']?['id'])?.toString(),
-          onCommentAdded: () {
-            if (mounted) {
-              setState(() {
-                final count = int.tryParse(
-                      (reel['comments_count'] ?? reel['comments'] ?? 0)
-                          .toString(),
-                    ) ??
-                    0;
-                reel['comments_count'] = count + 1;
-              });
-            }
-          },
+      context,
+      postId: postId,
+      api: _apiService,
+      postOwnerId: (reel['user_id'] ?? reel['user']?['id'])?.toString(),
+      onCommentAdded: () {
+        if (mounted) {
+          setState(() {
+            final count =
+                int.tryParse(
+                  (reel['comments_count'] ?? reel['comments'] ?? 0).toString(),
+                ) ??
+                0;
+            reel['comments_count'] = count + 1;
+          });
+        }
+      },
     );
   }
 
@@ -915,7 +992,7 @@ class _ReelsScreenState extends State<ReelsScreen>
   void dispose() {
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
-    EyeBlinkService.instance.stop();
+    EyeBlinkService.instance.stop(owner: this);
     _watchTimer?.cancel();
     _disposeCurrentControllerCache();
     _pageController.dispose();
@@ -996,10 +1073,12 @@ class _ReelsScreenState extends State<ReelsScreen>
                             height: 38,
                             constraints: const BoxConstraints(maxWidth: 240),
                             decoration: BoxDecoration(
-                              color: const Color(0xFF0D0B14).withValues(alpha: 0.72),
+                              color: const Color(0xFF0D0B14)
+                                  .withValues(alpha: 0.72),
                               borderRadius: BorderRadius.circular(36),
                               border: Border.all(
-                                color: const Color(0xFFFF295C).withValues(alpha: 0.18),
+                                color: const Color(0xFFFF295C)
+                                    .withValues(alpha: 0.18),
                                 width: 0.8,
                               ),
                             ),
@@ -1008,7 +1087,10 @@ class _ReelsScreenState extends State<ReelsScreen>
                               indicator: BoxDecoration(
                                 borderRadius: BorderRadius.circular(30),
                                 gradient: const LinearGradient(
-                                  colors: [Color(0xFFFF295C), Color(0xFFBF5AF2)],
+                                  colors: [
+                                    Color(0xFFFF295C),
+                                    Color(0xFFBF5AF2),
+                                  ],
                                 ),
                               ),
                               indicatorSize: TabBarIndicatorSize.tab,
@@ -1093,7 +1175,8 @@ class _ReelsScreenState extends State<ReelsScreen>
   //â”€â”€ Reels feed body (shared by Following & For You tabs) â”€â”€
   Widget _buildReelsFeed({required bool isForYou}) {
     final reels = isForYou ? _forYouReels : _followingReels;
-    final isActiveTab = (isForYou && _tabController.index == _kTabForYou) ||
+    final isActiveTab =
+        (isForYou && _tabController.index == _kTabForYou) ||
         (!isForYou && _tabController.index == _kTabFollowing);
 
     if (_isLoading && isActiveTab) {
@@ -1137,27 +1220,30 @@ class _ReelsScreenState extends State<ReelsScreen>
       return const SizedBox.shrink();
     }
 
-    return PageView.builder(
-          controller: _pageController,
-          scrollDirection: Axis.vertical,
-          allowImplicitScrolling: true,
-          onPageChanged: _handlePageChanged,
-          itemCount: reels.length,
-          itemBuilder: (context, index) {
-            final reel = reels[index];
-            final videoUrl =
-                reel['file_url'] ?? reel['video_url'] ?? reel['image'] ?? '';
+    return SwipeFeel(
+      axis: Axis.vertical,
+      child: PageView.builder(
+        controller: _pageController,
+        scrollDirection: Axis.vertical,
+        allowImplicitScrolling: true,
+        onPageChanged: _handlePageChanged,
+        itemCount: reels.length,
+        itemBuilder: (context, index) {
+          final reel = reels[index];
+          final videoUrl =
+              reel['file_url'] ?? reel['video_url'] ?? reel['image'] ?? '';
 
-            final user = reel['user'];
-            final bool isSubscribed = (user is Map &&
-                    ((user['has_plan'] ?? user['has_subscription']) == true)) ||
-                reel['has_plan'] == true ||
-                reel['has_subscription'] == true;
+          final user = reel['user'];
+          final bool isSubscribed =
+              (user is Map &&
+                  ((user['has_plan'] ?? user['has_subscription']) == true)) ||
+              reel['has_plan'] == true ||
+              reel['has_subscription'] == true;
 
-            return RepaintBoundary(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
+          return RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onHorizontalDragEnd: (details) {
@@ -1182,7 +1268,8 @@ class _ReelsScreenState extends State<ReelsScreen>
                     isActive: _currentIndex == index && isActiveTab,
                     preload: !isActiveTab
                         ? false
-                        : (index == _currentIndex + 1 || index == _currentIndex + 2),
+                        : (index == _currentIndex + 1 ||
+                              index == _currentIndex + 2),
                     onDoubleTapLike: () => _handleLike(
                       reel,
                       withSound: false,
@@ -1251,12 +1338,14 @@ class _ReelsScreenState extends State<ReelsScreen>
                           PostActionButton.like(
                             liked: _isReelLiked(reel),
                             count: PostActionButton.count(
-                                reel['likes_count'] ?? reel['likes']),
+                              reel['likes_count'] ?? reel['likes'],
+                            ),
                             onTap: () => _handleLike(reel),
                           ),
                           PostActionButton.comment(
                             count: PostActionButton.count(
-                                reel['comments_count'] ?? reel['comments']),
+                              reel['comments_count'] ?? reel['comments'],
+                            ),
                             onTap: () => _showCommentsOverlay(reel),
                           ),
                           PostActionButton.share(
@@ -1265,10 +1354,11 @@ class _ReelsScreenState extends State<ReelsScreen>
                           if (!_isOwnReel(reel))
                             PostActionButton.gift(
                               onTap: () {
-                                final uploaderId = (reel['user_id'] ??
-                                        reel['user']?['id'] ??
-                                        '')
-                                    .toString();
+                                final uploaderId =
+                                    (reel['user_id'] ??
+                                            reel['user']?['id'] ??
+                                            '')
+                                        .toString();
                                 final postId =
                                     (reel['id'] ?? reel['post_id'] ?? '')
                                         .toString();
@@ -1310,11 +1400,12 @@ class _ReelsScreenState extends State<ReelsScreen>
                     );
                   },
                 ),
-                ],
-              ),
-            );
-          },
-        );
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   // ── Live tab: list of live user cards ──
@@ -1390,8 +1481,10 @@ class _ReelsScreenState extends State<ReelsScreen>
             child: GestureDetector(
               onTap: _goLive,
               child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 14,
+                ),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
@@ -1479,26 +1572,31 @@ class _ReelsScreenState extends State<ReelsScreen>
     );
   }
 
-
-
   Widget _buildOwnerMeta(dynamic reel, bool isSubscribed) {
-    final rawUsername = (reel['author_name'] ??
-            reel['author_username'] ??
-            reel['user_name'] ??
-            reel['username'] ??
-            'User')
-        .toString();
-    final username = rawUsername.startsWith('@') ? rawUsername : '@$rawUsername';
+    final rawUsername =
+        (reel['author_name'] ??
+                reel['author_username'] ??
+                reel['user_name'] ??
+                reel['username'] ??
+                'User')
+            .toString();
+    final username = rawUsername.startsWith('@')
+        ? rawUsername
+        : '@$rawUsername';
     final user = reel['user'];
-    final rawAvatar = (reel['author_avatar'] ??
-            reel['user_avatar'] ??
-            user?['author_avatar'] ??
-            user?['avatar_url'] ??
-            user?['profile_pic'] ??
-            '')
-        .toString();
-    final avatar = normalizeMediaUrl(rawAvatar,
-        baseUrl: AppEnv.baseUrl, folder: 'profiles');
+    final rawAvatar =
+        (reel['author_avatar'] ??
+                reel['user_avatar'] ??
+                user?['author_avatar'] ??
+                user?['avatar_url'] ??
+                user?['profile_pic'] ??
+                '')
+            .toString();
+    final avatar = normalizeMediaUrl(
+      rawAvatar,
+      baseUrl: AppEnv.baseUrl,
+      folder: 'profiles',
+    );
     final rawCaption = (reel['caption'] ?? '').toString();
     final caption = rawCaption
         .replaceAll(RegExp(r'\s*#\w+'), '')
@@ -1511,13 +1609,22 @@ class _ReelsScreenState extends State<ReelsScreen>
     final soundName =
         (reel['sound_name'] ?? reel['audio_name'] ?? reel['music_name'] ?? '')
             .toString();
-    final soundAuthor =
-        (reel['sound_author_username'] ?? '').toString().trim();
+    final soundAuthor = (reel['sound_author_username'] ?? '').toString().trim();
     final posterName =
-        (reel['author_username'] ?? reel['user_name'] ?? reel['username'] ?? 'User')
+        (reel['author_username'] ??
+                reel['user_name'] ??
+                reel['username'] ??
+                'User')
             .toString();
-    final soundCredit =
-        soundName.isNotEmpty ? '$soundName  •  ${soundAuthor.isNotEmpty ? soundAuthor : posterName}' : '';
+    // "Original sound - ram" already names its creator; don't repeat it.
+    final creditName = soundAuthor.isNotEmpty ? soundAuthor : posterName;
+    final soundCredit = soundName.isEmpty
+        ? ''
+        : (soundName.toLowerCase().contains(creditName.toLowerCase())
+            ? soundName
+            : '$soundName  •  $creditName');
+    final fromTikTok =
+        (reel['source_platform'] ?? '').toString().toLowerCase() == 'tiktok';
 
     return Container(
       decoration: BoxDecoration(
@@ -1550,7 +1657,11 @@ class _ReelsScreenState extends State<ReelsScreen>
                 fontWeight: FontWeight.w500,
                 height: 1.45,
                 shadows: [
-                  Shadow(color: Colors.black87, blurRadius: 14, offset: Offset(0, 1)),
+                  Shadow(
+                    color: Colors.black87,
+                    blurRadius: 14,
+                    offset: Offset(0, 1),
+                  ),
                   Shadow(color: Colors.black54, blurRadius: 4),
                 ],
               ),
@@ -1558,6 +1669,34 @@ class _ReelsScreenState extends State<ReelsScreen>
               overflow: TextOverflow.ellipsis,
             ),
             const SizedBox(height: 11),
+          ],
+
+          // ── Source label: re-uploaded from TikTok ───────────────────
+          if (fromTikTok) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.35),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+              ),
+              child: const Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.north_east_rounded, color: Colors.white70, size: 12),
+                  SizedBox(width: 4),
+                  Text(
+                    'From TikTok',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
           ],
 
           // ── Sound strip ───────────────────────────────────────────────
@@ -1578,8 +1717,11 @@ class _ReelsScreenState extends State<ReelsScreen>
                         end: Alignment.bottomRight,
                       ),
                     ),
-                    child: const Icon(Icons.music_note_rounded,
-                        color: Colors.white, size: 12),
+                    child: const Icon(
+                      Icons.music_note_rounded,
+                      color: Colors.white,
+                      size: 12,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
@@ -1664,7 +1806,11 @@ class _ReelsScreenState extends State<ReelsScreen>
                       fontSize: 15.5,
                       letterSpacing: 0.15,
                       shadows: [
-                        Shadow(color: Colors.black87, blurRadius: 10, offset: Offset(0, 1)),
+                        Shadow(
+                          color: Colors.black87,
+                          blurRadius: 10,
+                          offset: Offset(0, 1),
+                        ),
                       ],
                     ),
                     maxLines: 1,
@@ -1701,8 +1847,9 @@ class _ReelsScreenState extends State<ReelsScreen>
         MaterialPageRoute(
           builder: (_) => VideoRecorderScreen(
             initialSoundName: soundName,
-            initialSoundUrl:
-                (soundUrl != null && soundUrl.startsWith('http')) ? soundUrl : null,
+            initialSoundUrl: (soundUrl != null && soundUrl.startsWith('http'))
+                ? soundUrl
+                : null,
             initialSoundId: soundId,
           ),
         ),
@@ -1744,13 +1891,13 @@ class _ReelsScreenState extends State<ReelsScreen>
           // Mutual follow reads "Friends", same as the home feed.
           following
               ? ((reel is Map &&
-                      (reel['follows_me'] == 1 || reel['follows_me'] == true))
-                  ? 'Friends'
-                  : 'Following')
+                        (reel['follows_me'] == 1 || reel['follows_me'] == true))
+                    ? 'Friends'
+                    : 'Following')
               : ((reel is Map &&
-                      (reel['follows_me'] == 1 || reel['follows_me'] == true))
-                  ? 'Follow back'
-                  : 'Follow'),
+                        (reel['follows_me'] == 1 || reel['follows_me'] == true))
+                    ? 'Follow back'
+                    : 'Follow'),
           style: TextStyle(
             color: following
                 ? Colors.white.withValues(alpha: 0.90)
@@ -1791,15 +1938,19 @@ class _ReelsScreenState extends State<ReelsScreen>
   /// TikTok-style rotating disc showing owner avatar with music note overlay
   Widget _buildSoundDisc(dynamic reel) {
     final user = reel['user'];
-    final rawAvatar = (reel['author_avatar'] ??
-            reel['user_avatar'] ??
-            user?['author_avatar'] ??
-            user?['avatar_url'] ??
-            user?['profile_pic'] ??
-            '')
-        .toString();
-    final avatar = normalizeMediaUrl(rawAvatar,
-        baseUrl: AppEnv.baseUrl, folder: 'profiles');
+    final rawAvatar =
+        (reel['author_avatar'] ??
+                reel['user_avatar'] ??
+                user?['author_avatar'] ??
+                user?['avatar_url'] ??
+                user?['profile_pic'] ??
+                '')
+            .toString();
+    final avatar = normalizeMediaUrl(
+      rawAvatar,
+      baseUrl: AppEnv.baseUrl,
+      folder: 'profiles',
+    );
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: const BoxDecoration(
@@ -1817,45 +1968,49 @@ class _ReelsScreenState extends State<ReelsScreen>
           color: Color(0xFF1A1A1A),
         ),
         child: Stack(
-        alignment: Alignment.center,
-        children: [
-          avatar.isNotEmpty
-              ? CircleAvatar(
-                  radius: 12,
-                  backgroundImage: CachedNetworkImageProvider(avatar),
-                )
-              : const CircleAvatar(
-                  radius: 12,
-                  backgroundColor: Color(0xFF7C3AED),
-                  child: Icon(Icons.music_note, color: Colors.white, size: 14),
-                ),
-          // Music note overlay badge
-          Positioned(
-            bottom: -2,
-            right: -2,
-            child: Container(
-              width: 13,
-              height: 13,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFFD946EF).withValues(alpha: 0.6),
-                    blurRadius: 6,
+          alignment: Alignment.center,
+          children: [
+            avatar.isNotEmpty
+                ? CircleAvatar(
+                    radius: 12,
+                    backgroundImage: CachedNetworkImageProvider(avatar),
+                  )
+                : const CircleAvatar(
+                    radius: 12,
+                    backgroundColor: Color(0xFF7C3AED),
+                    child: Icon(
+                      Icons.music_note,
+                      color: Colors.white,
+                      size: 14,
+                    ),
                   ),
-                ],
-              ),
-              child: const Icon(
-                Icons.music_note,
-                color: Colors.white,
-                size: 8,
+            // Music note overlay badge
+            Positioned(
+              bottom: -2,
+              right: -2,
+              child: Container(
+                width: 13,
+                height: 13,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFFD946EF).withValues(alpha: 0.6),
+                      blurRadius: 6,
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.music_note,
+                  color: Colors.white,
+                  size: 8,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
         ),
       ),
     );
@@ -1883,15 +2038,21 @@ class _LiveUserCardState extends State<_LiveUserCard>
   void initState() {
     super.initState();
     _pulseCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 900))
-      ..repeat(reverse: true);
+      vsync: this,
+      duration: const Duration(milliseconds: 900),
+    )..repeat(reverse: true);
     _glowCtrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1800))
-      ..repeat(reverse: true);
-    _pulseScale = Tween<double>(begin: 1.0, end: 1.15)
-        .animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
-    _glowRadius = Tween<double>(begin: 6.0, end: 24.0)
-        .animate(CurvedAnimation(parent: _glowCtrl, curve: Curves.easeInOut));
+      vsync: this,
+      duration: const Duration(milliseconds: 1800),
+    )..repeat(reverse: true);
+    _pulseScale = Tween<double>(
+      begin: 1.0,
+      end: 1.15,
+    ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
+    _glowRadius = Tween<double>(
+      begin: 6.0,
+      end: 24.0,
+    ).animate(CurvedAnimation(parent: _glowCtrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -1925,21 +2086,26 @@ class _LiveUserCardState extends State<_LiveUserCard>
           children: [
             // Blurred background
             if (hasAvatar)
-              Stack(fit: StackFit.expand, children: [
-                CachedNetworkImage(
-                  imageUrl: avatar,
-                  fit: BoxFit.cover,
-                  memCacheWidth: 400,
-                  placeholder: (_, __) =>
-                      Container(color: const Color(0xFF0D0D1A)),
-                  errorWidget: (_, __, ___) =>
-                      Container(color: const Color(0xFF0D0D1A)),
-                ),
-                BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: Container(color: Colors.black.withValues(alpha: 0.5)),
-                ),
-              ])
+              Stack(
+                fit: StackFit.expand,
+                children: [
+                  CachedNetworkImage(
+                    imageUrl: avatar,
+                    fit: BoxFit.cover,
+                    memCacheWidth: 400,
+                    placeholder: (_, __) =>
+                        Container(color: const Color(0xFF0D0D1A)),
+                    errorWidget: (_, __, ___) =>
+                        Container(color: const Color(0xFF0D0D1A)),
+                  ),
+                  BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                    child: Container(
+                      color: Colors.black.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
+              )
             else
               Container(
                 decoration: const BoxDecoration(
@@ -1966,10 +2132,7 @@ class _LiveUserCardState extends State<_LiveUserCard>
                   gradient: LinearGradient(
                     begin: Alignment.bottomCenter,
                     end: Alignment.topCenter,
-                    colors: [
-                      Colors.black,
-                      Colors.black.withValues(alpha: 0),
-                    ],
+                    colors: [Colors.black, Colors.black.withValues(alpha: 0)],
                   ),
                 ),
               ),
@@ -1984,16 +2147,19 @@ class _LiveUserCardState extends State<_LiveUserCard>
                 child: ScaleTransition(
                   scale: _pulseScale,
                   child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 7,
+                    ),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                          colors: [Color(0xFFFF007F), Color(0xFFD946EF)]),
+                        colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                      ),
                       borderRadius: BorderRadius.circular(24),
                       boxShadow: [
                         BoxShadow(
-                          color:
-                              const Color(0xFFFF007F).withValues(alpha: 0.65),
+                          color: const Color(0xFFFF007F)
+                              .withValues(alpha: 0.65),
                           blurRadius: 22,
                           spreadRadius: 3,
                         ),
@@ -2004,13 +2170,15 @@ class _LiveUserCardState extends State<_LiveUserCard>
                       children: [
                         Icon(Icons.circle, color: Colors.white, size: 9),
                         SizedBox(width: 6),
-                        Text('LIVE',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 14,
-                              letterSpacing: 2.5,
-                            )),
+                        Text(
+                          'LIVE',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 14,
+                            letterSpacing: 2.5,
+                          ),
+                        ),
                       ],
                     ),
                   ),
@@ -2027,13 +2195,15 @@ class _LiveUserCardState extends State<_LiveUserCard>
                   height: 134,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: const SweepGradient(colors: [
-                      Color(0xFFFF007F),
-                      Color(0xFFD946EF),
-                      Color(0xFF3B82F6),
-                      Color(0xFF8B5CF6),
-                      Color(0xFFFF007F),
-                    ]),
+                    gradient: const SweepGradient(
+                      colors: [
+                        Color(0xFFFF007F),
+                        Color(0xFFD946EF),
+                        Color(0xFF3B82F6),
+                        Color(0xFF8B5CF6),
+                        Color(0xFFFF007F),
+                      ],
+                    ),
                     boxShadow: [
                       BoxShadow(
                         color: const Color(0xFFFF007F).withValues(alpha: 0.6),
@@ -2051,7 +2221,9 @@ class _LiveUserCardState extends State<_LiveUserCard>
                     padding: const EdgeInsets.all(3.5),
                     child: Container(
                       decoration: const BoxDecoration(
-                          shape: BoxShape.circle, color: Colors.black),
+                        shape: BoxShape.circle,
+                        color: Colors.black,
+                      ),
                       child: CircleAvatar(
                         backgroundColor: const Color(0xFF2D1B69),
                         backgroundImage: hasAvatar
@@ -2061,9 +2233,10 @@ class _LiveUserCardState extends State<_LiveUserCard>
                             ? Text(
                                 name.isNotEmpty ? name[0].toUpperCase() : '?',
                                 style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 38,
-                                    fontWeight: FontWeight.bold),
+                                  color: Colors.white,
+                                  fontSize: 38,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               )
                             : null,
                       ),
@@ -2096,12 +2269,19 @@ class _LiveUserCardState extends State<_LiveUserCard>
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.remove_red_eye_outlined,
-                          color: Colors.white60, size: 15),
+                      const Icon(
+                        Icons.remove_red_eye_outlined,
+                        color: Colors.white60,
+                        size: 15,
+                      ),
                       const SizedBox(width: 5),
-                      Text('${_fmt(viewers)} watching',
-                          style: const TextStyle(
-                              color: Colors.white60, fontSize: 13)),
+                      Text(
+                        '${_fmt(viewers)} watching',
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 13,
+                        ),
+                      ),
                     ],
                   ),
                 ],
@@ -2116,7 +2296,8 @@ class _LiveUserCardState extends State<_LiveUserCard>
               child: Container(
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                      colors: [Color(0xFFFF007F), Color(0xFFD946EF)]),
+                    colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                  ),
                   borderRadius: BorderRadius.circular(32),
                   boxShadow: [
                     BoxShadow(
@@ -2131,16 +2312,21 @@ class _LiveUserCardState extends State<_LiveUserCard>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(Icons.play_arrow_rounded,
-                          color: Colors.white, size: 24),
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
                       SizedBox(width: 6),
-                      Text('JOIN LIVE',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 16,
-                            letterSpacing: 1.8,
-                          )),
+                      Text(
+                        'JOIN LIVE',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: 16,
+                          letterSpacing: 1.8,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -2182,7 +2368,9 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
   int get _soundId => int.tryParse('${widget.reel['sound_id'] ?? ''}') ?? 0;
 
   String get _creatorName {
-    final soundAuthor = (widget.reel['sound_author_username'] ?? '').toString().trim();
+    final soundAuthor = (widget.reel['sound_author_username'] ?? '')
+        .toString()
+        .trim();
     if (soundAuthor.isNotEmpty) return soundAuthor;
     return (widget.reel['author_username'] ??
             widget.reel['author_name'] ??
@@ -2206,10 +2394,10 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
   }
 
   String get _creatorAvatar => normalizeMediaUrl(
-        _creatorAvatarRaw,
-        baseUrl: AppEnv.baseUrl,
-        folder: 'profiles',
-      );
+    _creatorAvatarRaw,
+    baseUrl: AppEnv.baseUrl,
+    folder: 'profiles',
+  );
 
   String get _thumbnail {
     final raw = (widget.reel['thumbnail_url'] ?? '').toString().trim();
@@ -2222,9 +2410,10 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
   @override
   void initState() {
     super.initState();
-    _discCtrl =
-        AnimationController(vsync: this, duration: const Duration(seconds: 6))
-          ..repeat();
+    _discCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..repeat();
     _fetchSoundReels();
   }
 
@@ -2283,12 +2472,17 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
 
   void _loadSoundThumbs(List<dynamic> reels) {
     for (final r in reels) {
-      final videoUrl = (r['file_url'] ?? r['video_url'] ?? '').toString().trim();
+      final videoUrl = (r['file_url'] ?? r['video_url'] ?? '')
+          .toString()
+          .trim();
       if (videoUrl.isEmpty) continue;
       if (_thumbCache.containsKey(videoUrl)) continue;
-      ThumbnailCache.instance.fetch(videoUrl).then((bytes) {
-        if (mounted) setState(() => _thumbCache[videoUrl] = bytes);
-      }).catchError((_) {});
+      ThumbnailCache.instance
+          .fetch(videoUrl)
+          .then((bytes) {
+            if (mounted) setState(() => _thumbCache[videoUrl] = bytes);
+          })
+          .catchError((_) {});
     }
   }
 
@@ -2390,10 +2584,11 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                           : () async {
                               setSheetState(() => isSubmitting = true);
                               try {
-                                final postId = (widget.reel['id'] ??
-                                        widget.reel['post_id'] ??
-                                        '')
-                                    .toString();
+                                final postId =
+                                    (widget.reel['id'] ??
+                                            widget.reel['post_id'] ??
+                                            '')
+                                        .toString();
                                 if (postId.isEmpty) {
                                   throw Exception('Invalid reel');
                                 }
@@ -2452,38 +2647,43 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
         backgroundColor: const Color(0xFF1A1A1A),
         onRefresh: _fetchSoundReels,
         child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverToBoxAdapter(child: _buildHeader()),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(
-                '${_soundReels.length} Reels',
-                style: const TextStyle(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(child: _buildHeader()),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  '${_soundReels.length} Reels',
+                  style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 14,
-                    fontWeight: FontWeight.w600),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
             ),
-          ),
-          if (_isLoading)
-            const SliverFillRemaining(
-              child: Center(
-                  child: CircularProgressIndicator(color: Color(0xFFFF007F))),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
-              sliver: SliverGrid(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
+            if (_isLoading)
+              const SliverFillRemaining(
+                child: Center(
+                  child: CircularProgressIndicator(color: Color(0xFFFF007F)),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 24),
+                sliver: SliverGrid(
+                  delegate: SliverChildBuilderDelegate((context, index) {
                     final r = _soundReels[index];
-                    final rawThumb = (r['thumbnail_url'] ?? '').toString().trim();
+                    final rawThumb = (r['thumbnail_url'] ?? '')
+                        .toString()
+                        .trim();
                     final networkThumb = rawThumb.isNotEmpty
                         ? normalizeMediaUrl(rawThumb, baseUrl: AppEnv.baseUrl)
                         : '';
-                    final videoUrl = (r['file_url'] ?? r['video_url'] ?? '').toString().trim();
+                    final videoUrl = (r['file_url'] ?? r['video_url'] ?? '')
+                        .toString()
+                        .trim();
                     final cachedThumb = _thumbCache[videoUrl];
 
                     Widget thumbWidget;
@@ -2497,7 +2697,10 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                             : _buildGridPlaceholder(r),
                       );
                     } else if (cachedThumb != null) {
-                      thumbWidget = Image.memory(cachedThumb, fit: BoxFit.cover);
+                      thumbWidget = Image.memory(
+                        cachedThumb,
+                        fit: BoxFit.cover,
+                      );
                     } else {
                       thumbWidget = _buildGridPlaceholder(r);
                     }
@@ -2521,18 +2724,16 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                         ),
                       ),
                     );
-                  },
-                  childCount: _soundReels.length,
-                ),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  childAspectRatio: 0.6,
-                  crossAxisSpacing: 6,
-                  mainAxisSpacing: 6,
+                  }, childCount: _soundReels.length),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 0.6,
+                    crossAxisSpacing: 6,
+                    mainAxisSpacing: 6,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
         ),
       ),
     );
@@ -2545,7 +2746,8 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
     var url = (widget.reel['sound_url'] ?? '').toString();
 
     if (id <= 0 || !url.startsWith('http')) {
-      final postId = (widget.reel['id'] ?? widget.reel['post_id'] ?? '').toString();
+      final postId = (widget.reel['id'] ?? widget.reel['post_id'] ?? '')
+          .toString();
       if (postId.isEmpty) return;
       setState(() => _resolvingSound = true);
       final sound = await ApiService().extractSoundFromPost(postId);
@@ -2593,8 +2795,11 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                   color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(Icons.arrow_back_ios_new,
-                    color: Colors.white, size: 18),
+                child: const Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.white,
+                  size: 18,
+                ),
               ),
             ),
           ),
@@ -2608,13 +2813,15 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
               height: 118,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const SweepGradient(colors: [
-                  Color(0xFFFF007F),
-                  Color(0xFFD946EF),
-                  Color(0xFF3B82F6),
-                  Color(0xFF8B5CF6),
-                  Color(0xFFFF007F),
-                ]),
+                gradient: const SweepGradient(
+                  colors: [
+                    Color(0xFFFF007F),
+                    Color(0xFFD946EF),
+                    Color(0xFF3B82F6),
+                    Color(0xFF8B5CF6),
+                    Color(0xFFFF007F),
+                  ],
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: const Color(0xFFFF007F).withValues(alpha: 0.5),
@@ -2627,7 +2834,9 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                 padding: const EdgeInsets.all(3),
                 child: Container(
                   decoration: const BoxDecoration(
-                      shape: BoxShape.circle, color: Color(0xFF0A0A0A)),
+                    shape: BoxShape.circle,
+                    color: Color(0xFF0A0A0A),
+                  ),
                   child: ClipOval(
                     child: Stack(
                       fit: StackFit.expand,
@@ -2641,21 +2850,24 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                         else
                           Container(
                             decoration: const BoxDecoration(
-                              gradient: RadialGradient(colors: [
-                                Color(0xFF2D1B69),
-                                Color(0xFF0A0A0A),
-                              ]),
+                              gradient: RadialGradient(
+                                colors: [Color(0xFF2D1B69), Color(0xFF0A0A0A)],
+                              ),
                             ),
-                            child: const Icon(Icons.music_note,
-                                color: Color(0xFFFF007F), size: 38),
+                            child: const Icon(
+                              Icons.music_note,
+                              color: Color(0xFFFF007F),
+                              size: 38,
+                            ),
                           ),
                         Center(
                           child: Container(
                             width: 22,
                             height: 22,
                             decoration: const BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: Color(0xFF0A0A0A)),
+                              shape: BoxShape.circle,
+                              color: Color(0xFF0A0A0A),
+                            ),
                           ),
                         ),
                       ],
@@ -2672,7 +2884,10 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
             _soundName,
             textAlign: TextAlign.center,
             style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.w800, fontSize: 18),
+              color: Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
+            ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -2693,8 +2908,10 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                         _creatorName.isNotEmpty
                             ? _creatorName[0].toUpperCase()
                             : '?',
-                        style:
-                            const TextStyle(color: Colors.white, fontSize: 12),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                        ),
                       )
                     : null,
               ),
@@ -2702,13 +2919,18 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Original audio',
-                      style: TextStyle(color: Colors.white54, fontSize: 11)),
-                  Text('@$_creatorName',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 13)),
+                  const Text(
+                    'Original audio',
+                    style: TextStyle(color: Colors.white54, fontSize: 11),
+                  ),
+                  Text(
+                    '@$_creatorName',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
                 ],
               ),
             ],
@@ -2752,7 +2974,8 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
               padding: const EdgeInsets.symmetric(vertical: 15),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                    colors: [Color(0xFFFF007F), Color(0xFFD946EF)]),
+                  colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                ),
                 borderRadius: BorderRadius.circular(32),
                 boxShadow: [
                   BoxShadow(
@@ -2768,22 +2991,26 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
                         width: 20,
                         height: 20,
                         child: CircularProgressIndicator(
-                            strokeWidth: 2.2, color: Colors.white),
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
                       ),
                     )
                   : const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.music_note, color: Colors.white, size: 18),
-                  SizedBox(width: 8),
-                  Text('Use This Sound',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                      )),
-                ],
-              ),
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.music_note, color: Colors.white, size: 18),
+                        SizedBox(width: 8),
+                        Text(
+                          'Use This Sound',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
             ),
           ),
         ],
@@ -2802,15 +3029,21 @@ class _SoundDetailsScreenState extends State<_SoundDetailsScreen>
       ),
       child: Center(
         child: Container(
-          width: 36, height: 36,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Colors.white.withValues(alpha: 0.07),
             border: Border.all(
-                color: Colors.white.withValues(alpha: 0.15), width: 1),
+              color: Colors.white.withValues(alpha: 0.15),
+              width: 1,
+            ),
           ),
-          child: const Icon(Icons.play_arrow_rounded,
-              color: Colors.white54, size: 22),
+          child: const Icon(
+            Icons.play_arrow_rounded,
+            color: Colors.white54,
+            size: 22,
+          ),
         ),
       ),
     );
@@ -2836,9 +3069,10 @@ class _BlinkIndicatorState extends State<_BlinkIndicator>
       vsync: this,
       duration: const Duration(milliseconds: 1400),
     )..repeat(reverse: true);
-    _opacity = Tween<double>(begin: 0.55, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _opacity = Tween<double>(
+      begin: 0.55,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -2864,11 +3098,19 @@ class _BlinkIndicatorState extends State<_BlinkIndicator>
         child: const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.remove_red_eye_outlined, color: Color(0xFFD946EF), size: 14),
+            Icon(
+              Icons.remove_red_eye_outlined,
+              color: Color(0xFFD946EF),
+              size: 14,
+            ),
             SizedBox(width: 5),
             Text(
               'Blink to scroll',
-              style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ],
         ),

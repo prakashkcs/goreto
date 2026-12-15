@@ -1,4 +1,4 @@
-import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/widgets/swipe_feel.dart';
 import 'package:love_vibe_pro/screens/home_screen.dart';
 import 'dart:async';
 import 'package:love_vibe_pro/services/nickname_store.dart';
@@ -39,7 +39,6 @@ class _ChatListScreenState extends State<ChatListScreen> {
   final FocusNode _searchFocus = FocusNode();
   Timer? _pollTimer;
   bool _leavingToProfile = false;
-  bool _tabFxBound = false;
   StreamSubscription<dynamic>? _newMsgSub;
   StreamSubscription<dynamic>? _statusSub;
   StreamSubscription<dynamic>? _typingSub;
@@ -319,19 +318,10 @@ class _ChatListScreenState extends State<ChatListScreen> {
                 _buildTabs(),
                 Expanded(
                   // Swiping past Groups (the last tab) carries on to the
-                  // Profile tab, like the rest of the bottom tabs.
+                  // Profile tab, and swiping back past Direct (the first
+                  // tab) carries on to the Matches tab, like the rest of
+                  // the bottom tabs.
                   child: Builder(builder: (tabCtx) {
-                    final tabs = DefaultTabController.maybeOf(tabCtx);
-                    if (tabs != null && !_tabFxBound) {
-                      _tabFxBound = true;
-                      var last = tabs.index;
-                      tabs.addListener(() {
-                        if (tabs.index != last) {
-                          last = tabs.index;
-                          FeedbackFx.play(Fx.swipe);
-                        }
-                      });
-                    }
                     return NotificationListener<OverscrollNotification>(
                       onNotification: (n) {
                         final ctrl = DefaultTabController.maybeOf(tabCtx);
@@ -344,16 +334,33 @@ class _ChatListScreenState extends State<ChatListScreen> {
                           HomeScreen.switchToProfileTab?.call();
                           Future.delayed(const Duration(milliseconds: 600),
                               () => _leavingToProfile = false);
+                        } else if (n.metrics.axis == Axis.horizontal &&
+                            ctrl != null &&
+                            ctrl.index == 0 &&
+                            n.overscroll < -6 &&
+                            !_leavingToProfile) {
+                          _leavingToProfile = true;
+                          HomeScreen.switchToMatchTab?.call();
+                          Future.delayed(const Duration(milliseconds: 600),
+                              () => _leavingToProfile = false);
                         }
                         return false;
                       },
-                      child: TabBarView(
-                        children: [
-                          _isLoading
-                              ? const Center(child: CircularProgressIndicator(color: _pink, strokeWidth: 2.4))
-                              : _buildDirectTab(),
-                          const GroupChatListTab(),
-                        ],
+                      // Light vibration while dragging, "tot" once the
+                      // page has settled.
+                      child: SwipeFeel(
+                        child: TabBarView(
+                          // Clamping (not iOS bounce) so the edges report an
+                          // overscroll and the swipe can carry on to the
+                          // neighbouring bottom tab on iOS too.
+                          physics: const ClampingScrollPhysics(),
+                          children: [
+                            _isLoading
+                                ? const Center(child: CircularProgressIndicator(color: _pink, strokeWidth: 2.4))
+                                : _buildDirectTab(),
+                            const GroupChatListTab(),
+                          ],
+                        ),
                       ),
                     );
                   }),

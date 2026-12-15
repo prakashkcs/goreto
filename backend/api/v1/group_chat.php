@@ -2,6 +2,7 @@
 header('Content-Type: application/json; charset=utf-8');
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/nsfw_guard.php';
 
 // Bump this when the schema below changes. Migrations then run once per
 // version instead of firing ~15 ALTER TABLE statements on every request
@@ -481,6 +482,7 @@ try {
         $joinApproval = to_bool($input['join_approval'] ?? 0) ? 1 : 0;
 
         $avatarPath = isset($_FILES['avatar']) ? save_group_avatar($_FILES['avatar']) : null;
+        if ($avatarPath) nsfw_guard_check($pdo, $userId, __DIR__ . $avatarPath, 'group_photo');
 
         $pdo->beginTransaction();
         $st = $pdo->prepare("INSERT INTO chat_groups (name, username, bio, created_by, join_fee, monthly_fee, is_private, join_approval, avatar) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -851,6 +853,7 @@ try {
             }
             $saved = save_group_avatar($_FILES['avatar']);
             if (!$saved) out_json(400, ['status' => 'error', 'message' => 'Could not process that image']);
+            nsfw_guard_check($pdo, $userId, __DIR__ . $saved, 'group_photo');
             $updates[] = "avatar = ?";
             $params[] = $saved;
         }

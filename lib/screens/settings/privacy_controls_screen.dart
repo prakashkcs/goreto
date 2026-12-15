@@ -1,3 +1,4 @@
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
@@ -460,6 +461,8 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
       _buildSectionHeader('Communication', Icons.chat_bubble_outline),
       // Whether someone searching for a random call may ring this phone.
       // The call still only connects after both people accept (App Store 1.2).
+      // Hidden where random calls are switched off (iPhone during review).
+      if (AppFlags.randomCallAvailable) ...[
       tog('privacy_direct_random_call',
           'Random video calls can ring me',
           'ON — when someone looks for a random video call, your phone may ring. You decide to accept or decline.',
@@ -471,6 +474,7 @@ class _PrivacyControlsScreenState extends State<PrivacyControlsScreen> {
           Icons.badge_outlined, const Color(0xFF8B5CF6),
           _privacyAllowDirectCall, false,
           (r) => _cacheDirectCallPref(r)),
+      ],
       // Inverted toggle: "friends only" ON == privacy_allow_unknown_inbox OFF.
       _buildToggle(
         icon: Icons.group_outlined,

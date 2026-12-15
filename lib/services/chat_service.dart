@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:love_vibe_pro/services/device_identity.dart';
 import 'package:love_vibe_pro/models/message.dart';
 import 'package:love_vibe_pro/utils/date_util.dart';
 import 'package:dio/dio.dart';
@@ -129,6 +130,7 @@ class ChatService {
           final sig = Hmac(sha256, utf8.encode(appSecret))
               .convert(utf8.encode(base))
               .toString();
+          options.headers.addAll(DeviceIdentity.headers);
           options.headers['X-App-ID'] = appId;
           options.headers['X-App-Timestamp'] = ts;
           options.headers['X-App-Signature'] = sig;

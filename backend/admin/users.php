@@ -1,6 +1,9 @@
 <?php
 require_once __DIR__ . '/_core.php';
 require_once __DIR__ . '/_cascade.php';
+require_once __DIR__ . '/_moderation.php';
+require_once __DIR__ . '/../api/v1/abuse_guard.php';
+try { guard_tables($pdo); } catch (Throwable $_) {}
 admin_require_login();
 
 $pageTitle = 'Users';
@@ -46,13 +49,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   $id = (int) ($_POST['user_id'] ?? 0);
 
   if ($id > 0 && $action === 'ban') {
-    $reason = trim($_POST['ban_reason'] ?? '') ?: 'Violation of app rules';
-    $pdo->prepare("UPDATE users SET is_banned=1, ban_reason=?, banned_at=NOW() WHERE id=?")->execute([$reason, $id]);
-    try {
-      send_notif($pdo, $id, 'system', 'Account Suspended', 'Your account has been suspended. Reason: ' . $reason);
-    } catch (Throwable $_) {
-    }
-    header("Location: users.php?edit=$id");
+    // Signs them out, ends any live stream and notifies them with the reason.
+    $reason = mod_reason_from_post($_POST, 'Violation of the community guidelines');
+    $sent = mod_ban_user($pdo, $id, $reason);
+    $msg = 'Account banned (' . $reason . ')' . ($sent ? ' · user notified' : ' · notification could not be sent');
+    header('Location: ' . (($_POST['back'] ?? '') === 'list' ? 'users.php?ok=' : "users.php?edit=$id&ok=") . urlencode($msg));
     exit;
   }
   // Monetization switch (subscription plans, subscribers, chat packages).
@@ -65,32 +66,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
   }
   if ($id > 0 && $action === 'unban') {
-    $pdo->prepare("UPDATE users SET is_banned=0, ban_reason=NULL, banned_at=NULL WHERE id=?")->execute([$id]);
-    header("Location: users.php?edit=$id");
+    $sent = mod_unban_user($pdo, $id);
+    $msg = 'Account unbanned' . ($sent ? ' · user notified' : ' · notification could not be sent');
+    header('Location: ' . (($_POST['back'] ?? '') === 'list' ? 'users.php?ok=' : "users.php?edit=$id&ok=") . urlencode($msg));
     exit;
   }
   if ($id > 0 && $action === 'device_ban') {
-    $reason = trim($_POST['device_ban_reason'] ?? '') ?: 'Device banned by admin';
+    // Bans every phone this account has used. Those phones can't sign up,
+    // log in, or keep using any account (enforced in auth.php and the API).
+    $reason = mod_reason_from_post($_POST, 'Device banned by admin');
     try {
       $pdo->prepare("UPDATE users SET device_ban=1, device_ban_reason=?, device_banned_at=NOW() WHERE id=?")->execute([$reason, $id]);
     } catch (Throwable $_) {
     }
+    $sent = mod_notify($pdo, $id, 'Device banned',
+      "This phone has been banned from Goreto. Reason: $reason. If you think this is a mistake, contact Goreto support.",
+      'device_banned');
+    $n = 0;
     try {
-      send_notif($pdo, $id, 'system', 'Device Banned', 'Your device has been banned. Reason: ' . $reason);
+      $st = $pdo->prepare("SELECT device_hash FROM user_devices WHERE user_id=?");
+      $st->execute([$id]);
+      $ins = $pdo->prepare("INSERT INTO device_bans (device_hash, user_id, reason) VALUES (?, ?, ?)
+                            ON DUPLICATE KEY UPDATE reason=VALUES(reason)");
+      foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $hsh) { $ins->execute([$hsh, $id, $reason]); $n++; }
     } catch (Throwable $_) {
     }
-    header("Location: users.php?edit=$id");
+    // Sessions are NOT revoked: the next request from any phone still signed
+    // in to this account records that phone, bans it and shows the ban screen
+    // (auth_middleware.php and auth.php?action=validate). Revoking here
+    // logged the phone out before it could ever be identified.
+    $msg = $n > 0
+      ? "Device ban: $n phone" . ($n === 1 ? '' : 's') . " banned ($reason)"
+      : "Account device-flagged ($reason). No phone recorded yet: the phone is banned the next time it opens the app (1.1.18 or newer) or signs in to this account.";
+    header("Location: users.php?edit=$id&ok=" . urlencode($msg . ($sent ? ' · user notified' : '')));
     exit;
   }
   if ($id > 0 && $action === 'device_unban') {
     try {
       $pdo->prepare("UPDATE users SET device_ban=0, device_ban_reason=NULL, device_banned_at=NULL WHERE id=?")->execute([$id]);
+      $pdo->prepare("DELETE FROM device_bans WHERE user_id=?")->execute([$id]);
     } catch (Throwable $_) {
     }
-    header("Location: users.php?edit=$id");
+    $sent = mod_notify($pdo, $id, 'Device ban removed', 'Your phone can use Goreto again.', 'device_unbanned');
+    header("Location: users.php?edit=$id&ok=" . urlencode('Device ban removed' . ($sent ? ' · user notified' : '')));
     exit;
   }
   if ($id > 0 && $action === 'update_user') {
+    // Username: optional. Admin changes skip the app's 60-day limit but use
+    // the same shape the app and website links expect.
+    $newUname = strtolower(trim(ltrim(trim((string) ($_POST['username'] ?? '')), '@')));
+    if ($newUname !== '') {
+      $cur = $pdo->prepare("SELECT username FROM users WHERE id=?");
+      $cur->execute([$id]);
+      if ($newUname !== (string) $cur->fetchColumn()) {
+        $reserved = ['admin', 'administrator', 'ekloadmin', 'goreto', 'support', 'help', 'api', 'g', 'u', 'p',
+          'post', 'posts', 'profile', 'group', 'groups', 'privacy', 'terms', 'child-safety', 'community-guidelines',
+          'login', 'register', 'signup', 'settings', 'static', 'assets', 'well-known', 'delete-account', 'moderator'];
+        $err = '';
+        if (!preg_match('/^[a-z0-9._]{3,30}$/', $newUname) || preg_match('/^[._]|[._]$|\.\./', $newUname)) {
+          $err = 'Username must be 3-30 characters: a-z, 0-9, dot or underscore, not starting/ending with . or _';
+        } elseif (in_array($newUname, $reserved, true)) {
+          $err = 'That username is reserved';
+        } else {
+          $dup = $pdo->prepare("SELECT id FROM users WHERE username=? AND id<>? LIMIT 1");
+          $dup->execute([$newUname, $id]);
+          $owner = (int) $dup->fetchColumn();
+          if ($owner > 0) $err = 'That username is already taken by user #' . $owner;
+        }
+        if ($err !== '') {
+          header("Location: users.php?edit=$id&err=" . urlencode($err));
+          exit;
+        }
+        $pdo->prepare("UPDATE users SET username=? WHERE id=?")->execute([$newUname, $id]);
+      }
+    }
     $name = trim($_POST['name'] ?? '') ?: 'User ' . $id;
     $email = trim($_POST['email'] ?? '') ?: 'user' . $id . '@example.com';
     $bio = trim($_POST['bio'] ?? '');
@@ -99,7 +148,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $sub = in_array($_POST['subscription_status'] ?? '', ['active', 'inactive', 'disabled']) ? $_POST['subscription_status'] : 'inactive';
     $pdo->prepare("UPDATE users SET name=?,email=?,bio=?,profile_pic=?,api_token=?,subscription_status=? WHERE id=?")
       ->execute([$name, $email, $bio ?: null, $pic ?: null, $token ?: null, $sub, $id]);
-    header("Location: users.php?edit=$id");
+    header("Location: users.php?edit=$id&ok=" . urlencode('Profile saved'));
     exit;
   }
   if ($id > 0 && $action === 'wallet_adjust') {
@@ -273,6 +322,12 @@ if ($colId) {
 require __DIR__ . '/_layout_header.php';
 ?>
 
+<?php if (!$editUser && (!empty($_GET['ok']) || !empty($_GET['err']))): ?>
+  <div style="background:<?= !empty($_GET['err']) ? '#3a0000;color:#ffb3b3' : '#0f3a22;color:#9ff0c0' ?>;padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:13px">
+    <?= h($_GET['err'] ?? $_GET['ok']) ?>
+  </div>
+<?php endif; ?>
+
 <?php if ($editUser): ?>
   <div class="section" style="border:1px solid #2a3f6e">
     <div class="head">
@@ -293,6 +348,18 @@ require __DIR__ . '/_layout_header.php';
         <form method="post">
           <input type="hidden" name="action" value="update_user">
           <input type="hidden" name="user_id" value="<?= (int) $editUser['id'] ?>">
+          <?php if (!empty($_GET['err'])): ?>
+            <div style="background:#3a0000;color:#ffb3b3;padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:13px"><?= h($_GET['err']) ?></div>
+          <?php elseif (!empty($_GET['ok'])): ?>
+            <div style="background:#0f3a22;color:#9ff0c0;padding:9px 12px;border-radius:8px;margin-bottom:8px;font-size:13px"><?= h($_GET['ok']) ?></div>
+          <?php endif; ?>
+          <label style="display:block;margin:8px 0 5px">Username</label>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="color:#8a8aa0">@</span>
+            <input name="username" value="<?= h($editUser['username'] ?? '') ?>" maxlength="30" autocomplete="off"
+              style="width:100%;padding:9px;border-radius:8px;border:1px solid #233a66;background:#0a0a14;color:#fff">
+          </div>
+          <div style="color:#8a8aa0;font-size:11.5px;margin-top:4px">a-z, 0-9, dot, underscore · 3-30 characters · profile link becomes goreto.org/username</div>
           <?php foreach (['name' => 'Name', 'email' => 'Email', 'bio' => 'Bio', 'profile_pic' => 'Profile Pic URL', 'api_token' => 'API Token'] as $f => $lbl): ?>
             <label style="display:block;margin:8px 0 5px"><?= $lbl ?></label>
             <?php if ($f === 'bio'): ?>
@@ -338,7 +405,7 @@ require __DIR__ . '/_layout_header.php';
           <button class="btn ok" type="submit" style="margin-top:10px" onclick="return confirm('Apply?')">Apply</button>
         </form>
         <div style="border-top:1px solid #223a66;padding-top:12px">
-          <b style="display:block;margin-bottom:8px">Account Ban</b>
+          <b id="ban" style="display:block;margin-bottom:8px">Account Ban</b>
           <?php if ((int) ($editUser['is_banned'] ?? 0)): ?>
             <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <input type="hidden" name="action" value="unban">
@@ -350,9 +417,8 @@ require __DIR__ . '/_layout_header.php';
             <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <input type="hidden" name="action" value="ban">
               <input type="hidden" name="user_id" value="<?= (int) $editUser['id'] ?>">
-              <input name="ban_reason" placeholder="Ban reason..."
-                style="flex:1;min-width:200px;padding:9px;border-radius:8px;border:1px solid #233a66;background:#0a0a14;color:#fff">
-              <button class="btn danger" type="submit" onclick="return confirm('Ban this account?')">Ban Account</button>
+              <?= mod_reason_picker() ?>
+              <button class="btn danger" type="submit" onclick="return confirm('Ban this account? They will be signed out and told the reason.')">Ban Account</button>
             </form>
           <?php endif; ?>
         </div>
@@ -362,14 +428,44 @@ require __DIR__ . '/_layout_header.php';
           $deviceBanned = (int) ($editUser['device_ban'] ?? 0);
           $deviceBanReason = $editUser['device_ban_reason'] ?? '';
           $deviceBannedAt = $editUser['device_banned_at'] ?? '';
-          $deviceId = $editUser['device_id'] ?? '';
+          $devs = [];
+          $sameDevice = [];
+          try {
+            $st = $pdo->prepare("SELECT d.device_hash, d.device_name, d.platform, d.first_seen,
+                                        (b.device_hash IS NOT NULL) AS banned
+                                 FROM user_devices d LEFT JOIN device_bans b ON b.device_hash = d.device_hash
+                                 WHERE d.user_id=? ORDER BY d.first_seen DESC LIMIT 20");
+            $st->execute([(int) $editUser['id']]);
+            $devs = $st->fetchAll();
+            $st = $pdo->prepare("SELECT DISTINCT u.id, u.name, u.username, u.is_banned
+                                 FROM user_devices a JOIN user_devices o ON o.device_hash = a.device_hash AND o.user_id <> a.user_id
+                                 JOIN users u ON u.id = o.user_id WHERE a.user_id=? LIMIT 30");
+            $st->execute([(int) $editUser['id']]);
+            $sameDevice = $st->fetchAll();
+          } catch (Throwable $_) {
+          }
           ?>
-          <?php if ($deviceId): ?>
-            <small style="display:block;margin-bottom:8px;opacity:.6">Device ID:
-              <?= h(substr($deviceId, 0, 32)) ?>...</small>
+          <?php if ($devs): ?>
+            <small style="display:block;margin-bottom:6px;opacity:.7">Phones this account used:</small>
+            <?php foreach ($devs as $d): ?>
+              <small style="display:block;margin-bottom:3px">
+                📱 <?= h($d['device_name'] ?: 'Unknown phone') ?> · <?= h($d['platform'] ?: '') ?> · since <?= h(substr((string) $d['first_seen'], 0, 10)) ?>
+                <?= $d['banned'] ? '<b style="color:#f87171">BANNED</b>' : '' ?>
+              </small>
+            <?php endforeach; ?>
           <?php else: ?>
-            <small style="display:block;margin-bottom:8px;opacity:.5">No device ID recorded yet.</small>
+            <small style="display:block;margin-bottom:8px;opacity:.5">No phone recorded yet (recorded from app 1.1.18).</small>
           <?php endif; ?>
+          <?php if ($sameDevice): ?>
+            <small style="display:block;margin:8px 0 4px;color:#fbbf24">⚠ Other accounts on the same phone:</small>
+            <?php foreach ($sameDevice as $o): ?>
+              <small style="display:block;margin-bottom:3px">
+                <a href="users.php?edit=<?= (int) $o['id'] ?>" style="color:#93c5fd"><?= h($o['name'] ?: 'User') ?></a>
+                @<?= h($o['username'] ?? '') ?> #<?= (int) $o['id'] ?> <?= $o['is_banned'] ? '<b style="color:#f87171">BANNED</b>' : '' ?>
+              </small>
+            <?php endforeach; ?>
+          <?php endif; ?>
+          <div style="height:6px"></div>
           <?php if ($deviceBanned): ?>
             <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <input type="hidden" name="action" value="device_unban">
@@ -381,10 +477,9 @@ require __DIR__ . '/_layout_header.php';
             <form method="post" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
               <input type="hidden" name="action" value="device_ban">
               <input type="hidden" name="user_id" value="<?= (int) $editUser['id'] ?>">
-              <input name="device_ban_reason" placeholder="Device ban reason..."
-                style="flex:1;min-width:200px;padding:9px;border-radius:8px;border:1px solid #233a66;background:#0a0a14;color:#fff">
+              <?= mod_reason_picker() ?>
               <button class="btn danger" type="submit"
-                onclick="return confirm('Ban this device? User will be force-logged out.')">Ban Device</button>
+                onclick="return confirm('Ban every phone this account used? Those phones will not be able to sign up or log in with any account.')">Ban Device</button>
             </form>
           <?php endif; ?>
         </div>
@@ -498,15 +593,11 @@ require __DIR__ . '/_layout_header.php';
                     type="submit" title="Monetization (subscription plans, chat packages)"
                     <?= $monOn ? 'onclick="return confirm(&quot;Turn off monetization for this user?&quot;)"' : '' ?>><?= $monOn ? 'Monetization off' : 'Monetization on' ?></button></form>
                 <?php if ($banned): ?>
-                  <form method="post" style="display:inline"><input type="hidden" name="action" value="unban"><input
+                  <form method="post" style="display:inline"><input type="hidden" name="back" value="list"><input type="hidden" name="action" value="unban"><input
                       type="hidden" name="user_id" value="<?= (int) $u['id'] ?>"><button class="btn"
                       type="submit">Unban</button></form>
                 <?php else: ?>
-                  <form method="post" style="display:inline"><input type="hidden" name="action" value="ban"><input
-                      type="hidden" name="user_id" value="<?= (int) $u['id'] ?>"><input name="ban_reason"
-                      placeholder="Reason"
-                      style="padding:4px 8px;border-radius:4px;border:1px solid #334;background:#111;color:#fff;font-size:12px"><button
-                      class="btn danger" type="submit" onclick="return confirm('Ban?')">Ban</button></form>
+                  <a class="btn danger" href="users.php?edit=<?= (int) $u['id'] ?>#ban">Ban…</a>
                 <?php endif; ?>
                 <a class="btn danger" href="?delete=<?= (int) $u['id'] ?>"
                   onclick="return confirm('Delete user and all their data?')">Delete</a>

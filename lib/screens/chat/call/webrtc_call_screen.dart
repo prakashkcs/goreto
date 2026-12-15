@@ -1,5 +1,8 @@
 ﻿import 'package:love_vibe_pro/widgets/report_user_dialog.dart';
 import 'dart:async';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/widgets/call_controls.dart';
 import 'package:love_vibe_pro/services/screen_awake.dart';
 import 'dart:ui';
@@ -72,6 +75,14 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
   int _recSeconds = 0;
   bool _consentOpen = false;
 
+  // ── Safety scan (random video calls) ──
+  // Every few seconds a frame of the other person's video is checked on our
+  // server for nudity and deleted right away. Clear nudity ends the call.
+  Timer? _safetyTimer;
+  bool _safetyBusy = false;
+  bool _safetyEnded = false;
+  int _safetyN = 0;
+
   AgoraProvider? get _agora {
     final p = _videoManager.activeProvider;
     return p is AgoraProvider ? p : null;
@@ -123,6 +134,103 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
           NeonToast.info(context, '$_otherShortName stopped the recording');
           _stopRecording();
         }
+      case 'SAFETY_END':
+        // The other phone's safety check found nudity on our camera.
+        _safetyEnded = true;
+        _safetyTimer?.cancel();
+        _endCall();
+        final ctx = navigatorKey.currentContext;
+        if (ctx != null) {
+          NeonToast.error(ctx,
+              'Call ended by our safety check. Nudity is not allowed in random calls.');
+        }
+    }
+  }
+
+  void _startSafetyScan() {
+    if (_safetyTimer != null ||
+        !widget.callSession.isRandomCall ||
+        widget.callSession.type != CallType.video) {
+      return;
+    }
+    // First check soon after connecting, then every 8 seconds.
+    Future.delayed(const Duration(seconds: 3), _safetyTick);
+    _safetyTimer =
+        Timer.periodic(const Duration(seconds: 8), (_) => _safetyTick());
+  }
+
+  Future<void> _safetyTick() async {
+    if (!mounted || _callEnded || _safetyBusy || _callUuid.isEmpty) return;
+    final agora = _agora;
+    if (agora == null) return;
+    _safetyBusy = true;
+    File? frame;
+    try {
+      final dir = await getTemporaryDirectory();
+      frame = File('${dir.path}/rc_safety_${_safetyN++ % 2}.jpg');
+      if (await frame.exists()) await frame.delete();
+      if (!await agora.snapshotRemote(frame.path)) return;
+      if (!await frame.exists() || _callEnded) return;
+      final verdict = await ApiService()
+          .scanCallFrame(callUuid: _callUuid, framePath: frame.path);
+      if (verdict == 'rejected' && mounted && !_callEnded) _onSafetyViolation();
+    } catch (_) {
+      // A failed check never interrupts the call.
+    } finally {
+      _safetyBusy = false;
+      try {
+        if (frame != null && await frame.exists()) await frame.delete();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _onSafetyViolation() async {
+    _safetyEnded = true;
+    _safetyTimer?.cancel();
+    await _agora?.sendCallSignal('SAFETY_END');
+    _endCall();
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null) {
+      NeonToast.error(ctx,
+          'Call ended for your safety. Nudity was detected on the other camera. They have been reported and suspended from random calls.');
+    }
+  }
+
+  Future<void> _blockOther() async {
+    final otherId = widget.isOutgoing
+        ? widget.callSession.receiverId
+        : widget.callSession.callerId;
+    if (otherId.isEmpty) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF151022),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text('Block $_otherShortName?',
+            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+        content: Text(
+            'The call ends now. You will never be matched with $_otherShortName again, and they cannot call or message you.',
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Block',
+                  style: TextStyle(color: Color(0xFFFF3B5C), fontWeight: FontWeight.w800))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final blocked = await ApiService().blockUser(blockedId: otherId);
+    _safetyEnded = true; // no "connect again" screen after a block
+    _endCall();
+    final ctx = navigatorKey.currentContext;
+    if (ctx != null) {
+      blocked
+          ? NeonToast.success(ctx, '$_otherShortName is blocked')
+          : NeonToast.error(ctx, 'Could not block. Try again from their profile.');
     }
   }
 
@@ -307,6 +415,29 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
     );
   }
 
+  Widget _buildBlockChip() {
+    return GestureDetector(
+      onTap: _blockOther,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFFF3B5C).withValues(alpha: 0.6)),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.block_rounded, color: Color(0xFFFF3B5C), size: 15),
+            SizedBox(width: 5),
+            Text('Block',
+                style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildRecordChip() {
     const red = Color(0xFFFF3B5C);
     late final String label;
@@ -368,6 +499,7 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
 
   void _startDurationTimer() {
     if (_callDurationTimer != null) return;
+    _startSafetyScan();
     _callDurationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() => _callDurationSeconds++);
@@ -455,6 +587,7 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
 
   @override
   void dispose() {
+    _safetyTimer?.cancel();
     _sigSub?.cancel();
     _askTimer?.cancel();
     _recTimer?.cancel();
@@ -650,6 +783,7 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
       });
     }
     _callEnded = true;
+    _safetyTimer?.cancel();
     SoundService().stopOutgoingCallRing();
     SoundService().stopIncomingCallRing();
     _hapticFeedback();
@@ -679,7 +813,9 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
   void _navigateAfterCall() {
     if (!mounted) return;
     // For random calls that actually connected, show the post-call profile screen
-    if (widget.callSession.isRandomCall && _callDurationSeconds > 0) {
+    if (widget.callSession.isRandomCall &&
+        _callDurationSeconds > 0 &&
+        !_safetyEnded) {
       final otherUserId = widget.isOutgoing
           ? widget.callSession.receiverId
           : widget.callSession.callerId;
@@ -988,6 +1124,8 @@ class _WebRTCCallScreenState extends State<WebRTCCallScreen> {
                   ],
                   const SizedBox(height: 10),
                   _buildReportChip(),
+                  const SizedBox(height: 10),
+                  _buildBlockChip(),
                 ],
               ),
             ),

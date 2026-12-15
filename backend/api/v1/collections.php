@@ -9,6 +9,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 require_once __DIR__ . '/db_connect.php';
+require_once __DIR__ . '/nsfw_guard.php';
 
 function out($arr, $code = 200) {
     http_response_code($code);
@@ -138,6 +139,7 @@ if ($action === 'create' && $method === 'POST') {
         if (!is_dir($dir)) mkdir($dir, 0755, true);
         $fname = 'col_' . uniqid() . '.' . $ext;
         if (move_uploaded_file($_FILES['cover']['tmp_name'], $dir . $fname)) {
+            nsfw_guard_check($pdo, (int) $uid, $dir . $fname, 'collection_cover');
             $cover_url = 'uploads/collections/' . $fname;
         }
     } elseif (!empty($_POST['cover_url'])) {

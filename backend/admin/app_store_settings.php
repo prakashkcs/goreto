@@ -14,8 +14,19 @@ $defaults = [
 
 $settings = admin_get_settings($pdo, 'app_settings', $defaults);
 
+// Random video calls on iPhone: emergency kill switch (normally ON).
+require_once __DIR__ . '/../api/v1/app_flags_lib.php';
+app_flags_ensure($pdo);
+$flagMsg = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'toggle_random_call_ios') {
+    $on = !empty($_POST['random_call_ios']);
+    app_flag_set($pdo, 'random_call_ios', $on ? '1' : '0');
+    $flagMsg = $on ? 'Random video calls are ON for iPhone.' : 'Random video calls are OFF for iPhone.';
+}
+$randomIos = app_flag_on($pdo, 'random_call_ios');
+
 $saved = false;
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === '') {
     $values = [];
     foreach ($defaults as $k => $_) {
         $values[$k] = trim($_POST[$k] ?? '');
@@ -78,6 +89,29 @@ require __DIR__ . '/_layout_header.php';
         margin-top: 4px;
     }
 </style>
+
+<div class="section">
+    <div class="head">
+        <b>iPhone: random video calls</b>
+        <small>Emergency switch only. Keep ON: the app is reviewed and released with random calls. Turn off only for a real safety incident.</small>
+    </div>
+    <div class="body">
+        <?php if ($flagMsg): ?>
+            <div class="save-banner"><?= htmlspecialchars($flagMsg) ?></div>
+        <?php endif; ?>
+        <form method="POST" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+            <input type="hidden" name="action" value="toggle_random_call_ios">
+            <span class="badge <?= $randomIos ? 'ok' : 'danger' ?>"><?= $randomIos ? 'ON on iPhone' : 'OFF on iPhone' ?></span>
+            <?php if ($randomIos): ?>
+                <button class="btn danger" type="submit">Turn off on iPhone</button>
+            <?php else: ?>
+                <input type="hidden" name="random_call_ios" value="1">
+                <button class="btn ok" type="submit">Turn on on iPhone</button>
+            <?php endif; ?>
+            <small style="opacity:.7">While off, iPhones cannot start or receive random calls. Android is not affected.</small>
+        </form>
+    </div>
+</div>
 
 <div class="section">
     <div class="head">

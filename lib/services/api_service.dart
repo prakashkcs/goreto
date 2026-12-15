@@ -19,6 +19,7 @@ import 'package:love_vibe_pro/screens/auth/ban_screen.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter/material.dart';
 import 'package:love_vibe_pro/services/device_identity.dart';
+import 'package:love_vibe_pro/widgets/captcha_dialog.dart';
 
 /// Single constant API base URL for all endpoints
 /// Use AppEnv.baseUrl for synchronous access, or AppEnv.getBaseUrlAsync() for custom URL
@@ -181,7 +182,9 @@ class ApiService {
           // a ban state. Generic 403s (permission denied on another user's profile,
           // private content, etc.) must fall through as normal errors so they do
           // not incorrectly log the current user out.
-          if (status == 403 && !wasAnonymous && !isStaleAuthFailure) {
+          // A banned phone is refused even before sign-in (login, sign-up,
+          // Google/Apple), so device_banned is handled for guests too.
+          if (status == 403 && !isStaleAuthFailure) {
             try {
               final data = e.response?.data;
               Map<String, dynamic> body = {};
@@ -199,7 +202,8 @@ class ApiService {
                 'banned', 'account_banned', 'device_banned',
                 'pending_delete', 'suspended',
               };
-              if (banStatuses.contains(apiStatus)) {
+              if (banStatuses.contains(apiStatus) &&
+                  (!wasAnonymous || apiStatus == 'device_banned')) {
                 final String reason =
                     (body['ban_reason'] ?? body['message'] ?? '').toString();
                 final String bannedAt = (body['banned_at'] ?? '').toString();
@@ -348,30 +352,62 @@ class ApiService {
     String email,
     String password,
   ) async {
-    const String endpoint = 'auth.php?action=login';
+    final payload = await _authPost(
+        'auth.php?action=login', {'email': email, 'password': password});
+    // '2fa_required' is not an error — the caller shows the OTP screen.
+    if (payload['status'] == 'success' || payload['status'] == '2fa_required') {
+      return payload;
+    }
+    throw Exception(payload['message'] ?? 'Login failed');
+  }
+
+  /// POSTs to an auth endpoint and handles the server's security check:
+  /// when it answers captcha_required / captcha_invalid, shows the captcha
+  /// and sends the request again with the answer.
+  Future<Map<String, dynamic>> _authPost(
+      String endpoint, Map<String, dynamic> body) async {
     final dio = await _ensureInitializedDio();
-    try {
-      final response = await dio.post(
-        endpoint,
-        data: {'email': email, 'password': password},
-        options: Options(responseType: ResponseType.plain),
-      );
-      dynamic payload = response.data;
-      if (payload is String) payload = jsonDecode(payload);
-
-      if (payload is Map<String, dynamic>) {
-        // '2fa_required' is not an error — the caller shows the OTP screen.
-        if (payload['status'] == 'success' || payload['status'] == '2fa_required') {
-          return payload;
-        } else {
-          throw Exception(payload['message'] ?? 'Login failed');
-        }
+    final data = Map<String, dynamic>.from(body);
+    for (var attempt = 0; attempt < 5; attempt++) {
+      Map<String, dynamic>? payload;
+      try {
+        final response = await dio.post(endpoint,
+            data: data, options: Options(responseType: ResponseType.plain));
+        payload = _asJsonMap(response.data);
+      } on DioException catch (e) {
+        payload = _asJsonMap(e.response?.data);
+        if (payload == null) throw Exception(_handleError(e));
       }
+      if (payload == null) throw Exception('Invalid response format');
+      final code = payload['error_code']?.toString();
+      if ((code == 'captcha_required' || code == 'captcha_invalid') &&
+          payload['captcha'] is Map) {
+        final solved = await CaptchaDialog.show(
+          captcha: Map<String, dynamic>.from(payload['captcha'] as Map),
+          message: payload['message']?.toString() ??
+              'Please complete the security check.',
+          refresh: _fetchCaptcha,
+        );
+        if (solved == null) throw Exception('Security check cancelled');
+        data['captcha_id'] = solved.$1;
+        data['captcha_answer'] = solved.$2;
+        continue;
+      }
+      return payload;
+    }
+    throw Exception('Security check failed. Please try again.');
+  }
 
-      throw Exception('Invalid response format');
-    } on DioException catch (e) {
-      final errorMsg = _handleError(e);
-      throw Exception(errorMsg);
+  Future<Map<String, dynamic>?> _fetchCaptcha() async {
+    try {
+      final dio = await _ensureInitializedDio();
+      final r = await dio.get('captcha.php',
+          options: Options(responseType: ResponseType.plain));
+      final p = _asJsonMap(r.data);
+      final c = p?['captcha'];
+      return c is Map ? Map<String, dynamic>.from(c) : null;
+    } catch (_) {
+      return null;
     }
   }
 
@@ -476,30 +512,10 @@ class ApiService {
     String email,
     String password,
   ) async {
-    const String endpoint = 'auth.php?action=register';
-    final dio = await _ensureInitializedDio();
-    try {
-      final response = await dio.post(
-        endpoint,
-        data: {'name': name, 'email': email, 'password': password},
-        options: Options(responseType: ResponseType.plain),
-      );
-      dynamic payload = response.data;
-      if (payload is String) payload = jsonDecode(payload);
-
-      if (payload is Map<String, dynamic>) {
-        if (payload['status'] == 'success') {
-          return payload;
-        } else {
-          throw Exception(payload['message'] ?? 'Signup failed');
-        }
-      }
-
-      throw Exception('Invalid response format');
-    } on DioException catch (e) {
-      final errorMsg = _handleError(e);
-      throw Exception(errorMsg);
-    }
+    final payload = await _authPost('auth.php?action=register',
+        {'name': name, 'email': email, 'password': password});
+    if (payload['status'] == 'success') return payload;
+    throw Exception(payload['message'] ?? 'Signup failed');
   }
 
   /// Forgot Password - Request reset code
@@ -846,6 +862,35 @@ class ApiService {
   }
 
   /// Report a user
+  /// Random-call safety scan: sends one frame of the other person's video.
+  /// The server checks it for nudity and deletes it right away. Returns
+  /// 'ok', 'rejected' (call must end) or null when the check could not run.
+  Future<String?> scanCallFrame({
+    required String callUuid,
+    required String framePath,
+  }) async {
+    final dio = await _ensureInitializedDio();
+    try {
+      final res = await dio.post(
+        'call_safety.php?action=scan_frame',
+        data: FormData.fromMap({
+          'call_uuid': callUuid,
+          'frame': await MultipartFile.fromFile(framePath, filename: 'f.jpg'),
+        }),
+        options: Options(
+          responseType: ResponseType.plain,
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
+        ),
+      );
+      final body = res.data is String ? jsonDecode(res.data as String) : res.data;
+      if (body is Map) return body['verdict']?.toString();
+    } catch (e) {
+      if (kDebugMode) print('scanCallFrame error: $e');
+    }
+    return null;
+  }
+
   Future<Map<String, dynamic>> reportUser({
     required String targetUserId,
     required String reason,
@@ -1195,9 +1240,9 @@ class ApiService {
       // Fallback: return raw payload if status is missing but has token
       return payload;
     } on DioException catch (e) {
-      final errorMsg = _handleError(e);
-      final responseBody = e.response?.data?.toString() ?? 'No response body';
-      throw Exception('Network error: $errorMsg. Body: $responseBody');
+      // The server's own message ("This device has been banned…", "Too many
+      // attempts…"), never the raw response body.
+      throw Exception(_handleError(e));
     } catch (e) {
       rethrow;
     }
@@ -1249,9 +1294,9 @@ class ApiService {
 
       return payload;
     } on DioException catch (e) {
-      final errorMsg = _handleError(e);
-      final responseBody = e.response?.data?.toString() ?? 'No response body';
-      throw Exception('Network error: $errorMsg. Body: $responseBody');
+      // The server's own message ("This device has been banned…", "Too many
+      // attempts…"), never the raw response body.
+      throw Exception(_handleError(e));
     } catch (e) {
       rethrow;
     }

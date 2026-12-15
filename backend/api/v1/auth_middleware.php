@@ -222,6 +222,23 @@ function requireUser(PDO $pdo): array
         exit;
     }
 
+    // Phone-level ban: blocks every account used on a banned device, and
+    // remembers which devices each account uses (so admins can ban them).
+    // An account with the device-ban flag bans the phone it is used on.
+    try {
+        require_once __DIR__ . '/abuse_guard.php';
+        guard_tables($pdo);
+        $devHash = guard_device_hash();
+        if ($devHash !== '' && $deviceBanEnabled && intval($user['device_ban'] ?? 0) === 1) {
+            $pdo->prepare("INSERT IGNORE INTO device_bans (device_hash, user_id, reason) VALUES (?, ?, ?)")
+                ->execute([$devHash, (int) $user['id'], (string) ($user['device_ban_reason'] ?? '') ?: 'Device banned by admin']);
+        }
+        guard_block_banned_device($pdo);
+        guard_record_device($pdo, (int) ($user['id'] ?? 0));
+    } catch (Throwable $e) {
+        // Never lock everyone out because of this check.
+    }
+
     // Device ban enforcement
     if ($deviceBanEnabled && intval($user['device_ban'] ?? 0) === 1) {
         http_response_code(403);

@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:love_vibe_pro/widgets/goreto_brand.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -50,10 +52,15 @@ class _MatchTabContentState extends State<_MatchTabContent>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
+  /// Random video calls are hidden on iPhone while the admin keeps them off
+  /// (App Store review). Decided once per screen.
+  late final bool _showRandom;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _showRandom = AppFlags.randomCallAvailable;
+    _tabController = TabController(length: _showRandom ? 3 : 2, vsync: this);
   }
 
   @override
@@ -192,7 +199,8 @@ class _MatchTabContentState extends State<_MatchTabContent>
                     children: [
                       _buildLockedTab(context, 'find matches'),
                       _buildLockedTab(context, 'discover nearby people'),
-                      _buildLockedTab(context, 'make video calls'),
+                      if (_showRandom)
+                        _buildLockedTab(context, 'make video calls'),
                     ],
                   )
                 : TabBarView(
@@ -201,7 +209,7 @@ class _MatchTabContentState extends State<_MatchTabContent>
                     children: [
                       const MatchesView(),
                       const NearbyView(),
-                      const RandomCallView(),
+                      if (_showRandom) const RandomCallView(),
                     ],
                   ),
           ),
@@ -341,22 +349,23 @@ class _MatchTabContentState extends State<_MatchTabContent>
             const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
         dividerColor: Colors.transparent,
         padding: const EdgeInsets.all(5),
-        tabs: const [
-          Tab(
+        tabs: [
+          const Tab(
             icon: Icon(Icons.favorite_rounded, size: 18),
             text: 'Matches',
             iconMargin: EdgeInsets.only(bottom: 2),
           ),
-          Tab(
+          const Tab(
             icon: Icon(Icons.near_me_rounded, size: 18),
             text: 'Nearby',
             iconMargin: EdgeInsets.only(bottom: 2),
           ),
-          Tab(
-            icon: Icon(Icons.shuffle_rounded, size: 18),
-            text: 'Random',
-            iconMargin: EdgeInsets.only(bottom: 2),
-          ),
+          if (_showRandom)
+            const Tab(
+              icon: Icon(Icons.shuffle_rounded, size: 18),
+              text: 'Random',
+              iconMargin: EdgeInsets.only(bottom: 2),
+            ),
         ],
       ),
     );
@@ -2529,7 +2538,94 @@ class _RandomCallViewState extends State<RandomCallView>
     }
   }
 
+  static const _rulesKey = 'random_call_rules_ok_v1';
+
+  /// Shown before the first random call: the rules, and that calls are
+  /// checked by an automatic safety system. Returns true once agreed.
+  Future<bool> _ensureRulesAccepted() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_rulesKey) == true) return true;
+    if (!mounted) return false;
+    Widget rule(IconData icon, String text) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(icon, color: const Color(0xFFFF2D95), size: 19),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(text,
+                    style: const TextStyle(color: Colors.white, fontSize: 13.5, height: 1.35))),
+          ]),
+        );
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        margin: const EdgeInsets.all(10),
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFF151022),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: const Color(0xFFFF2D95).withValues(alpha: 0.35)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(children: [
+                Icon(Icons.shield_rounded, color: Color(0xFFFF2D95)),
+                SizedBox(width: 8),
+                Text('Random call rules',
+                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+              ]),
+              const SizedBox(height: 14),
+              rule(Icons.cake_rounded, 'You must be 18 or older.'),
+              rule(Icons.no_adult_content_rounded,
+                  'No nudity, sexual content, harassment, hate or violence.'),
+              rule(Icons.verified_user_rounded,
+                  'Video in random calls is checked by an automatic safety system. Frames are scanned and deleted right away. Nudity ends the call and suspends the account.'),
+              rule(Icons.handshake_rounded,
+                  'Both people must accept before a call connects. You can leave any time.'),
+              rule(Icons.flag_rounded,
+                  'Use Report or Block during the call. Our team reviews reports within 24 hours.'),
+              const SizedBox(height: 6),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFFF2D95),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: const Text('I agree',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Center(
+                    child: Text('Not now',
+                        style: TextStyle(color: Colors.white.withValues(alpha: 0.55)))),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok == true) {
+      await prefs.setBool(_rulesKey, true);
+      return true;
+    }
+    return false;
+  }
+
   Future<void> _startCallInner() async {
+    if (!await _ensureRulesAccepted()) return;
+    if (!mounted) return;
     Map<Permission, PermissionStatus> statuses = await [
       Permission.camera,
       Permission.microphone,

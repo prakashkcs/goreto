@@ -1,6 +1,8 @@
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:video_player/video_player.dart';
@@ -11,7 +13,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/widgets/neon_toast.dart';
+import 'package:love_vibe_pro/screens/profile_screen.dart';
 import 'package:flutter/services.dart';
+
 import 'dart:ui' as ui;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -92,7 +96,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
   // Music
   AudioPlayer? _musicPlayer;
   String _currentMusicTitle = '';
-  int _musicGen = 0; // incremented each time music changes to cancel stale fetches
+  int _musicGen =
+      0; // incremented each time music changes to cancel stale fetches
 
   static const Duration _defaultStoryDuration = Duration(seconds: 6);
 
@@ -101,7 +106,11 @@ class _StoryViewScreenState extends State<StoryViewScreen>
   /// Cleans a URL that may be stored as a JSON array string, e.g. '["url"]'.
   String _getCleanUrl(dynamic story) {
     final raw =
-        (story['media_url'] ?? story['file_url'] ?? story['image'] ?? story['image_url'] ?? '')
+        (story['media_url'] ??
+                story['file_url'] ??
+                story['image'] ??
+                story['image_url'] ??
+                '')
             .toString();
     if (raw.startsWith('[')) {
       try {
@@ -125,7 +134,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
   dynamic get _currentStory => widget.stories[_currentIndex];
   String get _currentUrl => _getCleanUrl(_currentStory);
   bool get _isCurrentVideo =>
-      (_currentStory['type']?.toString() == 'video') || _isVideoUrl(_currentUrl);
+      (_currentStory['type']?.toString() == 'video') ||
+      _isVideoUrl(_currentUrl);
 
   // ── Lifecycle ───────────────────────────────────────────────────────────────
 
@@ -172,18 +182,32 @@ class _StoryViewScreenState extends State<StoryViewScreen>
           borderRadius: BorderRadius.circular(18),
           side: const BorderSide(color: Color(0xFFFF0055), width: 1),
         ),
-        title: const Text('Delete story?', style: TextStyle(color: Colors.white)),
-        content: const Text('This story will be permanently removed.',
-            style: TextStyle(color: Colors.white70)),
+        title: const Text(
+          'Delete story?',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: const Text(
+          'This story will be permanently removed.',
+          style: TextStyle(color: Colors.white70),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel', style: TextStyle(color: Colors.white54))),
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white54),
+            ),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete',
-                  style: TextStyle(
-                      color: Color(0xFFFF0055), fontWeight: FontWeight.bold))),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(
+                color: Color(0xFFFF0055),
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -201,8 +225,12 @@ class _StoryViewScreenState extends State<StoryViewScreen>
     if (!mounted) return;
     if (ok) {
       _didDelete = true;
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Story deleted'), duration: Duration(seconds: 2)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Story deleted'),
+          duration: Duration(seconds: 2),
+        ),
+      );
       widget.stories.removeAt(_currentIndex);
       if (widget.stories.isEmpty) {
         Navigator.pop(context, true);
@@ -214,8 +242,9 @@ class _StoryViewScreenState extends State<StoryViewScreen>
       _loadCurrentStory();
       setState(() {});
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to delete story')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Failed to delete story')));
       _progressController?.forward();
     }
   }
@@ -239,30 +268,70 @@ class _StoryViewScreenState extends State<StoryViewScreen>
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.visibility_outlined,
-                  color: Colors.white, size: 20),
+              const Icon(
+                Icons.visibility_outlined,
+                color: Colors.white,
+                size: 20,
+              ),
               const SizedBox(width: 8),
-              Text(count == 1 ? '1 viewer' : '$count viewers',
-                  style: const TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w600)),
+              Text(
+                count == 1 ? '1 viewer' : '$count viewers',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
               if (reacts > 0) ...[
-                Text('  ·  ',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5))),
-                const Icon(Icons.favorite_rounded,
-                    color: Color(0xFFFF007F), size: 17),
+                Text(
+                  '  ·  ',
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                ),
+                const Icon(
+                  Icons.favorite_rounded,
+                  color: Color(0xFFFF007F),
+                  size: 17,
+                ),
                 const SizedBox(width: 4),
-                Text('$reacts',
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.w600)),
+                Text(
+                  '$reacts',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ],
               const SizedBox(width: 6),
-              const Icon(Icons.keyboard_arrow_up_rounded,
-                  color: Colors.white54, size: 20),
+              const Icon(
+                Icons.keyboard_arrow_up_rounded,
+                color: Colors.white54,
+                size: 20,
+              ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Opens the story owner's profile. The story (timer, video, music) pauses
+  /// while the profile is open and carries on when the user comes back.
+  Future<void> _openOwnerProfile() async {
+    final ownerId = (_currentStory['user_id'] ?? _currentStory['userId'] ?? '')
+        .toString()
+        .trim();
+    if (ownerId.isEmpty || ownerId == '0') return;
+    FeedbackFx.play(Fx.open);
+    _progressController?.stop();
+    _videoController?.pause();
+    _musicPlayer?.pause();
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => ProfileScreen(userId: ownerId)),
+    );
+    if (!mounted) return;
+    _videoController?.play();
+    _musicPlayer?.resume();
+    _progressController?.forward();
   }
 
   Future<void> _showViewersSheet() async {
@@ -273,7 +342,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
       backgroundColor: const Color(0xFF12121A),
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
       builder: (ctx) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.6,
@@ -283,7 +353,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
           future: _api.getStoryViewers(id),
           builder: (ctx, snap) {
             final viewers = List<dynamic>.from(
-                (snap.data?['viewers'] as List?) ?? const []);
+              (snap.data?['viewers'] as List?) ?? const [],
+            );
             // People who reacted come first; count each emoji for the summary.
             final tally = <String, int>{};
             for (final v in viewers) {
@@ -291,7 +362,9 @@ class _StoryViewScreenState extends State<StoryViewScreen>
               if (r.isNotEmpty) tally[r] = (tally[r] ?? 0) + 1;
             }
             int hasR(dynamic v) =>
-                ((v is Map ? v['reaction'] : null)?.toString() ?? '').isEmpty ? 1 : 0;
+                ((v is Map ? v['reaction'] : null)?.toString() ?? '').isEmpty
+                ? 1
+                : 0;
             viewers.sort((a, b) => hasR(a).compareTo(hasR(b)));
             final reactedCount = tally.values.fold<int>(0, (a, b) => a + b);
             return Column(
@@ -301,33 +374,47 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                   height: 4,
                   margin: const EdgeInsets.only(top: 10, bottom: 6),
                   decoration: BoxDecoration(
-                      color: Colors.white24,
-                      borderRadius: BorderRadius.circular(2)),
+                    color: Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                  child: Row(children: [
-                    const Icon(Icons.visibility_outlined,
-                        color: Color(0xFF00E5FF), size: 20),
-                    const SizedBox(width: 8),
-                    Text(
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.visibility_outlined,
+                        color: Color(0xFF00E5FF),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
                         '${viewers.length} ${viewers.length == 1 ? 'viewer' : 'viewers'}',
                         style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (reactedCount > 0) ...[
+                        const SizedBox(width: 12),
+                        const Icon(
+                          Icons.favorite_rounded,
+                          color: Color(0xFFFF007F),
+                          size: 18,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '$reactedCount',
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
-                            fontWeight: FontWeight.w700)),
-                    if (reactedCount > 0) ...[
-                      const SizedBox(width: 12),
-                      const Icon(Icons.favorite_rounded,
-                          color: Color(0xFFFF007F), size: 18),
-                      const SizedBox(width: 4),
-                      Text('$reactedCount',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700)),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ],
-                  ]),
+                  ),
                 ),
                 if (tally.isNotEmpty)
                   SizedBox(
@@ -335,37 +422,55 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
-                      children: (tally.entries.toList()
-                            ..sort((a, b) => b.value.compareTo(a.value)))
-                          .map((e) => Container(
-                                margin: const EdgeInsets.only(right: 8),
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 12, vertical: 6),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.07),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                      color: Colors.white.withValues(alpha: 0.1)),
-                                ),
-                                child: Text('${e.key}  ${e.value}',
+                      children:
+                          (tally.entries.toList()
+                                ..sort((a, b) => b.value.compareTo(a.value)))
+                              .map(
+                                (e) => Container(
+                                  margin: const EdgeInsets.only(right: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.07),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.1,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${e.key}  ${e.value}',
                                     style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600)),
-                              ))
-                          .toList(),
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              )
+                              .toList(),
                     ),
                   ),
                 if (snap.connectionState == ConnectionState.waiting)
                   const Expanded(
-                      child: Center(
-                          child: CircularProgressIndicator(
-                              color: Color(0xFFFF007F))))
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: Color(0xFFFF007F),
+                      ),
+                    ),
+                  )
                 else if (viewers.isEmpty)
                   const Expanded(
-                      child: Center(
-                          child: Text('No viewers yet',
-                              style: TextStyle(color: Colors.white54))))
+                    child: Center(
+                      child: Text(
+                        'No viewers yet',
+                        style: TextStyle(color: Colors.white54),
+                      ),
+                    ),
+                  )
                 else
                   Expanded(
                     child: ListView.builder(
@@ -382,21 +487,26 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                             backgroundColor: const Color(0xFF2A2A2A),
                             backgroundImage:
                                 avatar.isNotEmpty && avatar.startsWith('http')
-                                    ? CachedNetworkImageProvider(avatar)
-                                    : null,
+                                ? CachedNetworkImageProvider(avatar)
+                                : null,
                             child: avatar.isEmpty
                                 ? Text(
                                     name.isNotEmpty
                                         ? name[0].toUpperCase()
                                         : '?',
-                                    style: const TextStyle(color: Colors.white))
+                                    style: const TextStyle(color: Colors.white),
+                                  )
                                 : null,
                           ),
-                          title: Text(name,
-                              style: const TextStyle(color: Colors.white)),
+                          title: Text(
+                            name,
+                            style: const TextStyle(color: Colors.white),
+                          ),
                           trailing: reaction.isNotEmpty
-                              ? Text(reaction,
-                                  style: const TextStyle(fontSize: 22))
+                              ? Text(
+                                  reaction,
+                                  style: const TextStyle(fontSize: 22),
+                                )
                               : null,
                         );
                       },
@@ -439,9 +549,7 @@ class _StoryViewScreenState extends State<StoryViewScreen>
     // Play the attached custom audio clip directly (≤60s, looped). Default
     // iTunes music has been removed — only user-uploaded trending audio plays.
     final musicUrl = (_currentStory['music_url'] ?? '').toString().trim();
-    final music = (_currentStory['music'] ??
-            _currentStory['music_title'] ??
-            '')
+    final music = (_currentStory['music'] ?? _currentStory['music_title'] ?? '')
         .toString()
         .trim();
     if (musicUrl.isNotEmpty) {
@@ -563,7 +671,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
   Future<void> _sendReply() async {
     final text = _replyController.text.trim();
     if (text.isEmpty || _isSendingReply) return;
-    final ownerId = (_currentStory['user_id'] ?? _currentStory['userId'] ?? '').toString();
+    final ownerId = (_currentStory['user_id'] ?? _currentStory['userId'] ?? '')
+        .toString();
     if (ownerId.isEmpty) return;
 
     setState(() => _isSendingReply = true);
@@ -679,7 +788,10 @@ class _StoryViewScreenState extends State<StoryViewScreen>
               right: 0,
               child: Center(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.55),
                     borderRadius: BorderRadius.circular(30),
@@ -691,11 +803,16 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.music_note_rounded,
-                          color: Color(0xFFFF007F), size: 14),
+                      const Icon(
+                        Icons.music_note_rounded,
+                        color: Color(0xFFFF007F),
+                        size: 14,
+                      ),
                       const SizedBox(width: 6),
                       ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: size.width * 0.55),
+                        constraints: BoxConstraints(
+                          maxWidth: size.width * 0.55,
+                        ),
                         child: Text(
                           _currentMusicTitle,
                           style: const TextStyle(
@@ -715,7 +832,8 @@ class _StoryViewScreenState extends State<StoryViewScreen>
 
           // 6. Bottom bar (emoji reacts + reply) — float above keyboard
           Positioned(
-            bottom: MediaQuery.of(context).viewInsets.bottom +
+            bottom:
+                MediaQuery.of(context).viewInsets.bottom +
                 MediaQuery.of(context).padding.bottom +
                 10,
             left: 0,
@@ -743,11 +861,24 @@ class _StoryViewScreenState extends State<StoryViewScreen>
           ),
         );
       }
-      return const SizedBox.expand(
+      // While the video loads, show its still frame instead of a black screen.
+      final thumb = (_currentStory['thumbnail_url'] ?? '').toString();
+      return SizedBox.expand(
         child: ColoredBox(
           color: Colors.black,
-          child: Center(
-            child: CircularProgressIndicator(color: Color(0xFFFF007F)),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (thumb.startsWith('http'))
+                CachedNetworkImage(
+                  imageUrl: thumb,
+                  fit: BoxFit.contain,
+                  errorWidget: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              const Center(
+                child: CircularProgressIndicator(color: Color(0xFFFF007F)),
+              ),
+            ],
           ),
         ),
       );
@@ -777,11 +908,11 @@ class _StoryViewScreenState extends State<StoryViewScreen>
           fit: BoxFit.contain, // show the whole photo — no crop, no stretch
           memCacheWidth: 800, // Task 5: Global memory strategy
           placeholder: (p1_0, p1_1) => const ColoredBox(
-          color: Colors.black,
-          child: Center(
-            child: CircularProgressIndicator(color: Color(0xFFFF007F)),
+            color: Colors.black,
+            child: Center(
+              child: CircularProgressIndicator(color: Color(0xFFFF007F)),
+            ),
           ),
-        ),
           errorWidget: (p2_0, p2_1, p2_2) => const ColoredBox(
             color: Colors.black12,
             child: Center(
@@ -803,12 +934,13 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                 '')
             .toString();
     // Prefer the story owner's display name over the @username handle.
-    final displayName = (story['user_name'] ??
-            story['name'] ??
-            story['full_name'] ??
-            story['author_name'] ??
-            widget.username)
-        .toString();
+    final displayName =
+        (story['user_name'] ??
+                story['name'] ??
+                story['full_name'] ??
+                story['author_name'] ??
+                widget.username)
+            .toString();
 
     return Row(
       children: [
@@ -830,61 +962,77 @@ class _StoryViewScreenState extends State<StoryViewScreen>
         ),
         const SizedBox(width: 10),
 
-        // Avatar with neon ring
-        if (avatarUrl.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [Color(0xFFFF007F), Color(0xFF00E5FF)],
-              ),
-            ),
-            child: ClipOval(
-              child: CachedNetworkImage(
-                imageUrl: avatarUrl,
-                width: 34,
-                height: 34,
-                fit: BoxFit.cover,
-                memCacheWidth: 200,
-                errorWidget: (p3_0, p3_1, p3_2) => Container(
-                  width: 34,
-                  height: 34,
-                  color: Colors.grey.shade800,
-                  child: const Icon(
-                    Icons.person,
-                    color: Colors.white54,
-                    size: 20,
+        // Avatar + name: tap to open the owner's profile.
+        Expanded(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _openOwnerProfile,
+            child: Row(
+              children: [
+                // Avatar with neon ring
+                if (avatarUrl.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        colors: [Color(0xFFFF007F), Color(0xFF00E5FF)],
+                      ),
+                    ),
+                    child: ClipOval(
+                      child: CachedNetworkImage(
+                        imageUrl: avatarUrl,
+                        width: 34,
+                        height: 34,
+                        fit: BoxFit.cover,
+                        memCacheWidth: 200,
+                        errorWidget: (p3_0, p3_1, p3_2) => Container(
+                          width: 34,
+                          height: 34,
+                          color: Colors.grey.shade800,
+                          child: const Icon(
+                            Icons.person,
+                            color: Colors.white54,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                const SizedBox(width: 8),
+
+                // Username + story count
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        displayName,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                          shadows: [
+                            Shadow(color: Colors.black87, blurRadius: 6),
+                          ],
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (widget.stories.length > 1)
+                        Text(
+                          '${_currentIndex + 1} of ${widget.stories.length}',
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 11,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ),
-          ),
-
-        const SizedBox(width: 8),
-
-        // Username + story count
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                displayName,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  shadows: [Shadow(color: Colors.black87, blurRadius: 6)],
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (widget.stories.length > 1)
-                Text(
-                  '${_currentIndex + 1} of ${widget.stories.length}',
-                  style: const TextStyle(color: Colors.white60, fontSize: 11),
-                ),
-            ],
           ),
         ),
         // Delete button — only on your own story
@@ -898,8 +1046,11 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                 color: Colors.black.withValues(alpha: 0.35),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.delete_outline_rounded,
-                  color: Colors.white, size: 20),
+              child: const Icon(
+                Icons.delete_outline_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
             ),
           ),
       ],
@@ -926,7 +1077,9 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(32),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -942,10 +1095,12 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: picked
-                              ? const LinearGradient(colors: [
-                                  Color(0xFFFF007F),
-                                  Color(0xFF8B5CF6),
-                                ])
+                              ? const LinearGradient(
+                                  colors: [
+                                    Color(0xFFFF007F),
+                                    Color(0xFF8B5CF6),
+                                  ],
+                                )
                               : null,
                           boxShadow: picked
                               ? [
@@ -961,7 +1116,10 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                           scale: picked ? 1.18 : 1.0,
                           duration: const Duration(milliseconds: 220),
                           curve: Curves.easeOutBack,
-                          child: Text(emoji, style: const TextStyle(fontSize: 25)),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 25),
+                          ),
                         ),
                       ),
                     );
@@ -984,7 +1142,10 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.35),
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.28), width: 1.2),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.28),
+                    width: 1.2,
+                  ),
                 ),
                 child: Row(
                   children: [
@@ -1024,10 +1185,15 @@ class _StoryViewScreenState extends State<StoryViewScreen>
                               ? const Padding(
                                   padding: EdgeInsets.all(10),
                                   child: CircularProgressIndicator(
-                                      color: Colors.white, strokeWidth: 2),
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
                                 )
-                              : const Icon(Icons.send_rounded,
-                                  color: Colors.white, size: 18),
+                              : const Icon(
+                                  Icons.send_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
                         ),
                       ),
                     ),

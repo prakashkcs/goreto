@@ -3,7 +3,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 
-ini_set('display_errors', '1');
+ini_set('display_errors', '0');
 error_reporting(E_ALL);
 
 function json_out($code, $arr)
@@ -16,6 +16,7 @@ function json_out($code, $arr)
 // Quick check DB connection
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/demo_lib.php';
+require_once __DIR__ . '/nsfw_guard.php';
 
 if (!isset($pdo)) {
     json_out(500, ['status' => 'error', 'message' => 'Database connection failed']);
@@ -136,7 +137,15 @@ if ($action === 'get_my_profile' && $_SERVER['REQUEST_METHOD'] === 'GET') {
         $profile['qualities'] = $profile['qualities'] ? explode(',', $profile['qualities']) : [];
         $profile['looking_for'] = $profile['looking_for'] ? explode(',', $profile['looking_for']) : [];
         $profile['is_visible'] = (int)$profile['is_visible'];
-        
+
+        // Only the owner gets their exact coordinates back; anyone else gets ~1 km.
+        require_once __DIR__ . '/auth_middleware.php';
+        $viewer = optionalUser($pdo);
+        if (!$viewer || (int) $viewer['id'] !== (int) $userId) {
+            if (isset($profile['lat']) && $profile['lat'] !== null) $profile['lat'] = round((float) $profile['lat'], 2);
+            if (isset($profile['lng']) && $profile['lng'] !== null) $profile['lng'] = round((float) $profile['lng'], 2);
+        }
+
         // Fetch public partner if they have shown it on their profile
         $partnerStmt = $pdo->prepare("
             SELECT CASE WHEN p.sender_id = ? THEN p.receiver_id ELSE p.sender_id END as partner_id,
@@ -159,14 +168,17 @@ if ($action === 'get_my_profile' && $_SERVER['REQUEST_METHOD'] === 'GET') {
 }
 
 // SAVE MATCH PROFILE
-// --- DEBUG INCOMING ACTION ---
-file_put_contents(__DIR__ . '/match_debug.log', date('Y-m-d H:i:s') . "\nACTION: " . $action . "\nMETHOD: " . $_SERVER['REQUEST_METHOD'] . "\nPOST: " . print_r($_POST, true) . "\nGET: " . print_r($_GET, true) . "\n\n", FILE_APPEND);
-// -----------------------------
 
 if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $userId = $_POST['user_id'] ?? 0;
-    if (!$userId)
-        json_out(400, ['status' => 'error', 'message' => 'user_id required']);
+    // Always the signed-in user: user_id from the form used to let anyone
+    // overwrite anyone's match profile and photos.
+    require_once __DIR__ . '/auth_middleware.php';
+    try {
+        $viewer = requireUser($pdo);
+        $userId = (int)$viewer['id'];
+    } catch (Throwable $e) {
+        json_out(401, ['status' => 'error', 'message' => 'Unauthorized']);
+    }
 
     // Parse fields
     $interests = $_POST['interests'] ?? '';
@@ -197,6 +209,10 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         $filename = uniqid('img_') . '.' . $ext;
         $dest = $dir . $filename;
         if (move_uploaded_file($_FILES[$fileField]['tmp_name'], $dest)) {
+            if ($ext !== 'pdf' && strpos($fileField, 'income_proof') !== 0) {
+                global $pdo, $userId;
+                nsfw_guard_check($pdo, (int) $userId, $dest, 'match_photo');
+            }
             // Return public URL relative to api/v1
             return 'uploads/match_profiles/' . $filename;
         }
@@ -298,9 +314,12 @@ if ($action === 'save' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // CANCEL INCOME REVIEW
 if ($action === 'cancel_income_review' && $_SERVER['REQUEST_METHOD'] === 'POST') {
-    $userId = $_POST['user_id'] ?? 0;
-    if (!$userId) {
-        json_out(400, ['status' => 'error', 'message' => 'user_id required']);
+    require_once __DIR__ . '/auth_middleware.php';
+    try {
+        $viewer = requireUser($pdo);
+        $userId = (int)$viewer['id'];
+    } catch (Throwable $e) {
+        json_out(401, ['status' => 'error', 'message' => 'Unauthorized']);
     }
 
     try {
@@ -583,6 +602,8 @@ if ($action === 'feed' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             $p['public_partner'] = json_decode($p['public_partner_json'], true);
         }
         unset($p['public_partner_json']);
+        if (isset($p['lat']) && $p['lat'] !== null) $p['lat'] = round((float) $p['lat'], 2);
+        if (isset($p['lng']) && $p['lng'] !== null) $p['lng'] = round((float) $p['lng'], 2);
     }
 
     json_out(200, ['status' => 'success', 'profiles' => $profiles]);
@@ -732,6 +753,12 @@ if ($action === 'nearby' && $_SERVER['REQUEST_METHOD'] === 'GET') {
             $p['distance_km'] = null;
         }
         unset($p['_share_dist']);
+
+        // Never hand out another user's exact position: ~1 km precision is
+        // enough for the map (the app blurs it further) and distance_km is
+        // already computed server-side.
+        if (isset($p['lat']) && $p['lat'] !== null) $p['lat'] = round((float) $p['lat'], 2);
+        if (isset($p['lng']) && $p['lng'] !== null) $p['lng'] = round((float) $p['lng'], 2);
 
         // Use user_avatar as profile_pic fallback if match profile_pic is empty
         if (empty($p['profile_pic']) && !empty($p['user_avatar'])) {

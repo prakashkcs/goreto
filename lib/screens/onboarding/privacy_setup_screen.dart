@@ -1,3 +1,4 @@
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -223,6 +224,9 @@ class _PrivacySetupScreenState extends State<PrivacySetupScreen> {
                     ),
 
                     _section('Communication', Icons.chat_bubble_outline),
+                    // Random-call options only where random calls exist
+                    // (hidden on iPhone during App Store review).
+                    if (AppFlags.randomCallAvailable) ...[
                     _toggle(
                       icon: Icons.videocam_outlined,
                       label: 'Allow random video calls',
@@ -247,6 +251,7 @@ class _PrivacySetupScreenState extends State<PrivacySetupScreen> {
                       color: const Color(0xFF8B5CF6),
                       onChanged: (v) => setState(() => _allowDirectCall = v),
                     ),
+                    ],
                     _toggle(
                       icon: Icons.group_outlined,
                       label: 'Allow only messages from friends',

@@ -6,7 +6,11 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Small UI sounds + light vibrations.
-enum Fx { tap, tick, like, toggle, send, success, open, close, error, pop, swipe }
+enum Fx {
+  tap, tick, like, toggle, send, success, open, close, error, pop, swipe,
+  /// A page finished moving after a swipe: short wooden "tot".
+  settle,
+}
 
 /// Plays a short sound and a light vibration for UI actions (taps, likes,
 /// sends, gifts...). Sounds: our own short sine tones in assets/sfx, made by
@@ -38,6 +42,7 @@ class FeedbackFx {
     Fx.pop: 0.3,
     // Swiping reels/stories/tabs happens a lot: keep it a whisper.
     Fx.swipe: 0.13,
+    Fx.settle: 0.22,
   };
 
   static final Map<Fx, AudioPlayer> _players = {};
@@ -99,6 +104,22 @@ class FeedbackFx {
     _playSound(fx);
   }
 
+  static int _lastDetentAt = 0;
+
+  /// A feather-light detent felt while a finger is still dragging a page, so
+  /// the swipe feels physical. Vibration only, throttled.
+  static void dragDetent() {
+    if (!hapticsOn.value) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastDetentAt < 70) return;
+    _lastDetentAt = now;
+    if (Platform.isAndroid) {
+      _haptics.invokeMethod('play', 'drag').catchError((_) {});
+    } else {
+      HapticFeedback.selectionClick();
+    }
+  }
+
   /// Vibration only (for places that should stay silent).
   static void haptic(Fx fx) {
     if (hapticsOn.value) _vibrate(fx);
@@ -120,7 +141,7 @@ class FeedbackFx {
       // Light everywhere: a soft tick for taps, a slightly firmer tick for
       // likes / sends, a gentle double for success and error.
       final kind = switch (fx) {
-        Fx.tap || Fx.tick || Fx.open || Fx.close || Fx.toggle || Fx.swipe => 'tick',
+        Fx.tap || Fx.tick || Fx.open || Fx.close || Fx.toggle || Fx.swipe || Fx.settle => 'tick',
         Fx.like || Fx.send || Fx.pop => 'click',
         Fx.success || Fx.error => 'double',
       };
@@ -137,6 +158,7 @@ class FeedbackFx {
       case Fx.send:
       case Fx.pop:
       case Fx.swipe:
+      case Fx.settle:
         HapticFeedback.selectionClick();
         break;
       case Fx.success:

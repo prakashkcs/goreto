@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:ui';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:flutter/services.dart';
+import 'package:love_vibe_pro/services/feedback_fx.dart';
 
 enum NeonToastType { success, error, info, warning }
 
@@ -23,14 +25,17 @@ String _cleanMessage(String raw) {
       break;
     }
   }
-  // Cap length for display
-  if (s.length > 120) s = '${s.substring(0, 118)}…';
+  if (s.length > 140) s = '${s.substring(0, 138)}…';
   return s.trim();
 }
 
+/// App-wide status popup: a compact dark-neon pill that rises from the
+/// bottom, above the tab bar (or the keyboard when it is open), so it never
+/// covers the app bar, back buttons or the status bar.
+///
+/// Tap or swipe it down to dismiss. Only one is shown at a time.
 class NeonToast {
   static OverlayEntry? _currentEntry;
-  static bool _isRemoving = false;
 
   static void show(
     BuildContext context,
@@ -38,32 +43,38 @@ class NeonToast {
     NeonToastType type = NeonToastType.info,
     String? title,
     String? imageUrl,
-    Duration duration = const Duration(milliseconds: 3000),
+    Duration? duration,
     VoidCallback? onTap,
   }) {
-    _dismiss();
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    _removeCurrent();
 
-    final overlay = Overlay.of(context, rootOverlay: true);
-    final cleanedMsg = _cleanMessage(message);
+    final cleaned = _cleanMessage(message);
+    // Long messages stay a little longer so they can be read.
+    final shown = duration ??
+        Duration(milliseconds: (2200 + cleaned.length * 35).clamp(2600, 5200));
 
     late OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => _NeonToastWidget(
-        message: cleanedMsg,
+        message: cleaned,
         title: title,
         type: type,
         imageUrl: imageUrl,
-        duration: duration,
-        onDismiss: () => _removeEntry(entry),
+        duration: shown,
+        onDismiss: () {
+          if (_currentEntry == entry) _currentEntry = null;
+          try {
+            entry.remove();
+          } catch (_) {}
+        },
         onTap: onTap,
       ),
     );
-
     _currentEntry = entry;
-    _isRemoving = false;
     overlay.insert(entry);
 
-    // Haptic feedback
     switch (type) {
       case NeonToastType.success:
         HapticFeedback.lightImpact();
@@ -76,39 +87,33 @@ class NeonToast {
     }
   }
 
-  static void _dismiss() {
-    if (_currentEntry != null && !_isRemoving) {
-      _removeEntry(_currentEntry!);
-    }
-  }
-
-  static void _removeEntry(OverlayEntry entry) {
-    _isRemoving = true;
+  static void _removeCurrent() {
+    final e = _currentEntry;
+    _currentEntry = null;
+    if (e == null) return;
     try {
-      entry.remove();
+      e.remove();
     } catch (_) {}
-    if (_currentEntry == entry) _currentEntry = null;
-    _isRemoving = false;
   }
 
   static void success(BuildContext context, String message,
-          {String? title, String? imageUrl, VoidCallback? onTap}) {
+      {String? title, String? imageUrl, VoidCallback? onTap}) {
     FeedbackFx.play(Fx.pop);
     show(context, message,
-          type: NeonToastType.success,
-          title: title ?? 'Success',
-          imageUrl: imageUrl,
-          onTap: onTap);
+        type: NeonToastType.success,
+        title: title,
+        imageUrl: imageUrl,
+        onTap: onTap);
   }
 
   static void error(BuildContext context, String message,
-          {String? title, String? imageUrl, VoidCallback? onTap}) {
+      {String? title, String? imageUrl, VoidCallback? onTap}) {
     FeedbackFx.play(Fx.error);
     show(context, message,
-          type: NeonToastType.error,
-          title: title ?? 'Oops!',
-          imageUrl: imageUrl,
-          onTap: onTap);
+        type: NeonToastType.error,
+        title: title,
+        imageUrl: imageUrl,
+        onTap: onTap);
   }
 
   static void info(BuildContext context, String message,
@@ -123,7 +128,7 @@ class NeonToast {
           {String? title, String? imageUrl, VoidCallback? onTap}) =>
       show(context, message,
           type: NeonToastType.warning,
-          title: title ?? 'Warning',
+          title: title,
           imageUrl: imageUrl,
           onTap: onTap);
 }
@@ -152,41 +157,30 @@ class _NeonToastWidget extends StatefulWidget {
 }
 
 class _NeonToastWidgetState extends State<_NeonToastWidget>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  late final Animation<Offset> _slide;
-  late final Animation<double> _fade;
-  late final Animation<double> _scale;
+    with TickerProviderStateMixin {
+  late final AnimationController _ctrl = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 380),
+    reverseDuration: const Duration(milliseconds: 220),
+  );
+  late final AnimationController _life =
+      AnimationController(vsync: this, duration: widget.duration);
+  Timer? _timer;
+  double _drag = 0;
+  bool _closing = false;
 
   @override
   void initState() {
     super.initState();
-
-    _ctrl = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 420),
-      reverseDuration: const Duration(milliseconds: 280),
-    );
-
-    _slide = Tween<Offset>(
-            begin: const Offset(0, -1.2), end: Offset.zero)
-        .animate(CurvedAnimation(
-            parent: _ctrl,
-            curve: Curves.easeOutBack,
-            reverseCurve: Curves.easeInCubic));
-
-    _fade = Tween<double>(begin: 0.0, end: 1.0).animate(
-        CurvedAnimation(parent: _ctrl, curve: const Interval(0.0, 0.5)));
-
-    _scale = Tween<double>(begin: 0.92, end: 1.0).animate(
-        CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack));
-
     _ctrl.forward();
-    Future.delayed(widget.duration, _dismissAnimated);
+    _life.forward();
+    _timer = Timer(widget.duration, _close);
   }
 
-  Future<void> _dismissAnimated() async {
-    if (!mounted) return;
+  Future<void> _close() async {
+    if (_closing || !mounted) return;
+    _closing = true;
+    _timer?.cancel();
     try {
       await _ctrl.reverse();
     } catch (_) {}
@@ -195,34 +189,78 @@ class _NeonToastWidgetState extends State<_NeonToastWidget>
 
   @override
   void dispose() {
+    _timer?.cancel();
     _ctrl.dispose();
+    _life.dispose();
     super.dispose();
+  }
+
+  _ToastStyle get _style {
+    switch (widget.type) {
+      case NeonToastType.success:
+        return const _ToastStyle(
+            Color(0xFF2EE59D), Color(0xFF00B37A), Icons.check_rounded);
+      case NeonToastType.error:
+        return const _ToastStyle(
+            Color(0xFFFF4D6D), Color(0xFFE0115F), Icons.close_rounded);
+      case NeonToastType.warning:
+        return const _ToastStyle(
+            Color(0xFFFFB547), Color(0xFFFF7A00), Icons.priority_high_rounded);
+      case NeonToastType.info:
+        return const _ToastStyle(
+            Color(0xFF5AB4FF), Color(0xFF7B5CFF), Icons.info_outline_rounded);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final topPadding = MediaQuery.of(context).padding.top;
+    final mq = MediaQuery.of(context);
+    final keyboard = mq.viewInsets.bottom;
+    // Above the keyboard when typing, otherwise above the bottom tab bar.
+    final bottom = keyboard > 0 ? keyboard + 12 : mq.padding.bottom + 86;
+
+    final anim = CurvedAnimation(
+        parent: _ctrl,
+        curve: Curves.easeOutCubic,
+        reverseCurve: Curves.easeInCubic);
 
     return Positioned(
-      left: 12,
-      right: 12,
-      top: topPadding + 8,
-      child: SlideTransition(
-        position: _slide,
-        child: FadeTransition(
-          opacity: _fade,
-          child: ScaleTransition(
-            scale: _scale,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                widget.onTap?.call();
-                _dismissAnimated();
-              },
-              onVerticalDragUpdate: (d) {
-                if (d.delta.dy < -4) _dismissAnimated();
-              },
-              child: _buildBody(),
+      left: 16,
+      right: 16,
+      bottom: bottom,
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 440),
+          child: AnimatedBuilder(
+            animation: anim,
+            builder: (_, child) => Opacity(
+              opacity: anim.value.clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, (1 - anim.value) * 28 + _drag),
+                child: Transform.scale(
+                    scale: 0.94 + 0.06 * anim.value, child: child),
+              ),
+            ),
+            child: Material(
+              type: MaterialType.transparency,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () {
+                  widget.onTap?.call();
+                  _close();
+                },
+                onVerticalDragUpdate: (d) =>
+                    setState(() => _drag = (_drag + d.delta.dy).clamp(0, 80)),
+                onVerticalDragEnd: (d) {
+                  if (_drag > 24 || (d.primaryVelocity ?? 0) > 300) {
+                    _close();
+                  } else {
+                    setState(() => _drag = 0);
+                  }
+                },
+                child: _pill(),
+              ),
             ),
           ),
         ),
@@ -230,216 +268,143 @@ class _NeonToastWidgetState extends State<_NeonToastWidget>
     );
   }
 
-  Widget _buildBody() {
-    final cfg = _config;
-
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-        child: Container(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              colors: [
-                cfg.color.withValues(alpha: 0.18),
-                const Color(0xFF0D0D1A).withValues(alpha: 0.92),
-              ],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            border: Border.all(
-              color: cfg.color.withValues(alpha: 0.45),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: cfg.color.withValues(alpha: 0.28),
-                blurRadius: 28,
-                spreadRadius: -4,
-                offset: const Offset(0, 6),
-              ),
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.55),
-                blurRadius: 16,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    _buildIcon(cfg),
-                    const SizedBox(width: 12),
-                    Expanded(child: _buildText()),
-                    const SizedBox(width: 8),
-                    _buildCloseBtn(),
-                  ],
-                ),
-              ),
-              // Progress drain bar
-              _ProgressBar(
-                duration: widget.duration,
-                color: cfg.color,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildIcon(_ToastConfig cfg) {
-    if (widget.imageUrl != null && widget.imageUrl!.isNotEmpty) {
-      return CircleAvatar(
-        radius: 22,
-        backgroundImage: CachedNetworkImageProvider(widget.imageUrl!),
-        backgroundColor: Colors.transparent,
-      );
-    }
-
-    return Container(
-      width: 44,
-      height: 44,
+  Widget _pill() {
+    final s = _style;
+    final hasTitle = widget.title != null && widget.title!.trim().isNotEmpty;
+    return DecoratedBox(
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: RadialGradient(
-          colors: [
-            cfg.color.withValues(alpha: 0.30),
-            cfg.color.withValues(alpha: 0.06),
-          ],
-        ),
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: cfg.color.withValues(alpha: 0.4),
-            blurRadius: 14,
-            spreadRadius: -2,
+            color: s.a.withValues(alpha: 0.28),
+            blurRadius: 26,
+            spreadRadius: -8,
+            offset: const Offset(0, 10),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.55),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
-      child: Icon(cfg.icon, color: cfg.color, size: 24),
-    );
-  }
-
-  Widget _buildText() {
-    final hasTitle = widget.title != null && widget.title!.isNotEmpty;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (hasTitle)
-          Text(
-            widget.title!,
-            style: TextStyle(
-              color: _config.color,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-              decoration: TextDecoration.none,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: const Color(0xFF12121C).withValues(alpha: 0.92),
+              border: Border.all(color: s.a.withValues(alpha: 0.38), width: 1),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _badge(s),
+                const SizedBox(width: 12),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (hasTitle)
+                          Text(
+                            widget.title!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.1,
+                              decoration: TextDecoration.none,
+                            ),
+                          ),
+                        if (hasTitle) const SizedBox(height: 1),
+                        Text(
+                          widget.message,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: hasTitle
+                                ? Colors.white.withValues(alpha: 0.72)
+                                : Colors.white,
+                            fontSize: hasTitle ? 12.5 : 13.5,
+                            fontWeight:
+                                hasTitle ? FontWeight.w500 : FontWeight.w600,
+                            height: 1.3,
+                            decoration: TextDecoration.none,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        if (hasTitle) const SizedBox(height: 2),
-        Text(
-          widget.message,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontWeight: FontWeight.w500,
-            height: 1.35,
-            decoration: TextDecoration.none,
-          ),
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
         ),
-      ],
+      ),
     );
   }
 
-  Widget _buildCloseBtn() {
-    return GestureDetector(
-      onTap: _dismissAnimated,
-      child: Container(
-        width: 26,
-        height: 26,
+  /// Round icon with a thin ring that drains while the popup is shown.
+  Widget _badge(_ToastStyle s) {
+    final url = widget.imageUrl;
+    final Widget inner = (url != null && url.isNotEmpty)
+        ? CircleAvatar(
+            radius: 15,
+            backgroundColor: const Color(0xFF22222E),
+            backgroundImage: CachedNetworkImageProvider(url),
+          )
+        : Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [s.a, s.b],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              boxShadow: [
+                BoxShadow(
+                    color: s.a.withValues(alpha: 0.55),
+                    blurRadius: 12,
+                    spreadRadius: -3),
+              ],
+            ),
+            child: Icon(s.icon, color: Colors.white, size: 18),
+          );
+    return SizedBox(
+      width: 38,
+      height: 38,
+      child: Stack(
         alignment: Alignment.center,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.white.withValues(alpha: 0.07),
-          border: Border.all(
-              color: Colors.white.withValues(alpha: 0.12), width: 1),
-        ),
-        child: const Icon(Icons.close_rounded,
-            color: Colors.white54, size: 14),
-      ),
-    );
-  }
-
-  _ToastConfig get _config {
-    switch (widget.type) {
-      case NeonToastType.success:
-        return const _ToastConfig(
-            color: Color(0xFF22C55E), icon: Icons.check_circle_rounded);
-      case NeonToastType.error:
-        return const _ToastConfig(
-            color: Color(0xFFFF3B30), icon: Icons.error_rounded);
-      case NeonToastType.warning:
-        return const _ToastConfig(
-            color: Color(0xFFFF9F0A), icon: Icons.warning_amber_rounded);
-      case NeonToastType.info:
-        return const _ToastConfig(
-            color: Color(0xFF0A84FF), icon: Icons.info_rounded);
-    }
-  }
-}
-
-/// Thin progress bar that drains over the toast duration
-class _ProgressBar extends StatefulWidget {
-  final Duration duration;
-  final Color color;
-  const _ProgressBar({required this.duration, required this.color});
-
-  @override
-  State<_ProgressBar> createState() => _ProgressBarState();
-}
-
-class _ProgressBarState extends State<_ProgressBar>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(vsync: this, duration: widget.duration)
-      ..forward();
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (_, __) => LinearProgressIndicator(
-        value: 1.0 - _ctrl.value,
-        minHeight: 2.5,
-        backgroundColor: widget.color.withValues(alpha: 0.12),
-        valueColor: AlwaysStoppedAnimation(widget.color.withValues(alpha: 0.7)),
+        children: [
+          AnimatedBuilder(
+            animation: _life,
+            builder: (_, __) => CircularProgressIndicator(
+              value: 1 - _life.value,
+              strokeWidth: 2,
+              backgroundColor: Colors.white.withValues(alpha: 0.06),
+              valueColor: AlwaysStoppedAnimation(s.a.withValues(alpha: 0.85)),
+            ),
+          ),
+          inner,
+        ],
       ),
     );
   }
 }
 
-class _ToastConfig {
-  final Color color;
+class _ToastStyle {
+  final Color a;
+  final Color b;
   final IconData icon;
-  const _ToastConfig({required this.color, required this.icon});
+  const _ToastStyle(this.a, this.b, this.icon);
 }

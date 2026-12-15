@@ -63,6 +63,14 @@ class AgoraProvider implements VideoCallProvider {
 
   Future<void> stopMixedAudioRecording() async => _stopMixAudioHandler?.call();
 
+  Future<bool> Function(String path)? _snapshotRemoteHandler;
+
+  /// Saves the other person's current video frame as a JPEG at [path].
+  /// Used by the random-call safety scan. False when there is no remote
+  /// video right now.
+  Future<bool> snapshotRemote(String path) async =>
+      await (_snapshotRemoteHandler?.call(path) ?? Future<bool>.value(false));
+
   /// Live viewer -> guest: turn on camera + mic and appear next to the host.
   Future<bool> startCoHost() async =>
       await (_startCoHostHandler?.call() ?? Future<bool>.value(false));
@@ -287,6 +295,31 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
     widget.owner._sendSignalHandler = _sendSignal;
     widget.owner._startMixAudioHandler = _startMixAudio;
     widget.owner._stopMixAudioHandler = _stopMixAudio;
+    widget.owner._snapshotRemoteHandler = _snapshotRemote;
+  }
+
+  Completer<bool>? _snapWait;
+  String? _snapPath;
+
+  Future<bool> _snapshotRemote(String path) async {
+    final e = _engine;
+    final uid = _remoteUid;
+    if (e == null || uid == null || widget.isLiveMode || _snapWait != null) {
+      return false;
+    }
+    final done = Completer<bool>();
+    _snapWait = done;
+    _snapPath = path;
+    try {
+      await e.takeSnapshot(uid: uid, filePath: path);
+      return await done.future
+          .timeout(const Duration(seconds: 4), onTimeout: () => false);
+    } catch (_) {
+      return false;
+    } finally {
+      _snapWait = null;
+      _snapPath = null;
+    }
   }
 
   int? _dataStreamId;
@@ -356,6 +389,12 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
           try {
             widget.owner._signalCtrl.add(utf8.decode(data, allowMalformed: true));
           } catch (_) {}
+        },
+        onSnapshotTaken: (_, int uid, String filePath, int w, int h, int err) {
+          final wait = _snapWait;
+          if (wait != null && !wait.isCompleted && filePath == _snapPath) {
+            wait.complete(err == 0);
+          }
         },
         onUserJoined: (_, int uid, __) {
           if (!mounted) return;
@@ -477,6 +516,11 @@ class _AgoraCallViewState extends State<_AgoraCallView> {
       widget.owner._startMixAudioHandler = null;
       widget.owner._stopMixAudioHandler = null;
     }
+    if (identical(widget.owner._snapshotRemoteHandler, _snapshotRemote)) {
+      widget.owner._snapshotRemoteHandler = null;
+    }
+    final snap = _snapWait;
+    if (snap != null && !snap.isCompleted) snap.complete(false);
     if (identical(widget.owner._startCoHostHandler, _startCoHost)) {
       widget.owner._startCoHostHandler = null;
       widget.owner._stopCoHostHandler = null;

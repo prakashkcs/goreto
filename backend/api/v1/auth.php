@@ -20,6 +20,7 @@ $action = $_GET['action'] ?? $_POST['action'] ?? $data->action ?? '';
 
 include_once 'db_connect.php';
 require_once __DIR__ . '/otp_limits.php';
+require_once __DIR__ . '/abuse_guard.php';
 
 // ── Sign in with Apple: verify the native identity token (RS256 JWT) ──────────
 // Apple has no "tokeninfo" REST endpoint like Google, so this verifies the
@@ -238,6 +239,18 @@ function issue_token(PDO $db, int $userId): string
     $ua = $_SERVER['HTTP_USER_AGENT'] ?? null;
     $ip = $_SERVER['REMOTE_ADDR'] ?? null;
 
+    guard_record_device($db, $userId);
+    // Signing in to a device-banned account bans the phone too.
+    try {
+      $dbSt = $db->prepare("SELECT device_ban, device_ban_reason FROM users WHERE id=?");
+      $dbSt->execute([$userId]);
+      $dbRow = $dbSt->fetch(PDO::FETCH_ASSOC);
+      if ($dbRow && (int) $dbRow['device_ban'] === 1 && guard_device_hash() !== '') {
+        $db->prepare("INSERT IGNORE INTO device_bans (device_hash, user_id, reason) VALUES (?, ?, ?)")
+          ->execute([guard_device_hash(), $userId, (string) ($dbRow['device_ban_reason'] ?: 'Device banned by admin')]);
+      }
+    } catch (Throwable $e) {}
+    guard_block_banned_device($db);
     $db->prepare('INSERT INTO user_auth_tokens (user_id, token, device_name, platform, app_version, user_agent, ip_address, created_at, last_used_at)
                   VALUES (?,?,?,?,?,?,?,?,NOW())')
       ->execute([$userId, $token, $device, $platform, $appVersion, $ua, $ip, date('Y-m-d H:i:s')]);
@@ -252,6 +265,12 @@ try {
   $db = $database->connect();
 
   ensure_auth_schema($db);
+  guard_tables($db);
+
+  // A banned phone can't sign up or sign in with any account.
+  if (in_array($action, ['register', 'login', 'verify_2fa', 'google', 'apple', 'restore'], true)) {
+    guard_block_banned_device($db);
+  }
 
   // VALIDATE — lightweight token check called on every cold start
   // GET /auth.php?action=validate  with  Authorization: Bearer <token>
@@ -299,6 +318,21 @@ try {
       exit;
     }
 
+    // Device ban: record this phone for the account, ban it if the account is
+    // device-flagged, and refuse any phone that is already banned.
+    try {
+      $vUid = (int) $row['user_id'];
+      guard_record_device($db, $vUid);
+      $vSt = $db->prepare("SELECT device_ban, device_ban_reason FROM users WHERE id=?");
+      $vSt->execute([$vUid]);
+      $vRow = $vSt->fetch(PDO::FETCH_ASSOC);
+      if ($vRow && (int) $vRow['device_ban'] === 1 && guard_device_hash() !== '') {
+        $db->prepare("INSERT IGNORE INTO device_bans (device_hash, user_id, reason) VALUES (?, ?, ?)")
+          ->execute([guard_device_hash(), $vUid, (string) ($vRow['device_ban_reason'] ?: 'Device banned by admin')]);
+      }
+    } catch (Throwable $e) {}
+    guard_block_banned_device($db);
+
     if (!empty($row['is_banned'])) {
       http_response_code(403);
       echo json_encode(['status' => 'error', 'message' => 'Account banned']);
@@ -323,9 +357,32 @@ try {
       exit;
     }
 
-    $name = htmlspecialchars(strip_tags($data->name));
-    $email = htmlspecialchars(strip_tags($data->email));
-    $pass = password_hash($data->password, PASSWORD_BCRYPT);
+    $name = htmlspecialchars(strip_tags(trim((string) $data->name)));
+    $email = htmlspecialchars(strip_tags(strtolower(trim((string) $data->email))));
+    $rawPass = (string) $data->password;
+
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 190) {
+      echo json_encode(["status" => "error", "message" => "Please enter a valid email address"]);
+      exit;
+    }
+    if (mb_strlen($name) < 1 || mb_strlen($name) > 60) {
+      echo json_encode(["status" => "error", "message" => "Please enter your name (up to 60 characters)"]);
+      exit;
+    }
+    if (strlen($rawPass) < 6 || strlen($rawPass) > 128) {
+      echo json_encode(["status" => "error", "message" => "Password must be 6 to 128 characters"]);
+      exit;
+    }
+
+    // Sign-up limits: per network (generous, carriers share IPs) and per phone.
+    $suIp = guard_ip();
+    $suDev = guard_device_hash();
+    if (guard_count($db, 'signup_ip', $suIp, 3600) >= 10 || guard_count($db, 'signup_ip', $suIp, 86400) >= 40) {
+      guard_too_many('Too many new accounts from this network. Please try again later.', 3600);
+    }
+    if ($suDev !== '' && guard_count($db, 'signup_dev', $suDev, 86400) >= 3) {
+      guard_too_many('Too many accounts were created on this phone today. Please try again tomorrow.', 86400);
+    }
 
     $check = $db->prepare("SELECT id FROM users WHERE email = ?");
     $check->execute([$email]);
@@ -333,6 +390,11 @@ try {
       echo json_encode(["status" => "error", "message" => "Email already exists"]);
       exit;
     }
+
+    // Every email sign-up needs the security check (bots go for this one).
+    guard_require_captcha($db, $data, 'Please complete the security check to create your account.');
+
+    $pass = password_hash($rawPass, PASSWORD_BCRYPT);
 
     // Generate unique username (5-15 chars)
     $baseUname = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($name));
@@ -356,17 +418,13 @@ try {
     if (!$username)
       $username = substr($baseUname, 0, 5) . time();
 
-    // Ensure username_updated_at exists
-    try {
-      $db->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS username_updated_at DATETIME DEFAULT NULL");
-    } catch (Throwable $e) {
-    }
-
     $stmt = $db->prepare("INSERT INTO users (name, email, username, password_hash) VALUES (:name, :email, :uname, :pass)");
     $ok = $stmt->execute([':name' => $name, ':email' => $email, ':uname' => $username, ':pass' => $pass]);
 
     if ($ok) {
       $newId = (int) $db->lastInsertId();
+      guard_hit($db, 'signup_ip', $suIp);
+      guard_hit($db, 'signup_dev', $suDev);
 
       // Fetch the newly created user without the password hash
       $cols = users_cols($db);
@@ -425,8 +483,24 @@ try {
       exit;
     }
 
-    $email = htmlspecialchars(strip_tags($data->email));
-    $password = $data->password;
+    $email = htmlspecialchars(strip_tags(trim((string) $data->email)));
+    $password = (string) $data->password;
+
+    // Brute-force protection. Wrong passwords are counted per email and per
+    // network: a few mistakes bring up a captcha, many lock the email for a
+    // while. Every check costs a bcrypt hash, so this also protects the CPU.
+    $lgIp = guard_ip();
+    $emailFails = guard_count($db, 'login_fail_email', $email, 900);
+    $ipFails = guard_count($db, 'login_fail_ip', $lgIp, 900);
+    if ($emailFails >= 10) {
+      guard_too_many('Too many wrong passwords for this account. Try again in 15 minutes or reset your password.', 900);
+    }
+    if ($ipFails >= 100) {
+      guard_too_many('Too many failed sign-ins from this network. Please wait 15 minutes.', 900);
+    }
+    if ($emailFails >= 3 || $ipFails >= 20) {
+      guard_require_captcha($db, $data, 'Too many wrong passwords. Please complete the security check.');
+    }
 
     $cols = users_cols($db);
     $hasDel = in_array('delete_requested_at', $cols, true) && in_array('delete_scheduled_at', $cols, true);
@@ -445,6 +519,7 @@ try {
     $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
     if ($user && password_verify($password, $user['password_hash'])) {
+      guard_clear($db, 'login_fail_email', $email);
       if ((int) ($user['is_banned'] ?? 0) === 1) {
         http_response_code(403);
         echo json_encode([
@@ -496,8 +571,13 @@ try {
       exit;
     }
 
+    guard_hit($db, 'login_fail_email', $email);
+    guard_hit($db, 'login_fail_ip', $lgIp);
     http_response_code(401);
-    echo json_encode(["status" => "error", "message" => "Invalid credentials"]);
+    $left = 10 - ($emailFails + 1);
+    echo json_encode(["status" => "error", "message" => $left <= 3 && $left > 0
+      ? "Invalid credentials. $left attempt" . ($left === 1 ? '' : 's') . " left before this account is locked for 15 minutes."
+      : "Invalid credentials"]);
     exit;
   }
 
@@ -581,6 +661,17 @@ try {
     $isNewUser = !$user; // true when no existing account found
 
     if (!$user) {
+      // New-account limits, same as email sign-up (Google already proves a human).
+      $suIp = guard_ip();
+      $suDev = guard_device_hash();
+      if (guard_count($db, 'signup_ip', $suIp, 86400) >= 40) {
+        guard_too_many('Too many new accounts from this network. Please try again later.', 3600);
+      }
+      if ($suDev !== '' && guard_count($db, 'signup_dev', $suDev, 86400) >= 3) {
+        guard_too_many('Too many accounts were created on this phone today. Please try again tomorrow.', 86400);
+      }
+      guard_hit($db, 'signup_ip', $suIp);
+      guard_hit($db, 'signup_dev', $suDev);
       $randomPass = password_hash(bin2hex(random_bytes(16)), PASSWORD_BCRYPT);
 
       // Generate unique username (5-15 chars)
@@ -715,6 +806,16 @@ try {
         echo json_encode(["status" => "error", "message" => "Apple did not provide an email for this account."]);
         exit;
       }
+      $suIp = guard_ip();
+      $suDev = guard_device_hash();
+      if (guard_count($db, 'signup_ip', $suIp, 86400) >= 40) {
+        guard_too_many('Too many new accounts from this network. Please try again later.', 3600);
+      }
+      if ($suDev !== '' && guard_count($db, 'signup_dev', $suDev, 86400) >= 3) {
+        guard_too_many('Too many accounts were created on this phone today. Please try again tomorrow.', 86400);
+      }
+      guard_hit($db, 'signup_ip', $suIp);
+      guard_hit($db, 'signup_dev', $suDev);
       $randomPass = password_hash(bin2hex(random_bytes(16)), PASSWORD_BCRYPT);
 
       $baseUname = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($name));

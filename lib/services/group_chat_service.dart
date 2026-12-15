@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart' as dio;
 import 'package:http/http.dart' as http;
 import 'package:love_vibe_pro/models/group_chat.dart';
+import 'package:love_vibe_pro/services/device_identity.dart';
 import 'package:love_vibe_pro/config/app_env.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +44,7 @@ class GroupChatService {
 
   Map<String, String> _authHeaders(String token) => {
         ..._baseHeaders,
+        ...DeviceIdentity.headers,
         'Authorization': 'Bearer $token',
       };
 

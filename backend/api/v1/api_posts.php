@@ -13,6 +13,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/../../admin/_cascade.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/nsfw_guard.php';
+require_once __DIR__ . '/audio_credit.php';
 $config = require __DIR__ . '/../../config/config.php';
 
 /**
@@ -708,6 +710,11 @@ try {
     // same LUT the app previewed (assets/luts/<id>.cube, made together with
     // the app's PNG by tools/luts/make_luts.py) and the same skin smoothing.
     // One synchronous encode replaces both steps below; reels are <= 60 s.
+    // Where the video came from (TikTok keeps its own tags in the file). Read
+    // now: the remux / effects below can drop them.
+    $acIsVideo = $savedFilePath !== '' && in_array(strtolower($ext ?? ''), ['mp4', 'mov', 'm4v', 'webm'], true);
+    $acSource = $acIsVideo ? ac_detect_source($savedFilePath) : null;
+
     $fxDone = false;
     if ($savedFilePath !== '' && file_exists($savedFilePath)
         && in_array(strtolower($ext ?? ''), ['mp4', 'mov', 'm4v'], true)) {
@@ -728,6 +735,8 @@ try {
       if (isset($_FILES['overlay']) && is_uploaded_file($_FILES['overlay']['tmp_name'] ?? '')) {
         $ovl = $savedFilePath . '.ovl.png';
         if (!move_uploaded_file($_FILES['overlay']['tmp_name'], $ovl)) $ovl = '';
+        // The text/drawing layer is burnt in after the video was scanned.
+        if ($ovl !== '') nsfw_guard_check($pdo, (int) $userId, $ovl, 'overlay', [$savedFilePath]);
       }
       // Face sticker recorded in the reels camera: the app sends the sticker
       // drawn in a fixed face frame + where its eyes are; fx/sticker_bake.py
@@ -740,6 +749,7 @@ try {
           && is_numeric($stkMeta['bx'] ?? null) && is_numeric($stkMeta['by'] ?? null)) {
         $stk = $savedFilePath . '.stk.png';
         if (!move_uploaded_file($_FILES['sticker']['tmp_name'], $stk)) $stk = '';
+        if ($stk !== '') nsfw_guard_check($pdo, (int) $userId, $stk, 'sticker', [$savedFilePath, $ovl]);
       }
       $stkScript = realpath(__DIR__ . '/../../fx/sticker_bake.py');
       if ($stk !== '' && (!$stkScript || !is_executable('/opt/goreto-fx/bin/python'))) {
@@ -866,6 +876,18 @@ try {
     }
     if ($soundNameIn !== '' && in_array('sound_name', $postsCols, true)) {
       try { $pdo->prepare("UPDATE $postsTbl SET sound_name = ? WHERE id = ?")->execute([mb_substr($soundNameIn, 0, 255), $newId]); } catch (Throwable $e) {}
+    }
+
+    // Audio credits: label TikTok re-uploads, and in the background match the
+    // audio against earlier Goreto videos to credit the original creator.
+    if (!empty($acIsVideo)) {
+      try {
+        ac_ensure_schema($pdo);
+        if (($acSource ?? null) !== null) {
+          $pdo->prepare("UPDATE $postsTbl SET source_platform = ? WHERE id = ?")->execute([$acSource, $newId]);
+        }
+        if ($soundIdIn <= 0) ac_process_async((int) $newId);
+      } catch (Throwable $e) {}
     }
 
     // Update moderation log with the new post ID

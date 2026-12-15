@@ -24,6 +24,7 @@ import 'package:love_vibe_pro/services/connectivity_service.dart';
 import 'package:love_vibe_pro/widgets/network_gate.dart';
 import 'package:love_vibe_pro/services/fast_audio_source.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
+import 'package:love_vibe_pro/services/app_flags.dart';
 
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
@@ -61,6 +62,10 @@ void main() {
 
       // UI sounds + light vibrations (Settings > Sounds & Vibration).
       FeedbackFx.init();
+
+      // Remote on/off switches (e.g. random calls on iPhone). Cached value
+      // first, then refreshed from the server in the background.
+      AppFlags.warmUp();
 
       // One iOS audio session that mixes with video (no stutter / lag).
       FastAudio.configureSession();

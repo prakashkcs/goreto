@@ -514,13 +514,14 @@ class AuthProvider with ChangeNotifier {
     'install_referrer_applied', 'install_referrer_checked',
     'wallet_pending_install_referral_code', 'ios_invite_claim_done',
     'store_billing_enabled', 'withdrawals_enabled', 'engagement_tracker_v2',
+    'app_flag_random_call_ios',
   };
 
   Future<void> _wipeAccountPrefs(SharedPreferences prefs) async {
     try {
       for (final k in prefs.getKeys().toList()) {
         // Nicknames are already scoped per account (nick_<me>_<them>).
-        if (_deviceKeys.contains(k) || k.startsWith('nick_')) continue;
+        if (_deviceKeys.contains(k) || k.startsWith('nick_') || k.startsWith('blink_')) continue;
         await prefs.remove(k);
       }
     } catch (_) {}

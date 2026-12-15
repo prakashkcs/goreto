@@ -1,7 +1,9 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:love_vibe_pro/screens/profile_screen.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
+import 'package:love_vibe_pro/services/profile_service.dart';
 
 /// Shown after a random video call ends.
 /// Displays both users' profile cards and lets them connect.
@@ -39,9 +41,49 @@ class _PostCallScreenState extends State<PostCallScreen>
 
   bool _proposalSent = false;
 
+  // During a random call the other person may show as "Random User". Once
+  // the call is over their real name and photo are shown, with a link to
+  // their profile.
+  late String _otherName = widget.otherName;
+  late String? _otherAvatar = widget.otherAvatar;
+  late String? _myAvatar = widget.myAvatar;
+
+  bool get _hasOther {
+    final id = widget.otherUserId.trim();
+    return id.isNotEmpty && id != '0';
+  }
+
+  Future<void> _loadProfiles() async {
+    final me = ProfileService.instance.currentProfileNotifier.value;
+    if ((_myAvatar == null || _myAvatar!.isEmpty) && me != null) {
+      final a = me.avatar.isNotEmpty ? me.avatar : me.profilePicUrl;
+      if (a.isNotEmpty && mounted) setState(() => _myAvatar = a);
+    }
+    if (!_hasOther) return;
+    try {
+      final p = await ProfileService.instance
+          .getUserProfile(widget.otherUserId.trim());
+      if (!mounted) return;
+      final a = p.avatar.isNotEmpty ? p.avatar : p.profilePicUrl;
+      setState(() {
+        if (p.name.trim().isNotEmpty) _otherName = p.name.trim();
+        if (a.isNotEmpty) _otherAvatar = a;
+      });
+    } catch (_) {
+      // Keep what the call had.
+    }
+  }
+
+  void _openProfile() {
+    if (!_hasOther) return;
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ProfileScreen(userId: widget.otherUserId.trim())));
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadProfiles();
     _ctrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 500),
@@ -92,8 +134,8 @@ class _PostCallScreenState extends State<PostCallScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(matched
-                ? "It's a Match with ${widget.otherName}! 💕"
-                : 'Proposal sent to ${widget.otherName}!'),
+                ? "It's a Match with $_otherName! 💕"
+                : 'Proposal sent to $_otherName!'),
             backgroundColor: const Color(0xFFFF007F),
             behavior: SnackBarBehavior.floating,
           ),
@@ -125,11 +167,11 @@ class _PostCallScreenState extends State<PostCallScreen>
         fit: StackFit.expand,
         children: [
           // Blurred background from other user's avatar
-          if (widget.otherAvatar != null && widget.otherAvatar!.isNotEmpty) ...[
+          if (_otherAvatar != null && _otherAvatar!.isNotEmpty) ...[
             Opacity(
               opacity: 0.25,
               child: CachedNetworkImage(
-                imageUrl: widget.otherAvatar!,
+                imageUrl: _otherAvatar!,
                 fit: BoxFit.cover,
                 errorWidget: (_, __, ___) => const SizedBox(),
               ),
@@ -189,16 +231,19 @@ class _PostCallScreenState extends State<PostCallScreen>
                           Expanded(
                             child: _ProfileCard(
                               name: widget.myName,
-                              avatarUrl: widget.myAvatar,
+                              avatarUrl: _myAvatar,
                               label: 'You',
                             ),
                           ),
                           const SizedBox(width: 16),
                           Expanded(
-                            child: _ProfileCard(
-                              name: widget.otherName,
-                              avatarUrl: widget.otherAvatar,
-                              label: 'Matched with',
+                            child: GestureDetector(
+                              onTap: _hasOther ? _openProfile : null,
+                              child: _ProfileCard(
+                                name: _otherName,
+                                avatarUrl: _otherAvatar,
+                                label: 'Matched with',
+                              ),
                             ),
                           ),
                         ],
@@ -247,6 +292,36 @@ class _PostCallScreenState extends State<PostCallScreen>
                           ),
 
                           const SizedBox(height: 12),
+
+                          // View the other person's profile
+                          if (_hasOther) ...[
+                            SizedBox(
+                              width: double.infinity,
+                              height: 54,
+                              child: OutlinedButton.icon(
+                                onPressed: _openProfile,
+                                icon: const Icon(Icons.person_rounded, size: 20),
+                                label: const Text(
+                                  'View Profile',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF22D3EE),
+                                  side: const BorderSide(
+                                    color: Color(0xFF22D3EE),
+                                    width: 1.5,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                          ],
 
                           // Close / Continue
                           SizedBox(

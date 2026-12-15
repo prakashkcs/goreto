@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:love_vibe_pro/services/app_flags.dart';
 import 'package:love_vibe_pro/widgets/goreto_brand.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'dart:io';
@@ -55,7 +56,6 @@ import 'package:love_vibe_pro/screens/search_screen.dart';
 import 'package:love_vibe_pro/screens/video_recorder_screen.dart';
 import 'package:love_vibe_pro/widgets/discovery_strip.dart';
 import 'package:love_vibe_pro/services/eye_blink_service.dart';
-import 'package:love_vibe_pro/services/settings_store.dart';
 import 'package:love_vibe_pro/services/feedback_fx.dart';
 import 'package:love_vibe_pro/widgets/default_avatar.dart';
 import 'package:love_vibe_pro/widgets/streak_chip.dart';
@@ -67,6 +67,10 @@ class HomeScreen extends StatefulWidget {
   /// Feed widgets call this to jump to the Profile tab instead of pushing a
   /// new route for the current user's own profile.
   static void Function()? switchToProfileTab;
+
+  /// The chat list calls this when the user swipes back past its first
+  /// (Direct) tab, so the swipe carries on to the Matches tab.
+  static void Function()? switchToMatchTab;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -148,8 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openReelsTab() async {
     SoundService().playReact();
-    EyeBlinkService.instance.stop();
-    if (mounted) setState(() => _blinkEnabled = false);
+    _stopBlink();
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -163,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+    if (mounted) _initBlinkService();
   }
 
   // Removed _openLiveReelsTab from home_screen
@@ -177,6 +181,9 @@ class _HomeScreenState extends State<HomeScreen> {
     _chatListScreen = const ChatListScreen();
     HomeScreen.switchToProfileTab = () {
       if (mounted) _onTabTapped(4);
+    };
+    HomeScreen.switchToMatchTab = () {
+      if (mounted) _onTabTapped(2, fromSwipe: true);
     };
     _checkPermissions();
     _currentUserProfileFuture = _profileService.getCachedOrFetchCurrentUser();
@@ -254,17 +261,23 @@ class _HomeScreenState extends State<HomeScreen> {
       );
 
   Future<void> _initBlinkService() async {
-    final store = await SettingsStore.getInstance();
-    if (!await store.getEyeBlinkScrollEnabled() || !mounted) return;
-
-    final svc = EyeBlinkService.instance;
-    svc.closedThreshold = await store.getBlinkClosedThreshold();
-    svc.openThreshold   = await store.getBlinkOpenThreshold();
-    svc.cooldownMs      = await store.getBlinkCooldownMs();
-    svc.doubleWindowMs  = await store.getBlinkDoubleWindowMs();
-
-    final started = await svc.start(onSingleBlink: _scrollFeedNext);
+    final prefs = await BlinkPrefs.load();
+    if (!prefs.enabled || !prefs.home || !mounted || _currentIndex != 0) {
+      return;
+    }
+    final started = await EyeBlinkService.instance.start(
+      onNext: _scrollFeedNext,
+      onPrev: _scrollFeedPrev,
+      prefs: prefs,
+      owner: this,
+    );
     if (mounted) setState(() => _blinkEnabled = started);
+  }
+
+  /// Blink stays on only while the Home feed is on screen.
+  void _stopBlink() {
+    EyeBlinkService.instance.stop(owner: this);
+    if (_blinkEnabled && mounted) setState(() => _blinkEnabled = false);
   }
 
   Future<void> _checkPermissions() async {
@@ -399,7 +412,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final callerAvatar = call['caller_avatar']?.toString();
       final callType =
           call['type'] == 'video' ? CallType.video : CallType.audio;
-      final isRandom = call['is_random'] == true;
+      final isRandom = call['is_random'] == true ||
+          call['is_random']?.toString() == 'true' ||
+          call['is_random']?.toString() == '1';
+      // Random calls switched off on this phone (iPhone during App Store
+      // review): never ring. The server already filters them; this is a
+      // second guard.
+      if (isRandom && !AppFlags.randomCallAvailable) return;
 
       final session = CallSession(
         id: callUuid, // Use the call_uuid so receiver joins the same Zego room
@@ -870,11 +889,12 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     UploadManager.instance.removeListener(_onUploadChanged);
     HomeScreen.switchToProfileTab = null;
+    HomeScreen.switchToMatchTab = null;
     _pollingTimer?.cancel();
     _locationTimer?.cancel();
     _feedScrollController.dispose();
     _preloadPlayer.dispose();
-    EyeBlinkService.instance.stop();
+    EyeBlinkService.instance.stop(owner: this);
     super.dispose();
   }
 
@@ -920,6 +940,24 @@ class _HomeScreenState extends State<HomeScreen> {
       0.0,
       position.maxScrollExtent,
     );
+    if ((target - position.pixels).abs() < 2) return;
+    await _feedScrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  Future<void> _scrollFeedPrev() async {
+    if (!_feedScrollController.hasClients) return;
+    final position = _feedScrollController.position;
+    final cardH = _cardHeight(context);
+    final feedOffset = (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
+    final currentIndex = (feedOffset / cardH).round();
+    final target = currentIndex <= 0
+        ? 0.0
+        : (_feedHeaderHeight + (currentIndex - 1) * cardH)
+            .clamp(0.0, position.maxScrollExtent);
     if ((target - position.pixels).abs() < 2) return;
     await _feedScrollController.animateTo(
       target,
@@ -1485,6 +1523,8 @@ class _HomeScreenState extends State<HomeScreen> {
       // tab: there a left / right swipe on a card means pass / like.
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
+        onHorizontalDragStart: _currentIndex == 2 ? null : _onBodyDragStart,
+        onHorizontalDragUpdate: _currentIndex == 2 ? null : _onBodyDragUpdate,
         onHorizontalDragEnd: _currentIndex == 2 ? null : _onBodySwipe,
         child: AnimatedBuilder(
         animation: _feedController,
@@ -1695,16 +1735,35 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// A quick horizontal swipe on a tab's page moves to the next / previous
   /// bottom tab. Reels (tab 1) opens its full-screen page.
+  double _bodyDragDx = 0;
+  int _bodyDetents = 0;
+
+  void _onBodyDragStart(DragStartDetails d) {
+    _bodyDragDx = 0;
+    _bodyDetents = 0;
+  }
+
+  /// Feather-light vibration while the finger drags sideways (once when the
+  /// drag clearly starts, once more when it is far enough to switch tabs).
+  void _onBodyDragUpdate(DragUpdateDetails d) {
+    _bodyDragDx += d.delta.dx;
+    const marks = [24.0, 90.0];
+    while (_bodyDetents < marks.length &&
+        _bodyDragDx.abs() >= marks[_bodyDetents]) {
+      _bodyDetents++;
+      FeedbackFx.dragDetent();
+    }
+  }
+
   void _onBodySwipe(DragEndDetails d) {
     final v = d.primaryVelocity ?? 0;
     if (v.abs() < 650) return;
     final next = _currentIndex + (v < 0 ? 1 : -1);
     if (next < 0 || next > 4) return;
-    FeedbackFx.play(Fx.tick);
-    _onTabTapped(next);
+    _onTabTapped(next, fromSwipe: true);
   }
 
-  void _onTabTapped(int index) {
+  void _onTabTapped(int index, {bool fromSwipe = false}) {
     if (index == 1) {
       _openReelsTab();
       return;
@@ -1727,8 +1786,16 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
 
-    SoundService().playTap();
+    // A swipe ends with the short "tot"; a tap keeps the tap sound.
+    if (fromSwipe) {
+      FeedbackFx.play(Fx.settle);
+    } else {
+      SoundService().playTap();
+    }
+    final wasHome = _currentIndex == 0;
     setState(() => _currentIndex = index);
+    if (wasHome && index != 0) _stopBlink();
+    if (!wasHome && index == 0) _initBlinkService();
     UsageTracker.instance.setHomeTab(
         const ['Home feed', 'Reels', 'Matches', 'Chats', 'Profile'][index.clamp(0, 4)]);
     // Refresh the chat-tab badge shortly after opening Chat (messages get
@@ -2077,8 +2144,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           onNotifications: _openNotifications,
                           unread: _unreadNotificationCount,
                           onSettings: () {
-                            EyeBlinkService.instance.stop();
-                            setState(() => _blinkEnabled = false);
+                            _stopBlink();
                             Navigator.push(
                               context,
                               MaterialPageRoute(

@@ -962,7 +962,9 @@ if ($action === 'my_insights') {
         'views_by_day' => insights_views_by_day($pdo,
             "JOIN posts p ON p.id = pi.post_id WHERE p.user_id = ?", [$uid], 14),
         'posts' => array_slice($posts, 0, 30),
-        'what_works' => $whatWorks,
+        // Always a JSON object: an empty PHP array would encode as [] and the
+        // app reads this as a map (a list here crashed Creator Insights).
+        'what_works' => $whatWorks ?: new stdClass(),
         'trending' => $trending,
         'tips' => array_slice($tips, 0, 4),
     ]);

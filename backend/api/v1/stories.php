@@ -87,6 +87,32 @@ try {
     // Story audio columns (custom trending audio).
     try { $pdo->exec("ALTER TABLE stories ADD COLUMN music_url VARCHAR(512) NULL"); } catch (Throwable $_) {}
     try { $pdo->exec("ALTER TABLE stories ADD COLUMN sound_id INT NULL"); } catch (Throwable $_) {}
+    try { $pdo->exec("ALTER TABLE stories ADD COLUMN thumbnail_url VARCHAR(512) NULL"); } catch (Throwable $_) {}
+
+    /**
+     * Grabs one frame of a story video as a small JPEG next to it
+     * (uploads/stories/<name>_thumb.jpg) for the story tray. Returns the
+     * public URL, or '' when the video is missing or ffmpeg fails.
+     */
+    function story_make_thumb(string $videoPath, array $config): string
+    {
+        if (!is_file($videoPath)) return '';
+        $thumbName = pathinfo($videoPath, PATHINFO_FILENAME) . '_thumb.jpg';
+        $thumbPath = dirname($videoPath) . '/' . $thumbName;
+        if (!is_file($thumbPath)) {
+            $vf = ' -frames:v 1 -vf "scale=\'min(540,iw)\':-2" -q:v 4 ';
+            exec('ffmpeg -y -v error -ss 0.5 -i ' . escapeshellarg($videoPath) . $vf
+                . escapeshellarg($thumbPath) . ' 2>&1', $o, $rc);
+            if ($rc !== 0 || !is_file($thumbPath) || filesize($thumbPath) < 500) {
+                // Very short clips: the first frame instead.
+                exec('ffmpeg -y -v error -i ' . escapeshellarg($videoPath) . $vf
+                    . escapeshellarg($thumbPath) . ' 2>&1', $o, $rc);
+            }
+        }
+        if (!is_file($thumbPath) || filesize($thumbPath) < 500) return '';
+        return rtrim(($config['base_url'] ?? 'https://goreto.org/ekloadmin'), '/')
+            . '/api/v1/uploads/stories/' . $thumbName;
+    }
 
     $baseUrl = rtrim(($config['base_url'] ?? 'https://coinzop.com/ekloadmin/api/v1'), '/');
 
@@ -170,8 +196,14 @@ try {
         $soundId = isset($_POST['sound_id']) ? (int)$_POST['sound_id'] : 0;
         $tags = $_POST['tags'] ?? null;
 
-        $stmt = $pdo->prepare("INSERT INTO `stories` (user_id, media_url, type, music, music_url, sound_id, tags) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $stmt->execute([$userId, $mediaUrl, $type, $music, $musicUrl, $soundId ?: null, $tags]);
+        // Video stories get a still frame for the story tray preview.
+        $thumbUrl = '';
+        if ($type === 'video' || in_array(strtolower($ext), ['mp4', 'mov', 'm4v', 'webm', 'avi'], true)) {
+            $thumbUrl = story_make_thumb($destPath, $config);
+        }
+
+        $stmt = $pdo->prepare("INSERT INTO `stories` (user_id, media_url, type, music, music_url, sound_id, tags, thumbnail_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$userId, $mediaUrl, $type, $music, $musicUrl, $soundId ?: null, $tags, $thumbUrl !== '' ? $thumbUrl : null]);
         $newStoryId = (int)$pdo->lastInsertId();
 
         // Record the sound use so it climbs the trending/virality ranking.
@@ -279,7 +311,21 @@ try {
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $stories = [];
+        $thumbBudget = 4; // backfill at most a few older video stories per request
         foreach ($rows as $r) {
+            $thumb = (string)($r['thumbnail_url'] ?? '');
+            if ($thumb === '' && $r['type'] === 'video' && $thumbBudget > 0) {
+                $local = __DIR__ . '/uploads/stories/' . basename(parse_url((string)$r['media_url'], PHP_URL_PATH) ?: '');
+                if (is_file($local)) {
+                    $thumbBudget--;
+                    $thumb = story_make_thumb($local, $config);
+                    if ($thumb !== '') {
+                        try {
+                            $pdo->prepare('UPDATE stories SET thumbnail_url = ? WHERE id = ?')->execute([$thumb, (int)$r['id']]);
+                        } catch (Throwable $_) {}
+                    }
+                }
+            }
             $stories[] = [
                 'id' => (string)$r['id'],
                 'user_id' => (string)$r['user_id'],
@@ -288,6 +334,7 @@ try {
                 'user_handle' => (string)$r['user_handle'],
                 'media_url' => norm_url($r['media_url'], $baseUrl),
                 'type' => (string)$r['type'],
+                'thumbnail_url' => $thumb !== '' ? norm_url($thumb, $baseUrl) : '',
                 'music' => (string)$r['music'],
                 'music_url' => norm_url($r['music_url'] ?? '', $baseUrl),
                 'sound_id' => isset($r['sound_id']) ? (int)$r['sound_id'] : 0,

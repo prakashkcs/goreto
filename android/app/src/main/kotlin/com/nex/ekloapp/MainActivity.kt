@@ -30,6 +30,7 @@ class MainActivity : FlutterActivity() {
         private const val SYSTEM_UI_CHANNEL = "com.nex.ekloapp/system_ui"
         private const val HAPTICS_CHANNEL = "com.nex.ekloapp/haptics"
         private const val RECORDER_CHANNEL = "com.nex.ekloapp/recorder"
+        private const val DEVICE_CHANNEL = "com.nex.ekloapp/device"
         private const val REQ_SCREEN_CAPTURE = 7301
         private const val PREF_HIDE_NAV = "hide_nav_bar"
         var pendingCallIntent: Intent? = null
@@ -83,6 +84,20 @@ class MainActivity : FlutterActivity() {
                         }.start()
                     }
                     else -> result.notImplemented()
+                }
+            }
+
+        // Stable per-install-key device id (Settings.Secure.ANDROID_ID). It
+        // survives reinstalls of this app, so a banned phone stays banned.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DEVICE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "androidId") {
+                    val id = try {
+                        Settings.Secure.getString(contentResolver, Settings.Secure.ANDROID_ID)
+                    } catch (e: Exception) { null }
+                    result.success(id)
+                } else {
+                    result.notImplemented()
                 }
             }
 
@@ -437,6 +452,8 @@ class MainActivity : FlutterActivity() {
                             c.addPrimitive(prim, 0.5f, 70)
                         }
                         "heavy" -> c.addPrimitive(tick, 0.8f)
+                        // Feather-light detent felt while a finger drags a page.
+                        "drag" -> c.addPrimitive(prim, 0.32f)
                         else -> c.addPrimitive(prim, 0.6f)
                     }
                     vibrator.vibrate(c.compose())
@@ -458,6 +475,7 @@ class MainActivity : FlutterActivity() {
                         "click" -> 14L to 110
                         "double" -> 18L to 140
                         "heavy" -> 24L to 200
+                        "drag" -> 5L to 40
                         else -> 8L to 70
                     }
                     vibrator.vibrate(android.os.VibrationEffect.createOneShot(ms, amp))

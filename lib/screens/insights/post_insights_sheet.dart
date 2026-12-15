@@ -117,7 +117,9 @@ class _PostInsightsSheetState extends State<PostInsightsSheet> {
     }
 
     final isVideo = d['type'] == 'video';
-    final counts = Map<String, dynamic>.from((d['counts'] as Map?) ?? const {});
+    final counts = d['counts'] is Map
+        ? Map<String, dynamic>.from(d['counts'] as Map)
+        : <String, dynamic>{};
     final views = insInt(d['views']);
     final status = '${d['rank_status'] ?? 'testing'}';
     final stage = insInt(d['stage']);

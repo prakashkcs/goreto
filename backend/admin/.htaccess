@@ -1,0 +1,11 @@
+# Admin panel security headers.
+#
+# The parent /ekloadmin/.htaccess sends a strict CSP (script-src 'self') for
+# the API. The admin pages use inline <script> blocks and onclick handlers,
+# Google Fonts and Chart.js from jsDelivr, so under that policy none of their
+# buttons worked. This policy replaces it for the admin folder only. The
+# panel is login-protected and every page escapes its output.
+<IfModule mod_headers.c>
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://goreto.org; frame-ancestors 'none'; base-uri 'self'; form-action 'self';"
+    Header always set X-Robots-Tag "noindex, nofollow"
+</IfModule>

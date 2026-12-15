@@ -1,0 +1,21 @@
+[Unit]
+Description=Goreto NSFW upload scanner (127.0.0.1:8000)
+After=network.target
+
+[Service]
+User=www-data
+Group=www-data
+WorkingDirectory=/opt/goreto-nsfw
+Environment=HOME=/opt/goreto-nsfw
+Environment=OMP_NUM_THREADS=2
+ExecStart=/opt/goreto-nsfw/venv/bin/python /opt/goreto-nsfw/scanner.py
+Restart=always
+RestartSec=3
+MemoryMax=2G
+CPUQuota=300%
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

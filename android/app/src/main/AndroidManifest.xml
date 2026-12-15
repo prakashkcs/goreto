@@ -189,6 +189,14 @@
             android:foregroundServiceType="phoneCall"
             android:exported="false" />
 
+        <!-- Location is only read while the app is open; the geolocator
+             plugin's background "location" foreground service is never used.
+             Removing it keeps the Play foreground-service declaration to
+             phone calls and call recording. -->
+        <service
+            android:name="com.baseflow.geolocator.GeolocatorLocationService"
+            tools:node="remove" />
+
         <!-- Image Cropper Activity -->
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"

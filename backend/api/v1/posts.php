@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/db_connect.php';
 require_once __DIR__ . '/../../admin/_cascade.php';
 require_once __DIR__ . '/auth_middleware.php';
+require_once __DIR__ . '/nsfw_guard.php';
 $config = require __DIR__ . '/../../config/config.php';
 
 function out_json(int $code, array $payload): void
@@ -384,6 +385,9 @@ try {
           $thumbName = 'thumbnail_' . $userId . '_' . uniqid('', true) . '.' . $thumbExt;
           $thumbPath = $uploadDir . $thumbName;
           if (move_uploaded_file($_FILES['thumbnail']['tmp_name'], $thumbPath)) {
+            // A clean video with an explicit cover image would show the
+            // nudity in every grid and feed preview.
+            nsfw_guard_check($pdo, (int) $userId, $thumbPath, 'thumbnail', [$localPath]);
             $thumbnailUrl = $baseUrl . '/uploads/posts/' . $thumbName;
           }
         }
@@ -608,7 +612,12 @@ try {
     $select[] = "p.sound_id AS sound_id";
     $select[] = "snd.title AS sound_title";
     $select[] = "snd.audio_url AS sound_url";
+    // Who the sound belongs to, so a copied video credits the original creator.
+    $select[] = "snd_u.username AS sound_author_username";
   }
+  // Videos re-uploaded from TikTok (see audio_credit.php).
+  if (in_array('source_platform', $postsCols, true))
+    $select[] = "p.source_platform AS source_platform";
   if ($uId) {
     $select[] = ($uName ? "u.$uName AS author_name" : "'' AS author_name");
     $select[] = ($uUsername ? "u.$uUsername AS author_username" : "'' AS author_username");
@@ -665,6 +674,7 @@ try {
   }
   if ($hasPostSoundId && $hasSoundsTbl) {
     $joins[] = "LEFT JOIN sounds snd ON snd.id = p.sound_id";
+    $joins[] = "LEFT JOIN users snd_u ON snd_u.id = snd.user_id";
   }
 
   // WHERE
@@ -809,6 +819,8 @@ try {
       'sound_id' => intval($r['sound_id'] ?? 0),
       'sound_title' => (string) ($r['sound_title'] ?? ''),
       'sound_url' => (string) ($r['sound_url'] ?? ''),
+      'sound_author_username' => (string) ($r['sound_author_username'] ?? ''),
+      'source_platform' => (string) ($r['source_platform'] ?? ''),
       'type' => (string) $r['type'],
       'post_type' => (string) $r['type'],
       'created_at' => (string) $r['created_at'],

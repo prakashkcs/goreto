@@ -167,10 +167,12 @@ Answer:
 - User-generated content: Yes
 - Messaging and chat: Yes
 - Live streaming: Yes
+- Random or anonymous chat with strangers: Yes (random video calls)
 - Location sharing: Yes (approximate distance)
 - Mature or suggestive themes: None in the app itself
 
-The expected result is **17+** (because of open UGC, chat and live with strangers).
+Choose **18+**: the app is a dating app with random video calls between
+strangers, and the Terms already require users to be 18 or older.
 
 ### App Review notes (paste, then add the login)
 
@@ -188,6 +190,8 @@ Main areas:
 - Live: live streams; viewers can send gifts.
 - Nearby / Match: people near you. Location is used only while the app
   is open ("While Using"). Distance is approximate.
+- Match > Random: random video calls between adults (see the safety
+  section below).
 - Chat: messages, voice notes, audio and video calls.
 - Profile: the chart icon at the top opens Creator Insights.
 
@@ -198,6 +202,31 @@ Safety (Guideline 1.2):
 - Users agree to the Terms (EULA) at sign-up: https://goreto.org/terms
 - Our team reviews reports within 24 hours and removes content and
   bans users who break the rules.
+- Contact: help@goreto.org (Settings > Help & Legal > Contact Us,
+  and on https://goreto.org).
+
+Random video calls (Match > Random) - safety measures:
+1. Only signed-in adults (18+, date of birth checked at sign-up) with a
+   profile can use it. Guests cannot.
+2. Before the first call, the user must accept the Random call rules
+   (no nudity, harassment, hate or violence).
+3. Both people must tap Accept before any video connects.
+4. Proactive filtering: while a random video call is connected, each
+   phone sends a still frame of the other person's video to our own
+   server every few seconds. It is checked for nudity and deleted
+   immediately. On detection the call ends at once, the offender gets a
+   strike, is suspended from random calls (7 days, 90 days for repeat
+   offenders) and an automatic report goes to our moderators.
+5. Report and Block buttons are always on screen during a random call
+   (top right). Block ends the call and the two people are never matched
+   again.
+6. Recording needs the other person's consent and carries a watermark.
+7. Users can turn random calls off in Settings > Privacy Controls.
+
+To test random calls you need two devices: sign in with the first demo
+account on one device and the second demo account on the other, open
+Match > Random on both and tap Start within one minute. Calls between
+the two demo accounts work like calls between real users.
 
 Payments: coins are sold only through Apple In-App Purchase
 (Wallet > Deposit). Coins are used for gifts, paid chat time and
@@ -213,10 +242,19 @@ reviewed by our team, and rejected requests return the coins.
 Account deletion: Settings > Delete Account (also
 https://goreto.org/delete-account).
 
-Demo account:
+Demo account 1:
 Email:    review@goreto.org
 Password: (see below)
+
+Demo account 2 (for testing random calls on a second device):
+Email:    review2@goreto.org
+Password: (see below)
 ```
+
+If App Review rejects random calls under Guideline 1.2 anyway, reply in
+App Store Connect with a short screen recording that shows points 2-5
+above (rules sheet, accept step, Report/Block buttons, a call ended by
+the safety check), and the tap path Match > Random.
 
 ### Submit steps
 1. Wait for the Codemagic build of tag `v1.1.0` to reach **TestFlight** (version 1.1.0).

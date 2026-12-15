@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'package:love_vibe_pro/screens/settings/blink_scroll_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:love_vibe_pro/services/api_service.dart';
 import 'package:love_vibe_pro/core/theme.dart';
@@ -283,6 +285,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               subtitle: 'Light vibration when you tap and like',
                               color: const Color(0xFFFF007F),
                             ),
+                            _buildNavigationTile(
+                              icon: Icons.remove_red_eye_rounded,
+                              label: 'Blink to scroll',
+                              subtitle:
+                                  'Scroll the feed and reels hands-free with your eyes',
+                              color: const Color(0xFFD946EF),
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const BlinkScrollScreen()),
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -497,6 +511,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               subtitle: 'Report bugs, abuse or concerns',
                               color: const Color(0xFFFF007F),
                               onTap: () => _showSystemReportSheet(),
+                            ),
+                            _buildNavigationTile(
+                              icon: Icons.mail_outline_rounded,
+                              label: 'Contact Us',
+                              subtitle: 'help@goreto.org',
+                              color: const Color(0xFF22C55E),
+                              onTap: () async {
+                                final ok = await launchUrl(Uri.parse(
+                                        'mailto:help@goreto.org?subject=Goreto%20support'))
+                                    .catchError((_) => false);
+                                if (!ok) {
+                                  await Clipboard.setData(
+                                      const ClipboardData(text: 'help@goreto.org'));
+                                  if (context.mounted) {
+                                    NeonToast.info(context, 'Email copied: help@goreto.org');
+                                  }
+                                }
+                              },
                             ),
                             _buildNavigationTile(
                               icon: Icons.info_outline,

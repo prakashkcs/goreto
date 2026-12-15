@@ -118,12 +118,12 @@ class _CreatorInsightsScreenState extends State<CreatorInsightsScreen> {
     }
 
     final d = _data!;
-    final t = Map<String, dynamic>.from((d['totals'] as Map?) ?? const {});
+    final t = _map(d['totals']);
     final momentum = insInt(d['momentum']);
-    final tips = ((d['tips'] as List?) ?? const []).map((e) => '$e').toList();
-    final ww = Map<String, dynamic>.from((d['what_works'] as Map?) ?? const {});
-    final posts = (d['posts'] as List?) ?? const [];
-    final trending = ((d['trending'] as List?) ?? const []).map((e) => '$e').toList();
+    final tips = (d['tips'] is List ? d['tips'] as List : const []).map((e) => '$e').toList();
+    final ww = _map(d['what_works']);
+    final posts = (d['posts'] is List ? d['posts'] as List : const []).whereType<Map>().toList();
+    final trending = (d['trending'] is List ? d['trending'] as List : const []).map((e) => '$e').toList();
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -175,7 +175,7 @@ class _CreatorInsightsScreenState extends State<CreatorInsightsScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const InsSectionTitle('Views per day'),
-              InsDayBars((d['views_by_day'] as List?) ?? const []),
+              InsDayBars((d['views_by_day'] is List ? d['views_by_day'] as List : const []).whereType<Map>().toList()),
             ],
           ),
         ),
@@ -242,11 +242,16 @@ class _CreatorInsightsScreenState extends State<CreatorInsightsScreen> {
         if (posts.isNotEmpty) ...[
           const SizedBox(height: 18),
           const InsSectionTitle('Your posts'),
-          for (final p in posts) _postRow(Map<String, dynamic>.from(p as Map)),
+          for (final p in posts) _postRow(Map<String, dynamic>.from(p)),
         ],
       ],
     );
   }
+
+  /// PHP sends an empty map as [] — treat anything that is not a map as empty
+  /// instead of crashing the whole screen.
+  static Map<String, dynamic> _map(dynamic v) =>
+      v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
 
   Widget _momentumCard(int momentum) {
     final hot = momentum >= 50;
@@ -283,7 +288,9 @@ class _CreatorInsightsScreenState extends State<CreatorInsightsScreen> {
     };
     final out = <Widget>[];
     for (final e in titles.entries) {
-      final list = (ww[e.key] as List?) ?? const [];
+      final list = (ww[e.key] is List ? ww[e.key] as List : const [])
+          .whereType<Map>()
+          .toList();
       if (list.isEmpty) continue;
       out.add(const SizedBox(height: 14));
       out.add(InsCard(

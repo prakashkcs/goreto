@@ -95,345 +95,377 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'update') {
 json_out(400, ['status' => 'error', 'message' => 'Invalid request']);
 
 // ── DEFAULT CONTENT ──────────────────────────────────────────────────────────
+// Seed text for fresh installs and fallback when a row is missing. The live
+// text is edited from the admin panel (legal_pages table).
+
 function default_terms(): string
 {
-  return <<<HTML
-<h2>Terms &amp; Conditions</h2>
-<p>Effective Date: April 27, 2025 | Last Updated: April 27, 2025</p>
-<p>Welcome to <strong>Eklo</strong> ("App", "Platform", "we", "us", or "our"), a social entertainment and live streaming application operated under the laws of Nepal. By downloading, installing, registering, or using this App, you ("User", "you") agree to be legally bound by these Terms &amp; Conditions ("Terms"). If you do not agree, do not use the App.</p>
+  return <<<'HTML'
+<h2>Terms of Service</h2>
+<p>Effective date: 14 December 2026</p>
+<p>These Terms of Service ("Terms") are an agreement between you and <strong>Goreto</strong> ("Goreto", "we", "us" or "our"), the operator of the Goreto - Nepali Dating App, the website goreto.org and related services (together, the "Service"). By creating an account, signing in, or using the Service in any way, including as a guest, you agree to these Terms, our Privacy Policy, our Community &amp; Content Policy and our Child Safety Standards. If you do not agree, do not use the Service.</p>
 
-<h3>1. Eligibility &amp; Age Requirement</h3>
-<p>You must be at least <strong>18 years of age</strong> to register and use Eklo. By creating an account, you confirm that you are 18 or older. We do not knowingly permit minors to use the App. If we discover a user is under 18, their account will be permanently terminated and any wallet balance forfeited. Parents or guardians who discover their minor child has registered must contact us immediately at <strong>help@goreto.org</strong>.</p>
-
-<h3>2. Account Registration &amp; Security</h3>
-<p>You agree to provide accurate, truthful, and complete information during registration. You are solely responsible for maintaining the confidentiality of your login credentials. You must notify us immediately of any unauthorized access to your account. We are not liable for any loss resulting from unauthorized use of your account. One person may hold only one account; duplicate accounts will be removed.</p>
-
-<h3>3. User Conduct &amp; Acceptable Use</h3>
-<p>You agree NOT to:</p>
+<h3>1. Who can use Goreto</h3>
 <ul>
-  <li>Post, share, or transmit content that is illegal, harmful, threatening, abusive, harassing, defamatory, obscene, pornographic, or otherwise objectionable under Nepali law or international standards</li>
-  <li>Upload, share, or distribute Child Sexual Abuse Material (CSAM) — this is a serious criminal offense and will be immediately reported to Nepal Police Cyber Bureau and relevant international authorities</li>
-  <li>Impersonate any person, entity, or misrepresent your identity or affiliation</li>
-  <li>Harass, stalk, threaten, intimidate, or harm other users</li>
-  <li>Use the App for any purpose that violates Nepal's Electronic Transactions Act 2063, Individual Privacy Act 2075, or any other applicable law</li>
-  <li>Engage in fraud, scams, phishing, or any deceptive practices</li>
-  <li>Use automated bots, scrapers, or unauthorized scripts to access the App</li>
-  <li>Sell, rent, or transfer your account to any third party</li>
-  <li>Attempt to reverse-engineer, hack, or compromise the App's security</li>
-  <li>Spread misinformation, fake news, or content that incites violence or communal disharmony</li>
-  <li>Use the App for gambling, illegal betting, or any activity prohibited under Nepali law</li>
-  <li>Solicit money from other users under false pretenses</li>
+  <li>You must be at least <strong>18 years old</strong>. Goreto is an adults-only service. We ask for your date of birth when you register and we remove any account that belongs to someone under 18.</li>
+  <li>You must be legally able to enter into this agreement and must not be barred from using the Service under the laws of Nepal or the country you live in.</li>
+  <li>You must not use the Service if we have previously suspended or banned you, your account or your device.</li>
+  <li>You must not be a registered sex offender or have been convicted of a violent or sexual crime.</li>
 </ul>
 
-<h3>4. User-Generated Content</h3>
-<p>You retain ownership of content you create and post. By posting content on Eklo, you grant us a non-exclusive, worldwide, royalty-free, sublicensable license to use, display, reproduce, distribute, and promote your content within the App and for marketing purposes. You are solely responsible for your content. We reserve the right to remove any content that violates these Terms, our Community Guidelines, or applicable law — without prior notice.</p>
-
-<h3>5. Virtual Coins &amp; In-App Currency</h3>
-<p>Eklo offers virtual coins ("Coins") that can be purchased within the App. Coins are used to send virtual gifts, access premium features, and support creators. Important terms:</p>
+<h3>2. Your account</h3>
 <ul>
-  <li>All Coin purchases are <strong>final and non-refundable</strong> except as required by applicable law</li>
-  <li>Coins have <strong>no real-world monetary value</strong> and cannot be exchanged for cash by regular users</li>
-  <li>Unused Coins do not expire but may be forfeited if your account is terminated for violations</li>
-  <li>We reserve the right to modify Coin pricing, exchange rates, and availability at any time</li>
-  <li>Coins obtained through fraudulent means will be revoked and the account banned</li>
-  <li>Coin transactions are processed through secure payment gateways compliant with applicable regulations</li>
+  <li>You can sign up with an email address and password, with Google, or with Sign in with Apple. Some content can be browsed as a guest without an account.</li>
+  <li>The information you give us, including your name, date of birth, gender and photos, must be accurate and must be about you. Do not create an account for someone else or pretend to be someone else.</li>
+  <li>One person may have one account. Duplicate, fake or automated accounts may be removed without notice.</li>
+  <li>You are responsible for keeping your login details secure and for everything that happens under your account. We recommend turning on two-factor authentication in Settings. Tell us immediately at help@goreto.org if you think your account has been accessed without your permission.</li>
+  <li>Your account is personal. You may not sell, rent, share or transfer it.</li>
 </ul>
 
-<h3>6. Payments &amp; Wallet</h3>
-<p>The App provides an in-app wallet for managing Coins and earnings. Payment methods available include eSewa, Khalti, bank transfer, and other Nepal-approved payment gateways. By making a payment, you agree to the terms of the respective payment provider. We are not responsible for payment failures caused by third-party payment processors. All transactions are recorded and may be subject to review for fraud prevention. Disputed transactions must be reported within 7 days.</p>
+<h3>3. What the Service includes</h3>
+<p>Goreto is a social and dating platform. Depending on your region, app version and account status, it may include: profiles and match profiles; discovery of people nearby; proposals and matches; posts, reels, stories, comments and sounds; one-to-one and group chat; voice and video calls; random video calls with other users; live streaming; virtual coins and gifts; creator subscriptions and paid calls; and creator earnings and withdrawals. We may add, change, limit or remove features at any time, for example to improve the Service, to comply with law or app store rules, or for safety reasons.</p>
 
-<h3>7. Creator Earnings &amp; Withdrawals</h3>
-<p>Verified creators may earn from virtual gifts received during live streams and other interactions. Earnings are subject to platform commission rates as displayed in the App. Withdrawal requests are processed within 3–7 business days. Minimum withdrawal amounts apply as specified in the App. We reserve the right to withhold earnings pending KYC verification or fraud investigation. Earnings may be subject to applicable Nepali tax laws; users are responsible for their own tax compliance.</p>
-
-<h3>8. KYC (Know Your Customer) &amp; Identity Verification</h3>
-<p>To access withdrawal features and certain premium functions, you must complete KYC verification. KYC requires submission of:</p>
+<h3>4. Rules of conduct</h3>
+<p>You must follow our Community &amp; Content Policy and Child Safety Standards, which form part of these Terms. In particular, you agree not to:</p>
 <ul>
-  <li>Government-issued photo ID (Citizenship Certificate, Passport, or National ID Card)</li>
-  <li>A clear selfie holding your ID</li>
-  <li>Bank account or mobile wallet details for withdrawals</li>
+  <li>post, stream, send or share nudity, sexual content or pornography, or any content that sexualises minors</li>
+  <li>harass, bully, threaten, stalk, blackmail, extort or intimidate anyone</li>
+  <li>post hate speech or content that incites violence or hatred on the basis of caste, ethnicity, religion, gender, sexual orientation, disability or nationality</li>
+  <li>impersonate any person or organisation, or misrepresent your age, identity or relationship status</li>
+  <li>scam, defraud or deceive other users, ask other users for money, or promote financial schemes, gambling or betting</li>
+  <li>advertise, solicit or offer commercial sex or any sexual service</li>
+  <li>share another person's private information or intimate images without their consent</li>
+  <li>record, screenshot or share a call, live stream or private conversation without the consent of the people in it</li>
+  <li>infringe anyone's copyright, trademark or other rights</li>
+  <li>use bots, scripts, scrapers or other automated means to access the Service, create accounts or collect data</li>
+  <li>interfere with, probe, reverse-engineer or try to bypass the security, rate limits, captchas, bans or moderation of the Service</li>
+  <li>use the Service for anything illegal under the laws of Nepal, including the Electronic Transactions Act 2063, the Individual Privacy Act 2075 and the National Penal Code 2074, or under the laws that apply to you</li>
 </ul>
-<p>KYC documents are reviewed by our team and stored securely. Submitting false or forged documents is a criminal offense under Nepali law. We reserve the right to reject KYC applications and suspend accounts pending verification. KYC data is handled in accordance with our Privacy Policy and Nepal's Individual Privacy Act 2075.</p>
 
-<h3>9. Subscriptions &amp; Premium Plans</h3>
-<p>Eklo offers optional subscription plans that unlock premium features. Subscriptions are billed on a recurring basis (weekly, monthly, or as specified). Subscriptions auto-renew unless cancelled at least 24 hours before the renewal date. You can manage or cancel subscriptions through your device's app store (Google Play Store / Apple App Store). Refunds for subscriptions are governed by the respective app store's refund policy. We do not offer direct refunds for subscription fees except as required by law.</p>
+<h3>5. Meeting people safely</h3>
+<p>Goreto helps people connect, but we do not run criminal background checks, and we do not verify the identity or statements of every user. You are solely responsible for your interactions with other users, online and offline. Never send money or share financial information with someone you met on Goreto. If you decide to meet someone in person, meet in a public place, tell a friend or family member where you are going, and arrange your own transport. Report anyone who makes you feel unsafe using the in-app Report button. If you are in immediate danger, contact the police (100 in Nepal).</p>
 
-<h3>10. Live Streaming Rules</h3>
-<p>Live streaming is subject to our Community Guidelines. You must not broadcast:</p>
+<h3>6. Calls, random video calls and recording</h3>
 <ul>
-  <li>Nudity, sexual content, or adult material of any kind</li>
-  <li>Violence, self-harm, or dangerous activities</li>
-  <li>Content that promotes illegal activities, drugs, or weapons</li>
-  <li>Hate speech, discrimination, or content targeting individuals</li>
-  <li>Copyrighted music, movies, or content without proper licensing</li>
-  <li>Political propaganda or content that could incite civil unrest</li>
+  <li>Random video calls connect you with another adult user at random. Both people must accept before a call connects. You can end a call, skip, block or report the other person at any time. Do not show your face or anything else you are not comfortable with, and do not share personal details with strangers.</li>
+  <li>Random video calls are protected by an automatic safety check. While a random video call is connected, the app sends a still frame of the other person's video to our servers every few seconds, where it is checked for nudity and deleted immediately. If nudity is detected, the call ends, the person on camera receives a strike, their access to random calls is suspended, and our moderators are notified.</li>
+  <li>The app can record a random video call only when the other person accepts a recording request. Recordings carry a Goreto watermark and are saved to your own device, not to our servers.</li>
+  <li>You are fully responsible for any recording you make. You must not publish, share or use a recording of another person without their permission, or use it to harass, shame or blackmail anyone. Doing so is a serious violation and may also be a crime.</li>
+  <li>We do not record or store the audio or video of your calls; frames checked by the safety system are deleted right after the check. We keep limited call information (such as who called whom, when and for how long) to operate the Service and investigate reports.</li>
 </ul>
-<p>Violations may result in immediate stream termination, temporary suspension, or permanent ban. Repeated violations will result in permanent account termination.</p>
 
-<h3>11. Intellectual Property &amp; Copyright</h3>
-<p>All App content, design, logos, trademarks, software, and features (excluding user-generated content) are the exclusive property of Eklo and are protected under Nepal's Copyright Act 2059 and international intellectual property laws. You may not copy, modify, distribute, sell, or create derivative works from our proprietary content without express written permission. If you believe your copyright has been infringed, contact us at <strong>legal@goreto.org</strong> with details of the alleged infringement.</p>
+<h3>7. Live streaming</h3>
+<p>Live streams are public to the audience you choose and must follow our Community &amp; Content Policy. We may end a live stream, remove a replay, or restrict live features at any time if we believe a stream breaks these Terms. You must have the rights to any music, video or other material you broadcast.</p>
 
-<h3>12. Privacy &amp; Data Protection</h3>
-<p>Your use of the App is governed by our Privacy Policy, which is incorporated into these Terms by reference. We comply with Nepal's Individual Privacy Act 2075 (Byaktigat Gupta ta Sambandhi Ain). By using the App, you consent to the collection and processing of your data as described in our Privacy Policy.</p>
-
-<h3>13. Location Services</h3>
-<p>The App uses your device's location to show nearby users and enable proximity-based features. Location data is stored securely and shown to other users only as approximate distance. You can disable location access in your device settings at any time, though this will limit certain features.</p>
-
-<h3>14. Third-Party Services &amp; Links</h3>
-<p>The App integrates with third-party services including Firebase (Google), payment gateways, and CDN providers. We are not responsible for the practices of third-party services. Links to external websites are provided for convenience; we do not endorse or control their content.</p>
-
-<h3>15. Disclaimers &amp; Limitation of Liability</h3>
-<p>THE APP IS PROVIDED "AS IS" AND "AS AVAILABLE" WITHOUT WARRANTIES OF ANY KIND, EXPRESS OR IMPLIED. WE DO NOT GUARANTEE UNINTERRUPTED, ERROR-FREE, OR VIRUS-FREE SERVICE. WE ARE NOT RESPONSIBLE FOR ANY INTERACTIONS, MEETINGS, OR TRANSACTIONS BETWEEN USERS. TO THE MAXIMUM EXTENT PERMITTED BY NEPALI LAW, EKLO SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES ARISING FROM YOUR USE OF THE APP.</p>
-
-<h3>16. Account Suspension &amp; Termination</h3>
-<p>We reserve the right to suspend, restrict, or permanently terminate your account at any time, with or without notice, for:</p>
+<h3>8. Your content</h3>
 <ul>
-  <li>Violation of these Terms or Community Guidelines</li>
-  <li>Fraudulent activity or abuse of the platform</li>
-  <li>Requests from law enforcement or regulatory authorities</li>
-  <li>Extended inactivity (accounts inactive for 12+ months may be deleted)</li>
+  <li>You keep ownership of the photos, videos, audio, text and other content you post ("Your Content").</li>
+  <li>By posting Your Content, you give Goreto a worldwide, non-exclusive, royalty-free, transferable and sublicensable licence to host, store, reproduce, adapt (for example, resize or compress), display, perform and distribute it, for the purposes of operating, developing and promoting the Service. This licence ends when you delete the content or your account, except where the content has been shared by others, where we must keep it by law, or where it is needed to investigate a violation.</li>
+  <li>You confirm that you own Your Content or have permission to post it, and that it does not break these Terms or anyone's rights.</li>
+  <li>Content you make public, such as posts, reels, stories, comments and your public profile, can be seen, shared and reported by other users.</li>
 </ul>
-<p>Upon termination, your right to use the App ceases immediately. Any remaining Coin balance may be forfeited if termination is due to violations.</p>
 
-<h3>17. Dispute Resolution</h3>
-<p>Any disputes arising from these Terms or your use of the App shall first be attempted to be resolved through good-faith negotiation. If unresolved, disputes shall be subject to the jurisdiction of the courts of Nepal. These Terms are governed by the laws of Nepal.</p>
+<h3>9. Moderation and automated screening</h3>
+<p>To keep Goreto safe, we review content with automated tools and human moderators. Photos, profile pictures, cover images, video thumbnails and frames sampled from videos are automatically checked for nudity and sexual content when they are uploaded. Content that our systems flag may be blocked from upload, removed, or held for human review, and may count as a strike against your account. We may remove or restrict any content or account that we reasonably believe breaks these Terms, the law, or puts others at risk. We are not obliged to monitor all content, and automated tools can make mistakes; if you think we got it wrong, you can appeal (see section 15).</p>
 
-<h3>18. Compliance with App Store Policies</h3>
-<p>This App is distributed through Google Play Store and Apple App Store. Your use of the App is also subject to the respective app store's Terms of Service. In case of conflict between these Terms and app store policies, the more restrictive terms apply.</p>
-
-<h3>19. Changes to These Terms</h3>
-<p>We may update these Terms from time to time. We will notify you of significant changes via in-app notification or email. Your continued use of the App after changes are posted constitutes your acceptance of the revised Terms. We recommend reviewing these Terms periodically.</p>
-
-<h3>20. Contact Us</h3>
-<p>For questions, complaints, or legal notices regarding these Terms, contact us:</p>
+<h3>10. Coins, gifts and in-app purchases</h3>
 <ul>
-  <li>Email: <strong>help@goreto.org</strong></li>
-  <li>Legal: <strong>legal@goreto.org</strong></li>
-  <li>Address: Kathmandu, Nepal</li>
+  <li>You can buy virtual coins ("Coins") in the app. In the Android and iOS apps, Coins are sold only through Google Play Billing or Apple In-App Purchase, and the purchase is also governed by the terms of that store.</li>
+  <li>Coins are a limited, personal, non-transferable licence to use certain features, such as sending gifts, subscribing to creators and paying for calls. Coins are not money, have no cash value, are not property and cannot be sold, transferred or exchanged outside the Service.</li>
+  <li>All purchases are final once the Coins are delivered to your account. Refund requests are handled by Google or Apple under their refund policies. If a refund is granted, we may remove the related Coins, or a negative balance, from your account.</li>
+  <li>Gifts and other uses of Coins are final once sent.</li>
+  <li>Coins obtained through fraud, chargebacks, bugs, or any method that breaks these Terms may be removed, and the account may be suspended.</li>
+  <li>If your account is closed for breaking these Terms, unused Coins are forfeited. Except where required by law, we do not refund unused Coins.</li>
+  <li>We may change Coin prices, packages and the features Coins can be used for at any time. Price changes do not affect purchases you have already completed.</li>
+</ul>
+
+<h3>11. Creator subscriptions, paid calls and earnings</h3>
+<ul>
+  <li>Some users can offer subscription plans or per-minute paid calls, priced in Coins. Subscribers pay the price shown before they confirm. Creators must deliver what their plan describes and must not offer sexual content or services.</li>
+  <li>Where withdrawals are available, eligible creators can convert part of the value of gifts and paid features they receive into a cash payout, at the rate and after the platform fee shown in the app. Withdrawals require identity verification (KYC), a valid payout method in your own name, and the minimum amount shown in the app.</li>
+  <li>We may delay, hold or cancel a withdrawal, and reverse earnings, while we investigate suspected fraud, abuse, chargebacks or violations of these Terms. Earnings gained through fraud or rule-breaking are forfeited.</li>
+  <li>You are responsible for any taxes on your earnings. We may share payout information with tax and regulatory authorities when the law requires it.</li>
+  <li>Withdrawals may not be available in every country or app version, and we may change or end the earnings programme with reasonable notice.</li>
+</ul>
+
+<h3>12. Identity verification (KYC)</h3>
+<p>For withdrawals and some verified features, we may ask for a government-issued photo ID, a selfie and payout details. Submitting forged, borrowed or false documents is prohibited and may be reported to the authorities. We may refuse a verification at our discretion. Verification documents are handled as described in our Privacy Policy.</p>
+
+<h3>13. Promotions and referral codes</h3>
+<p>We may run promotions, rewards or referral codes. Each promotion may have its own rules, which apply in addition to these Terms. A referral code can be redeemed once per account and device. We may cancel rewards that were obtained through multiple accounts, automation, or other abuse.</p>
+
+<h3>14. Privacy</h3>
+<p>Our Privacy Policy explains what information we collect, how we use and share it, and the choices you have. You can read it in the app under Settings, or at goreto.org/privacy.html.</p>
+
+<h3>15. Suspension, bans and appeals</h3>
+<ul>
+  <li>We may warn you, remove content, limit features, suspend your account, or permanently ban your account, if we reasonably believe you have broken these Terms, created risk or legal exposure for us or for others, or if the law requires it.</li>
+  <li>For serious or repeated violations (for example child sexual exploitation, sexual content, threats, fraud or ban evasion), we may also ban the devices used, so that new accounts cannot be created on them.</li>
+  <li>Creating a new account, or using another person's account or device, to get around a suspension or ban is prohibited.</li>
+  <li>If you believe we made a mistake, email help@goreto.org from the address on your account, or use the appeal option in the app where available, and explain why. We review appeals in good faith, but our decision after review is final.</li>
+</ul>
+
+<h3>16. Deleting your account</h3>
+<p>You can delete your account at any time in the app (Settings, then Delete Account) or by following the steps at goreto.org/delete-account.html. After you request deletion, you have 30 days to change your mind by signing in again. After that, your account is permanently deleted as described in our Privacy Policy. Unused Coins and pending earnings that have not been withdrawn are lost when your account is deleted.</p>
+
+<h3>17. Intellectual property</h3>
+<p>The Service, including the Goreto name and logo, the app, its design, software and content provided by us, belongs to Goreto or its licensors and is protected by the Copyright Act 2059 of Nepal and international law. We give you a personal, limited, revocable, non-exclusive, non-transferable licence to use the app for its intended purpose under these Terms. You may not copy, modify, distribute, sell or create derivative works from the Service except as these Terms allow.</p>
+<p>If you believe content on Goreto infringes your copyright or other rights, email legal@goreto.org with: your contact details; a description of the work; the link or location of the content in the app; a statement that you believe in good faith the use is not authorised; and a statement that your notice is accurate and that you are the rights owner or are authorised to act for them. We may remove the content and may terminate the accounts of repeat infringers.</p>
+
+<h3>18. Third-party services</h3>
+<p>The Service relies on third-party services, such as Google and Apple for sign-in and payments, push-notification providers, and real-time audio and video providers. Your use of those services may be subject to their own terms. We are not responsible for third-party services or for websites linked from the Service.</p>
+
+<h3>19. Disclaimers</h3>
+<p>The Service is provided "as is" and "as available". To the fullest extent permitted by law, we make no warranties of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose, non-infringement, or that the Service will be uninterrupted, secure or error-free. We do not guarantee that you will find a match or any particular result, and we are not responsible for the conduct of any user, online or offline.</p>
+
+<h3>20. Limitation of liability</h3>
+<p>To the fullest extent permitted by law, Goreto and its owners, employees and partners will not be liable for any indirect, incidental, special, consequential, exemplary or punitive damages, or for any loss of profits, data, goodwill or opportunity, arising from your use of, or inability to use, the Service, or from the conduct or content of any user or third party. Our total liability for any claim relating to the Service is limited to the greater of the amount you paid us in the 12 months before the claim, or NPR 5,000. Nothing in these Terms limits liability that cannot be limited by law, including liability for fraud or for death or personal injury caused by our negligence.</p>
+
+<h3>21. Indemnity</h3>
+<p>You agree to compensate and defend Goreto against any claims, losses, liabilities and costs (including reasonable legal fees) arising from Your Content, your use of the Service, your interactions with other users, or your breach of these Terms or of any law or third-party right.</p>
+
+<h3>22. Governing law and disputes</h3>
+<p>These Terms are governed by the laws of Nepal. Before starting any formal claim, please contact us at legal@goreto.org so we can try to resolve the issue informally within 30 days. If it cannot be resolved, the courts of Kathmandu, Nepal, will have jurisdiction. If you are a consumer living in another country, you also keep any mandatory protections that the law of your country gives you.</p>
+
+<h3>23. Additional terms for the iOS app</h3>
+<p>If you downloaded the app from the Apple App Store: these Terms are between you and Goreto only, not Apple, and Goreto, not Apple, is responsible for the app and its content. Apple has no obligation to provide maintenance or support for the app. If the app fails to conform to any applicable warranty, you may notify Apple, and Apple may refund the purchase price of the app (if any); to the maximum extent permitted by law, Apple has no other warranty obligation. Goreto, not Apple, is responsible for any product liability, legal compliance or intellectual property claims relating to the app. You confirm that you are not located in a country subject to a U.S. Government embargo, and are not on any U.S. Government list of prohibited or restricted parties. Apple and its subsidiaries are third-party beneficiaries of these Terms and may enforce them against you.</p>
+
+<h3>24. General</h3>
+<p>If any part of these Terms is found unenforceable, the rest remains in effect. If we do not enforce a right, that is not a waiver of it. You may not transfer your rights under these Terms; we may transfer ours as part of a merger, acquisition or sale of assets. These Terms, together with the policies they refer to, are the entire agreement between you and Goreto about the Service.</p>
+
+<h3>25. Changes to these Terms</h3>
+<p>We may update these Terms from time to time. When we make material changes, we will tell you in the app or by email before they take effect, and update the effective date above. If you keep using the Service after the changes take effect, you accept the updated Terms. If you do not agree, stop using the Service and delete your account.</p>
+
+<h3>26. Contact us</h3>
+<ul>
+  <li>Support and appeals: help@goreto.org</li>
+  <li>Legal notices and copyright: legal@goreto.org</li>
+  <li>Child safety: help@goreto.org</li>
+  <li>Address: Goreto, Kathmandu, Nepal</li>
 </ul>
 HTML;
 }
 
 function default_privacy(): string
 {
-  return <<<HTML
+  return <<<'HTML'
 <h2>Privacy Policy</h2>
-<p>Effective Date: April 27, 2025 | Last Updated: April 27, 2025</p>
-<p><strong>Eklo</strong> ("we", "us", or "our") is committed to protecting your personal information. This Privacy Policy explains how we collect, use, store, share, and protect your data when you use our App. We comply with Nepal's <strong>Individual Privacy Act 2075 (Byaktigat Gupta ta Sambandhi Ain 2075)</strong> and applicable international data protection standards.</p>
+<p>Effective date: 14 December 2026</p>
+<p>This Privacy Policy explains how <strong>Goreto</strong> ("Goreto", "we", "us" or "our") collects, uses, shares and protects personal information when you use the Goreto - Nepali Dating App, the website goreto.org and related services (the "Service"). Goreto is based in Kathmandu, Nepal, and handles personal information in line with the Individual Privacy Act 2075 of Nepal and the data-protection laws that apply to you. Goreto is for adults aged 18 and over only.</p>
 
-<h3>1. Information We Collect</h3>
-<h4>Information You Provide Directly</h4>
+<h3>1. Information you give us</h3>
 <ul>
-  <li>Account details: full name, email address, phone number, date of birth, gender</li>
-  <li>Profile information: profile photo, bio, interests, location (city/district)</li>
-  <li>KYC documents: government-issued ID (Citizenship Certificate, Passport, National ID), selfie with ID</li>
-  <li>Financial information: wallet transaction history, bank account or mobile wallet details for withdrawals</li>
-  <li>Communications: messages, chat content, live stream interactions, support requests</li>
-  <li>User-generated content: photos, videos, audio, posts, reels, stories</li>
-</ul>
-<h4>Information Collected Automatically</h4>
-<ul>
-  <li>Device information: device model, operating system version, unique device identifiers</li>
-  <li>Usage data: features accessed, time spent, interactions, content viewed</li>
-  <li>Location data: GPS coordinates (only when you grant permission)</li>
-  <li>Network information: IP address, mobile network, Wi-Fi connection details</li>
-  <li>Log data: access times, error logs, crash reports</li>
-  <li>Push notification tokens (Firebase Cloud Messaging / FCM)</li>
-  <li>Analytics data: session duration, screen views, user flow</li>
+  <li><strong>Account information:</strong> name, username, email address, password (stored only as a secure hash), date of birth and gender. If you sign in with Google or Apple, we receive your name, email address and an account identifier from them. Apple lets you hide your email address.</li>
+  <li><strong>Profile and match profile:</strong> profile and cover photos, bio, interests, and any details you choose to add to your match profile, such as education, profession, what you are looking for, and match photos. If you request income verification, the documents you upload for that review.</li>
+  <li><strong>Content and messages:</strong> posts, reels, stories, comments, sounds, collections, chat messages, voice messages, photos and videos you send, group chats you create or join, and proposals.</li>
+  <li><strong>Identity verification (KYC):</strong> if you apply for withdrawals or verification, a government-issued photo ID, a selfie, and payout details such as bank or mobile-wallet account information.</li>
+  <li><strong>Support and reports:</strong> messages you send to us, and reports or appeals you submit, including the content you report.</li>
 </ul>
 
-<h3>2. How We Use Your Information</h3>
+<h3>2. Information we collect when you use the Service</h3>
 <ul>
-  <li>To create and manage your account and provide App services</li>
-  <li>To match you with nearby users and facilitate social connections</li>
-  <li>To process payments, manage your wallet, and handle withdrawal requests</li>
-  <li>To verify your identity through KYC for financial features</li>
-  <li>To send push notifications, in-app alerts, and important updates</li>
-  <li>To detect, prevent, and investigate fraud, abuse, and violations of our Terms</li>
-  <li>To comply with legal obligations under Nepali law and court orders</li>
-  <li>To improve App performance, features, and user experience</li>
-  <li>To communicate with you about support, updates, and promotions</li>
-  <li>To enforce our Terms &amp; Conditions and Community Guidelines</li>
+  <li><strong>Location:</strong> if you allow it, your device's precise location while you are using the app, to show people nearby, calculate distance and send nearby alerts. We do not collect location in the background when the app is closed.</li>
+  <li><strong>Bluetooth proximity:</strong> if you allow Bluetooth, the app can exchange short-lived, anonymous identifiers with nearby Goreto users. These identifiers change every 15 minutes and do not contain your name or account details.</li>
+  <li><strong>Calls and live streams:</strong> information about calls and streams, such as participants, start and end times, duration, gifts sent, and whether a random call was connected. We do not record or store the audio or video of your calls. During random video calls, still frames are briefly checked for nudity as described in section 4 and then deleted.</li>
+  <li><strong>Purchases and wallet:</strong> Coin purchases (store order identifiers, product, amount and time), Coin balance, gifts, subscriptions, paid calls, earnings and withdrawals. Payment card details are handled by Google or Apple; we never receive them.</li>
+  <li><strong>Device and security information:</strong> device model, operating system and version, app version, language, IP address, push-notification tokens, and a device identifier (on Android, the Android ID; on iOS, an identifier created by the app). We store the device identifier only in hashed form and use it for account security, abuse prevention and enforcing bans.</li>
+  <li><strong>Usage and logs:</strong> the features you use, content you view, like, follow or share, sign-in history, failed sign-in attempts, error logs and server logs.</li>
+  <li><strong>Camera, microphone and photos:</strong> used only when you use a feature that needs them, such as taking a photo, recording a reel, making a call or going live. Hands-free blink controls and camera effects use face detection that runs entirely on your device; we do not create or store face templates or biometric identifiers.</li>
 </ul>
 
-<h3>3. Location Data</h3>
-<p>We collect your precise GPS location to power nearby user discovery and proximity features. Your exact location is never shared with other users — only an approximate distance (e.g., "2 km away") is displayed. Location data is encrypted in transit and at rest. You can revoke location permission at any time in your device settings; this will disable nearby features but will not affect other App functionality.</p>
-
-<h3>4. KYC Data Handling</h3>
-<p>KYC documents (ID cards, selfies) are collected solely for identity verification and fraud prevention. KYC data is:</p>
+<h3>3. How we use your information</h3>
 <ul>
-  <li>Stored on secure, encrypted servers</li>
-  <li>Accessible only to authorized verification staff</li>
-  <li>Never sold or shared with third parties except as required by law</li>
-  <li>Retained for the duration of your account and for up to 5 years after account closure for legal compliance</li>
-  <li>Handled in accordance with Nepal's Individual Privacy Act 2075</li>
+  <li>To provide the Service: create and run your account, show your profile, deliver messages, connect calls and live streams, find people nearby, and suggest matches.</li>
+  <li>To process purchases, Coins, gifts, subscriptions, paid calls, earnings and withdrawals.</li>
+  <li>To keep the Service safe: detect and prevent spam, fraud, fake accounts, scams, brute-force attacks and ban evasion; review reports; enforce our Terms and policies.</li>
+  <li>To send notifications you have asked for, such as messages, calls, matches, proposals, gifts and nearby alerts, and important notices about your account or our policies.</li>
+  <li>To verify identity and income documents where you request it.</li>
+  <li>To fix problems, understand which features are used, and improve the Service.</li>
+  <li>To comply with the law, respond to lawful requests from authorities, and protect the rights, safety and property of our users, the public and Goreto.</li>
+</ul>
+<p>We process your information because it is needed to provide the Service you asked for, because you have given consent (for example for location, Bluetooth, camera, microphone and notifications), because we have a legitimate interest in keeping the Service safe and working, or because the law requires it. You can withdraw consent at any time in your device settings or in the app.</p>
+
+<h3>4. Automated moderation</h3>
+<p>To protect users, images uploaded to Goreto, including profile and cover photos, post images, video thumbnails, frames sampled from videos, group and collection photos, and match photos, are automatically checked for nudity and sexual content when they are uploaded. This check runs on our own servers; the images are not sent to an outside moderation company for this purpose. If an upload is flagged, it is blocked, the attempt is logged, and it may count as a strike against your account. Our moderators may review flagged content, reports and related account information, and may suspend accounts or ban devices. If you believe a decision is wrong, contact help@goreto.org.</p>
+<p>Random video calls are also checked. While a random video call is connected, the app takes a still frame of the other person's video every few seconds and sends it to our servers, where it is checked for nudity by the same system and deleted immediately. These frames are never stored, shared or used for any other purpose. If nudity is detected, the call ends, the result (not the image) is logged, the person on camera receives a strike and is suspended from random calls, and our moderators are notified.</p>
+
+<h3>5. What other users can see</h3>
+<ul>
+  <li>Your public profile, including your name, username, profile photo, bio, and the posts, reels, stories and comments you make public.</li>
+  <li>Your match profile, if you make it visible.</li>
+  <li>An approximate distance, and an approximate position on the map. Other users are never shown your exact location, and the server only shares location rounded to about 1 km. You can stop sharing your distance, or hide yourself from Nearby, in Settings, Privacy Controls.</li>
+  <li>Messages, voice messages and media you send are visible to the people you send them to, who may keep copies.</li>
+  <li>When you are in a random video call, the other person sees your camera and hears your microphone. They can record the call only if you accept their recording request; the recording is saved to their device. Your camera in a random call is also checked by our automatic safety system (see section 4).</li>
 </ul>
 
-<h3>5. Payment &amp; Financial Data</h3>
-<p>Payment transactions are processed through secure, PCI-compliant payment gateways (eSewa, Khalti, bank transfer, etc.). We do not store your full payment card details. Transaction records are maintained for accounting, fraud prevention, and legal compliance purposes. Financial data may be shared with payment processors and, when required, with tax or regulatory authorities in Nepal.</p>
-
-<h3>6. How We Share Your Information</h3>
-<p>We do <strong>NOT</strong> sell your personal data to any third party. We may share information only in the following circumstances:</p>
+<h3>6. How we share information</h3>
+<p>We do not sell your personal information. We do not show third-party advertising and we do not track you across other companies' apps or websites. We share information only as follows:</p>
 <ul>
-  <li><strong>Service providers:</strong> hosting providers, payment processors, push notification services (Firebase/FCM), CDN providers, analytics tools — strictly for operating the App</li>
-  <li><strong>Law enforcement &amp; legal authorities:</strong> when required by Nepali law, court order, or to protect the safety of users or the public</li>
-  <li><strong>Nepal Police Cyber Bureau:</strong> in cases involving CSAM, cybercrime, or serious criminal activity</li>
-  <li><strong>Business transfers:</strong> in the event of a merger, acquisition, or sale of company assets, with appropriate data protection safeguards</li>
-  <li><strong>With your consent:</strong> for any other purpose with your explicit consent</li>
+  <li><strong>Service providers</strong> who process data for us under contract, only to run the Service: our server hosting provider; Google Firebase Cloud Messaging and OneSignal (push notifications); ZEGOCLOUD and Agora (real-time audio, video and live streaming); Google and Apple (sign-in, and processing of in-app purchases).</li>
+  <li><strong>Payout partners</strong> such as banks or mobile-wallet providers, when you request a withdrawal.</li>
+  <li><strong>Other users</strong>, as described in section 5.</li>
+  <li><strong>Authorities and safety:</strong> with law enforcement, courts or regulators when required by law, or when we believe in good faith that disclosure is needed to prevent harm, investigate fraud or abuse, or protect someone's safety. Confirmed child sexual exploitation is reported to the Nepal Police Cyber Bureau and, where applicable, to the National Center for Missing &amp; Exploited Children (NCMEC).</li>
+  <li><strong>Business changes:</strong> if Goreto is involved in a merger, acquisition or sale of assets, your information may be transferred as part of that deal, and this policy will continue to protect it.</li>
+  <li><strong>With your consent</strong>, or at your direction.</li>
 </ul>
 
-<h3>7. Data Retention</h3>
-<p>We retain your personal data for as long as your account is active or as needed to provide services. Upon account deletion:</p>
+<h3>7. International transfers</h3>
+<p>Our servers and some of our service providers are located outside Nepal, so your information may be processed in other countries. When we transfer information, we take steps to make sure it continues to be protected as described in this policy.</p>
+
+<h3>8. How long we keep information</h3>
 <ul>
-  <li>Profile data and user-generated content are deleted within 30 days</li>
-  <li>Chat messages are deleted within 30 days</li>
-  <li>Financial transaction records are retained for 5 years for legal and accounting compliance</li>
-  <li>KYC documents are retained for 5 years as required by financial regulations</li>
-  <li>Log data is retained for 90 days for security purposes</li>
+  <li><strong>Your account:</strong> while your account is active. When you delete your account, you have 30 days to restore it by signing in again. After that, your profile, photos, posts, and other content are permanently deleted. Messages you sent to others may remain in their conversations.</li>
+  <li><strong>Purchase, wallet and payout records:</strong> up to 5 years after the transaction, for accounting, tax and fraud-prevention purposes.</li>
+  <li><strong>Identity verification documents:</strong> for as long as needed for the verification and any legal requirement, and no longer than 5 years after your account is closed.</li>
+  <li><strong>Security and enforcement records:</strong> sign-in and server logs for up to 12 months. Records of bans, banned devices and serious violations are kept for as long as needed to stop banned users from returning and to meet legal obligations.</li>
+  <li>We may keep information longer if the law requires it, or if it is needed for an ongoing investigation or legal claim.</li>
 </ul>
 
-<h3>8. Data Security</h3>
-<p>We implement industry-standard security measures to protect your data:</p>
+<h3>9. Security</h3>
+<p>We protect your information with measures such as encryption in transit (HTTPS/TLS), hashed passwords, hashed device identifiers, optional two-factor authentication, rate limiting and captchas against automated attacks, and restricted, logged staff access. No system is completely secure, so please use a strong, unique password, keep your device secure, and tell us at help@goreto.org if you suspect a problem with your account.</p>
+
+<h3>10. Your choices and rights</h3>
 <ul>
-  <li>All data transmitted between the App and our servers is encrypted using HTTPS/TLS</li>
-  <li>Passwords are hashed using bcrypt — we never store plain-text passwords</li>
-  <li>Database access is restricted to authorized personnel only</li>
-  <li>Regular security audits and vulnerability assessments</li>
-  <li>Two-factor authentication available for account security</li>
+  <li><strong>Access and correction:</strong> you can view and edit most of your information in the app. You can ask us for a copy of the personal information we hold about you.</li>
+  <li><strong>Deletion:</strong> delete your account in the app (Settings, then Delete Account) or by following the steps at goreto.org/delete-account.html. You can also delete individual posts, stories and messages.</li>
+  <li><strong>Privacy controls:</strong> hide from Nearby, stop sharing your distance, block users, and manage who can contact you, in Settings.</li>
+  <li><strong>Permissions:</strong> turn off location, Bluetooth, camera, microphone, photos or notifications at any time in your device settings. Some features will stop working.</li>
+  <li><strong>Objection, restriction and portability:</strong> depending on the law where you live, you may object to or ask us to limit certain processing, or ask for your data in a portable format.</li>
 </ul>
-<p>Despite these measures, no internet transmission is 100% secure. We cannot guarantee absolute security and are not liable for unauthorized access beyond our reasonable control.</p>
+<p>To make a request, email legal@goreto.org from the email address on your account. We will verify your identity and respond within 30 days. If you are not satisfied with our answer, you may complain to the data-protection authority where you live.</p>
 
-<h3>9. Children's Privacy</h3>
-<p>Eklo is strictly for users aged <strong>18 and older</strong>. We do not knowingly collect personal information from anyone under 18. If we become aware that a minor has created an account, we will immediately delete all their data and terminate the account. If you believe a minor is using the App, please report it to <strong>help@goreto.org</strong> immediately.</p>
+<h3>11. Children</h3>
+<p>Goreto is only for adults aged 18 and over. We do not knowingly collect information from anyone under 18. If we learn that a user is under 18, we close the account and delete their information, except what we must keep to protect children or comply with law. If you believe a minor is using Goreto, report it in the app or email help@goreto.org.</p>
 
-<h3>10. Your Rights Under Nepal's Privacy Act 2075</h3>
-<p>Under Nepal's Individual Privacy Act 2075, you have the following rights regarding your personal data:</p>
+<h3>12. Changes to this policy</h3>
+<p>We may update this Privacy Policy from time to time. When we make material changes, we will tell you in the app or by email before they take effect, and update the effective date above.</p>
+
+<h3>13. Contact us</h3>
 <ul>
-  <li><strong>Right to Access:</strong> Request a copy of the personal data we hold about you</li>
-  <li><strong>Right to Correction:</strong> Request correction of inaccurate or incomplete data</li>
-  <li><strong>Right to Deletion:</strong> Request deletion of your personal data ("right to be forgotten")</li>
-  <li><strong>Right to Restriction:</strong> Request that we limit how we process your data</li>
-  <li><strong>Right to Data Portability:</strong> Receive your data in a structured, machine-readable format</li>
-  <li><strong>Right to Object:</strong> Object to processing of your data for certain purposes</li>
-  <li><strong>Right to Withdraw Consent:</strong> Withdraw consent at any time without affecting prior processing</li>
+  <li>Privacy requests and grievance officer: legal@goreto.org</li>
+  <li>Support: help@goreto.org</li>
+  <li>Address: Goreto, Kathmandu, Nepal</li>
 </ul>
-<p>To exercise any of these rights, contact us at <strong>legal@goreto.org</strong>. We will respond within 30 days.</p>
-
-<h3>11. Push Notifications</h3>
-<p>We use Firebase Cloud Messaging (FCM) to send push notifications about matches, messages, gifts, and App updates. You can disable push notifications at any time in your device settings or within the App's notification preferences. Disabling notifications will not affect your ability to use the App.</p>
-
-<h3>12. Analytics &amp; Tracking</h3>
-<p>We use Firebase Analytics to understand how users interact with the App. This helps us improve features and fix issues. Analytics data is aggregated and anonymized where possible. You can opt out of analytics tracking in your device settings.</p>
-
-<h3>13. Third-Party Services</h3>
-<p>The App integrates with the following third-party services, each with their own privacy policies:</p>
-<ul>
-  <li><strong>Firebase (Google):</strong> Push notifications, analytics, crash reporting</li>
-  <li><strong>eSewa / Khalti:</strong> Payment processing for Nepal users</li>
-  <li><strong>CDN Providers:</strong> Media delivery and storage</li>
-  <li><strong>OneSignal:</strong> Push notification delivery</li>
-</ul>
-<p>We encourage you to review the privacy policies of these third-party services.</p>
-
-<h3>14. International Data Transfers</h3>
-<p>Some of our service providers (e.g., Firebase/Google) may process your data outside Nepal. We ensure appropriate safeguards are in place for such transfers, including data processing agreements that require equivalent data protection standards.</p>
-
-<h3>15. Cookies &amp; Local Storage</h3>
-<p>The App uses local device storage (not browser cookies) to store session tokens, preferences, and cached data for performance. This data is stored only on your device and is cleared when you log out or uninstall the App.</p>
-
-<h3>16. Compliance with App Store Privacy Requirements</h3>
-<p>This App complies with Google Play Store's Data Safety requirements and Apple App Store's App Privacy requirements. Our data collection and usage practices are disclosed in the respective app store listings.</p>
-
-<h3>17. Changes to This Privacy Policy</h3>
-<p>We may update this Privacy Policy periodically to reflect changes in our practices or legal requirements. We will notify you of material changes via in-app notification or email at least 7 days before the changes take effect. Your continued use of the App after the effective date constitutes acceptance of the updated policy.</p>
-
-<h3>18. Contact &amp; Grievance Officer</h3>
-<p>For privacy-related questions, requests, or complaints, contact our Privacy Officer:</p>
-<ul>
-  <li>Email: <strong>legal@goreto.org</strong></li>
-  <li>Support: <strong>help@goreto.org</strong></li>
-  <li>Address: Kathmandu, Nepal</li>
-</ul>
-<p>We are committed to resolving privacy concerns promptly and in accordance with Nepal's Individual Privacy Act 2075.</p>
 HTML;
 }
 
-// ââ Community & Content Policy ââ
 function default_content_policy(): string
 {
-  return <<<HTML
+  return <<<'HTML'
 <h2>Community &amp; Content Policy</h2>
-<p>This Policy governs all content and conduct on Eklo/Goreto ("the App"). It applies to posts, reels, photos, audio, live streams, comments, messages, profiles and any other user-generated content. By using the App you agree to follow this Policy. We operate in accordance with Nepal's Electronic Transactions Act 2063, the Social Media Directives 2080 (2023), and the policies of the Apple App Store and Google Play.</p>
+<p>Effective date: 14 December 2026</p>
+<p>Goreto is a place for adults to meet, talk and share safely and respectfully. This Policy applies to everything on Goreto: profiles, match profiles, photos, posts, reels, stories, sounds, comments, chats, group chats, voice and video calls, random video calls and live streams. It is part of our Terms of Service. It reflects the laws of Nepal, including the Electronic Transactions Act 2063 and the Social Media Directives 2080, and the rules of Google Play and the Apple App Store.</p>
 
-<h3>1. Zero Tolerance: Child Safety</h3>
-<p>Child sexual abuse and exploitation (CSAE) material and any content that sexualises minors are strictly prohibited and will be removed immediately. Such material is reported to the Nepal Police Cyber Bureau and relevant authorities. See our separate <strong>Child Safety Standards</strong> for full details.</p>
+<h3>1. Zero tolerance for child sexual exploitation</h3>
+<p>Any content or behaviour that sexualises, exploits or endangers a child is strictly prohibited. We remove it immediately, permanently ban the accounts and devices involved, and report it to the authorities. See our Child Safety Standards for details.</p>
 
-<h3>2. Prohibited Content</h3>
-<p>You may not post, share, stream, or send:</p>
+<h3>2. Nudity and sexual content</h3>
 <ul>
-  <li>Sexually explicit material, pornography, or nudity</li>
-  <li>Content that sexualises, endangers, or exploits minors (CSAE)</li>
-  <li>Hate speech or content inciting hatred against any caste, ethnicity, religion, gender, or nationality (prohibited under ETA 2063 Section 47)</li>
-  <li>Graphic violence, gore, or content that promotes self-harm, suicide, or terrorism</li>
-  <li>Harassment, bullying, threats, doxxing, or stalking</li>
-  <li>Non-consensual intimate images or "revenge porn"</li>
-  <li>Deepfakes or manipulated media intended to deceive or harm</li>
-  <li>Impersonation, fake accounts, or identity theft</li>
-  <li>Spam, scams, fraud, or misleading financial schemes</li>
-  <li>Content that is illegal under the laws of Nepal or that violates others' intellectual property</li>
+  <li>No nudity, pornography or sexually explicit content in photos, videos, streams, calls or messages.</li>
+  <li>No offering, requesting or advertising sexual services, escorting or paid sexual content, including through subscriptions or paid calls.</li>
+  <li>No sharing intimate images of anyone without their consent, and no threats to do so (sextortion).</li>
+  <li>Uploads are automatically screened for nudity. Blocked uploads count as strikes, and repeated attempts lead to suspension or a ban.</li>
 </ul>
 
-<h3>3. Moderation &amp; User Controls</h3>
-<p>We use a combination of automated screening and human review. Every user can:</p>
+<h3>3. Harassment, threats and hate</h3>
 <ul>
-  <li><strong>Report</strong> any post, comment, sound, profile, or live stream from within the App</li>
-  <li><strong>Block</strong> any user to stop all contact and visibility</li>
-  <li><strong>Mute</strong> users to suppress their notifications</li>
+  <li>No bullying, harassment, stalking, unwanted sexual messages, or repeated contact after someone has said no or blocked you.</li>
+  <li>No threats of violence, and no encouraging others to harm someone.</li>
+  <li>No hate speech or content that attacks people for their caste, ethnicity, religion, gender, sexual orientation, disability, region or nationality.</li>
+  <li>No sharing someone's private information, such as phone number, address or ID documents (doxxing).</li>
 </ul>
 
-<h3>4. 24-Hour Takedown</h3>
-<p>In line with Nepal's Social Media Directives 2080 (2023), we act on valid reports of unlawful or objectionable content and remove confirmed violations within <strong>24 hours</strong>. Serious violations (CSAE, credible threats) are actioned immediately.</p>
+<h3>4. Honesty and authenticity</h3>
+<ul>
+  <li>Use your real age and your own photos. No impersonation, fake profiles, or misleading identity, age or relationship status.</li>
+  <li>No deepfakes or manipulated media intended to deceive or harm.</li>
+  <li>No spam, fake engagement, bots, or multiple accounts.</li>
+</ul>
 
-<h3>5. Enforcement</h3>
-<p>Violations may result in content removal, feature restrictions, temporary suspension, or permanent account termination and device ban, depending on severity. We may preserve and disclose information to law enforcement where required by law.</p>
+<h3>5. Scams and money</h3>
+<ul>
+  <li>Do not ask other users for money, gifts, loans, investments, crypto or account details. Romance and investment scams lead to a permanent ban.</li>
+  <li>No gambling, betting, pyramid schemes or other financial schemes.</li>
+  <li>No selling or trading accounts, Coins or earnings outside the app.</li>
+</ul>
 
-<h3>6. Reporting &amp; Contact</h3>
-<p>To report content or appeal a decision, use the in-app report tools or contact <strong>help@goreto.org</strong>. Child-safety concerns: <strong>help@goreto.org</strong>.</p>
+<h3>6. Violence, danger and illegal activity</h3>
+<ul>
+  <li>No graphic violence or gore, and no content that promotes terrorism or violent extremism.</li>
+  <li>No content that promotes or encourages suicide, self-harm or eating disorders. If you see someone at risk, report it; if they are in immediate danger, contact local emergency services.</li>
+  <li>No selling or promoting drugs, weapons, or other illegal goods or services.</li>
+  <li>No dangerous challenges or stunts that could cause serious harm.</li>
+</ul>
+
+<h3>7. Calls, random video calls and live streams</h3>
+<ul>
+  <li>The same rules apply in live video. Keep your camera content appropriate from the moment a call or stream starts.</li>
+  <li>Do not record, screenshot or share another person's call or stream without their consent. The in-app recorder asks the other person for consent first; use it.</li>
+  <li>Hosts are responsible for their live stream, including what guests show and say on it.</li>
+  <li>Random video calls are checked by an automatic safety system. Nudity ends the call at once and suspends random calls for the account; repeat violations lead to a permanent ban.</li>
+</ul>
+
+<h3>8. Intellectual property</h3>
+<p>Only post content you own or have permission to use. Copyright owners can report infringement to legal@goreto.org, and we remove infringing content and may ban repeat infringers.</p>
+
+<h3>9. Reporting and user controls</h3>
+<ul>
+  <li><strong>Report:</strong> tap Report on any profile, post, reel, story, comment, sound, chat, call or live stream, and choose a reason.</li>
+  <li><strong>Block:</strong> blocking someone stops them from contacting you or seeing your content.</li>
+  <li><strong>Hide from Nearby and stop sharing distance:</strong> in Settings, Privacy Controls.</li>
+  <li><strong>End or skip:</strong> you can end any call or random call instantly. Report and Block buttons are shown on screen during every random video call.</li>
+</ul>
+
+<h3>10. How we act on reports</h3>
+<p>Reports are reviewed by our moderation team, helped by automated tools. Valid reports of unlawful or harmful content are acted on within 24 hours, in line with Nepal's Social Media Directives 2080. Reports of child sexual exploitation and credible threats of violence are handled first and as quickly as possible.</p>
+
+<h3>11. Enforcement</h3>
+<p>Depending on how serious the violation is and whether it has happened before, we may remove content, issue a warning or strike, limit features (for example chat, calls, live or withdrawals), suspend the account, or permanently ban the account and the devices used. Serious violations can lead to an immediate permanent ban without a warning. We may preserve information and share it with law enforcement where the law requires it or where someone's safety is at risk. Evading a ban with a new account or device leads to a permanent ban of all accounts involved.</p>
+
+<h3>12. Appeals and contact</h3>
+<p>If you think we made a mistake, email help@goreto.org from the email address on your account, with your username and an explanation. We will review the decision and reply. For legal or copyright matters, contact legal@goreto.org.</p>
 HTML;
 }
 
-// ââ Child Safety Standards ââ
 function default_child_safety(): string
 {
-  return <<<HTML
+  return <<<'HTML'
 <h2>Child Safety Standards</h2>
-<p>Eklo/Goreto ("the App") has a <strong>zero-tolerance policy</strong> toward child sexual abuse and exploitation (CSAE). These Standards explain how we prohibit, detect, and respond to CSAE, in compliance with Google Play's Child Safety Standards policy, Apple App Store guidelines, and the laws of Nepal (including the National Penal Code 2074 and the Children's Act 2075).</p>
+<p>Effective date: 14 December 2026</p>
+<p><strong>Goreto - Nepali Dating App</strong> (the "App"; called "Goreto Nepali Dating App" on the App Store), published by <strong>Goreto</strong> on Google Play and the App Store, has a <strong>zero-tolerance policy toward child sexual abuse and exploitation (CSAE)</strong>. CSAE of any kind is strictly prohibited in the App. These Child Safety Standards explain what is prohibited, how we prevent and detect it, and how to report it.</p>
 
-<h3>1. Minimum Age: 18+</h3>
-<p>The App is strictly for adults aged <strong>18 and over</strong>. We collect date of birth at registration and block anyone under 18. Accounts found to belong to minors are terminated.</p>
+<h3>1. Adults only (18+)</h3>
+<p>The App is only for adults aged 18 and over. Date of birth is collected at registration, and anyone under 18 is blocked from creating an account. Any account found to belong to a minor is removed immediately.</p>
 
-<h3>2. Prohibited Conduct</h3>
+<h3>2. What is prohibited</h3>
+<p>The following are strictly prohibited and result in immediate, permanent removal:</p>
 <ul>
-  <li>Any CSAE material — images, video, audio, text, or links</li>
-  <li>Sexualisation of minors, including grooming, solicitation, or sexual commentary</li>
-  <li>Attempting to arrange or facilitate contact with a minor for sexual purposes</li>
-  <li>Sharing or requesting intimate content involving anyone under 18</li>
+  <li>Child sexual abuse material (CSAM) of any kind: images, videos, audio, drawings, AI-generated content, text, or links to such material.</li>
+  <li>Sexualising minors in any way, including sexual comments about a child.</li>
+  <li>Grooming: building trust with a minor, or with a minor's carer, for the purpose of sexual abuse or exploitation.</li>
+  <li>Soliciting, offering, sharing or requesting sexual or intimate content involving anyone under 18.</li>
+  <li>Sextortion, or threatening to share intimate content of a minor.</li>
+  <li>Trafficking, or arranging or facilitating contact with a minor for sexual purposes, online or offline.</li>
+  <li>Any other content or behaviour that sexually exploits, abuses or endangers children.</li>
 </ul>
 
-<h3>3. How We Detect &amp; Prevent</h3>
+<h3>3. How we prevent and detect CSAE</h3>
 <ul>
-  <li>Age-gated registration (18+) with date-of-birth verification</li>
-  <li>Automated and human content moderation</li>
-  <li>A dedicated in-app report category for "Child sexual abuse / exploitation (CSAE)" on posts, profiles, sounds, and users</li>
-  <li>Immediate removal and account termination on confirmed violations</li>
+  <li>Age-gated registration (18+) with date-of-birth checks.</li>
+  <li>Automatic nudity screening of uploaded photos, profile pictures, video thumbnails and frames sampled from videos, before they are published.</li>
+  <li>Automatic nudity checks of the video in random video calls, which end the call and suspend the account on detection.</li>
+  <li>Human moderation of reported photos, videos, live streams, calls, profiles and messages.</li>
+  <li>A dedicated report reason, "Child sexual abuse / exploitation (CSAE)", on posts, profiles, sounds, live streams and users. These reports are prioritised over all others.</li>
+  <li>Immediate removal of violating content, and permanent bans of the accounts and devices involved.</li>
 </ul>
 
-<h3>4. Reporting CSAE</h3>
-<p>Anyone can report suspected CSAE instantly using the report option in the App (select "Child sexual abuse / exploitation"). Reports are prioritised and escalated for immediate review.</p>
+<h3>4. How to report</h3>
+<p>Anyone can report suspected CSAE in the App: open the post, profile or chat, tap Report and choose "Child sexual abuse / exploitation (CSAE)". You can also email our Child Safety contact at help@goreto.org. If a child is in immediate danger, contact your local police first (100 in Nepal).</p>
 
-<h3>5. Cooperation with Authorities</h3>
-<p>We report confirmed CSAE to the <strong>Nepal Police Cyber Bureau</strong> and cooperate with lawful requests from law enforcement. Where applicable we also report to international bodies such as the National Center for Missing &amp; Exploited Children (NCMEC).</p>
+<h3>5. Cooperation with authorities</h3>
+<p>We report confirmed CSAE to the relevant authorities, including the Nepal Police Cyber Bureau, and to the National Center for Missing &amp; Exploited Children (NCMEC) where applicable. We preserve evidence and cooperate with lawful requests from law enforcement, in line with the laws of Nepal (including the National Penal Code 2074 and the Act Relating to Children 2075) and other applicable laws.</p>
 
-<h3>6. Child Safety Point of Contact</h3>
-<p>Our designated Child Safety contact can be reached at <strong>help@goreto.org</strong>. We respond to child-safety reports as a top priority, within 24 hours.</p>
+<h3>6. Child Safety point of contact</h3>
+<p>Goreto's designated Child Safety point of contact can be reached at help@goreto.org. Child-safety reports are handled as our highest priority, and we aim to respond within 24 hours.</p>
 HTML;
 }
