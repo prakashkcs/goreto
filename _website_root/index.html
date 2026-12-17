@@ -3,507 +3,327 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Goreto – Free Random Video Chat &amp; Nepal's Dating App</title>
-  <meta name="description" content="Talk to someone new right now with Goreto's free random video chat — no sign-up needed. Then meet genuine Nepali singles on the Goreto app: match, chat, reels, live and more.">
-  <meta name="keywords" content="Goreto, random video chat, Nepal video chat, Nepal dating app, Nepali dating, meet nepali singles, नेपाली डेटिंग एप, Goreto app">
-  <meta name="author" content="Goreto">
-  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <title>Goreto – Free Random Video Chat</title>
+  <meta name="description" content="Talk to someone new right now. Goreto is a free random video chat — no login, no sign-up. Press Start and meet people instantly.">
+  <meta name="keywords" content="Goreto, random video chat, free video chat, talk to strangers, Nepal video chat, chat with strangers">
+  <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="https://goreto.org/">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://goreto.org/">
-  <meta property="og:title" content="Goreto – Free Random Video Chat &amp; Dating in Nepal">
-  <meta property="og:description" content="Press Start and meet someone new on video — no sign-up. Then find your match on the Goreto app.">
-  <meta property="og:image" content="https://goreto.org/og-image.jpg">
+  <meta property="og:title" content="Goreto – Free Random Video Chat">
+  <meta property="og:description" content="Free random video chat. No login, no sign-up — press Start and meet someone new on video.">
+  <meta property="og:image" content="https://goreto.org/og-call.jpg">
+  <meta property="og:image:secure_url" content="https://goreto.org/og-call.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="Goreto free random video chat – talk to someone new on video">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:site_name" content="Goreto">
-  <meta property="og:locale" content="en_US">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Goreto – Free Random Video Chat">
   <meta name="twitter:description" content="Meet someone new on video in one tap. No sign-up.">
-  <meta name="twitter:image" content="https://goreto.org/og-image.jpg">
+  <meta name="twitter:image" content="https://goreto.org/og-call.jpg">
+  <meta name="twitter:image:alt" content="Goreto free random video chat – talk to someone new on video">
   <link rel="icon" type="image/x-icon" href="/favicon.ico?v=2">
   <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2">
-  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2">
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
   <link rel="manifest" href="/site.webmanifest">
-  <meta name="theme-color" content="#0B0713">
-  <meta name="geo.region" content="NP">
-  <meta name="geo.placename" content="Nepal">
+  <meta name="theme-color" content="#07040D">
   <script type="application/ld+json">
-  {"@context":"https://schema.org","@type":"MobileApplication","name":"Goreto","url":"https://goreto.org/","description":"Nepal's dating and social app. Meet genuine Nepali singles, chat, video call, share reels and go live.","applicationCategory":"SocialNetworkingApplication","operatingSystem":"Android","offers":{"@type":"Offer","price":"0","priceCurrency":"NPR"},"inLanguage":["en","ne"],"countriesSupported":"NP","logo":"https://goreto.org/goreto-logo.png","author":{"@type":"Organization","name":"Goreto","url":"https://goreto.org/"}}
+  {"@context":"https://schema.org","@type":"WebApplication","name":"Goreto","url":"https://goreto.org/","description":"Free random video chat in your browser. No login or sign-up.","applicationCategory":"CommunicationApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0"},"logo":"https://goreto.org/goreto-logo.png"}
   </script>
 
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
-      --pink: #FF007F; --pink2: #F2028A; --violet: #D946EF; --purple: #8B5CF6; --cyan: #06B6D4;
-      --bg: #07040D; --card: #120E1A; --card2: #181224; --line: rgba(255,255,255,0.07);
-      --text: #F3EEFB; --muted: #A196B8; --r: 22px;
+      --pink: #FF007F; --violet: #D946EF; --purple: #8B5CF6; --cyan: #06B6D4;
+      --bg: #07040D; --text: #F3EEFB; --muted: #A196B8; --line: rgba(255,255,255,.08);
+      --top: max(14px, env(safe-area-inset-top)); --bot: max(16px, env(safe-area-inset-bottom));
     }
-    html { scroll-behavior: smooth; }
+    html, body { height: 100%; }
     body {
-      background: var(--bg); color: var(--text); overflow-x: hidden;
+      background: var(--bg); color: var(--text); overflow: hidden;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
-      -webkit-font-smoothing: antialiased;
+      -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent;
     }
     a { color: inherit; }
     button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
-    .grad-text { background: linear-gradient(120deg, var(--pink), var(--violet) 55%, var(--cyan)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    .grad { background: linear-gradient(120deg, var(--pink), var(--violet) 55%, var(--cyan)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 
-    /* ── ambient glow ── */
-    .glow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
-    .glow i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; animation: drift 18s ease-in-out infinite alternate; }
-    .glow i:nth-child(1) { width: 520px; height: 520px; background: #FF007F33; top: -160px; left: -120px; }
-    .glow i:nth-child(2) { width: 460px; height: 460px; background: #8B5CF633; top: 10%; right: -160px; animation-delay: -6s; }
-    .glow i:nth-child(3) { width: 420px; height: 420px; background: #06B6D426; bottom: -180px; left: 30%; animation-delay: -12s; }
-    @keyframes drift { to { transform: translate(40px, 30px) scale(1.08); } }
-    main, nav, footer { position: relative; z-index: 1; }
+    /* ── top bar ── */
+    .top {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 30; pointer-events: none;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: var(--top) 18px 12px;
+      background: linear-gradient(180deg, rgba(7,4,13,.75), rgba(7,4,13,0));
+    }
+    .top > * { pointer-events: auto; }
+    .brand { display: flex; align-items: center; gap: 9px; text-decoration: none; }
+    .brand img { width: 32px; height: 32px; border-radius: 50%; box-shadow: 0 0 16px #FF007F66; }
+    .brand b { font-size: 19px; font-weight: 900; }
 
-    /* ── nav ── */
-    nav {
-      position: sticky; top: 0; z-index: 50;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 14px max(20px, env(safe-area-inset-left));
-      background: rgba(7,4,13,.72); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-      border-bottom: 1px solid rgba(255,0,127,.1);
-    }
-    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; }
-    .brand img { width: 36px; height: 36px; border-radius: 50%; box-shadow: 0 0 18px #FF007F66; }
-    .brand b { font-size: 21px; font-weight: 900; letter-spacing: .2px; }
-    .nav-r { display: flex; align-items: center; gap: 10px; }
-    .nav-link { font-size: 14px; color: var(--muted); text-decoration: none; padding: 8px 10px; }
-    .nav-link:hover { color: var(--text); }
-    .pill-btn {
-      display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
-      background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff;
-      border-radius: 999px; padding: 10px 18px; font-size: 14px; font-weight: 800;
-      box-shadow: 0 6px 24px -6px #FF007FAA; transition: transform .2s, box-shadow .2s;
-    }
-    .pill-btn:hover { transform: translateY(-2px); box-shadow: 0 10px 32px -6px #FF007FCC; }
-
-    /* ── hero / call ── */
-    .hero { max-width: 1180px; margin: 0 auto; padding: 34px 20px 70px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 44px; align-items: center; }
-    .live-badge {
-      display: inline-flex; align-items: center; gap: 8px; padding: 7px 14px; border-radius: 999px;
-      background: rgba(16,185,129,.1); border: 1px solid rgba(16,185,129,.35); color: #6EE7B7;
-      font-size: 13px; font-weight: 700; margin-bottom: 18px;
-    }
-    .live-badge .dot { width: 8px; height: 8px; border-radius: 50%; background: #10B981; box-shadow: 0 0 0 0 #10B98199; animation: ping 1.6s infinite; }
-    @keyframes ping { 70% { box-shadow: 0 0 0 9px #10B98100; } 100% { box-shadow: 0 0 0 0 #10B98100; } }
-    .hero h1 { font-size: clamp(34px, 5vw, 60px); line-height: 1.05; font-weight: 900; letter-spacing: -.5px; margin-bottom: 16px; }
-    .hero p.lead { font-size: clamp(15px, 1.6vw, 18px); color: var(--muted); line-height: 1.65; max-width: 460px; margin-bottom: 24px; }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 12px;
-      background: rgba(255,255,255,.04); border: 1px solid var(--line); font-size: 13px; color: #D9D0EA;
-    }
-    .chip svg { width: 15px; height: 15px; }
-
-    .call-card {
-      position: relative; padding: 1px; border-radius: 28px;
-      background: linear-gradient(135deg, #FF007F99, #D946EF33 45%, #06B6D488);
-      box-shadow: 0 30px 80px -30px #D946EF66, 0 0 0 1px rgba(255,255,255,.02);
-    }
-    .call-inner { border-radius: 27px; background: linear-gradient(180deg, #160F22, #0C0814); padding: 12px; }
-    .stage {
-      position: relative; aspect-ratio: 4 / 3; border-radius: 20px; overflow: hidden;
-      background: radial-gradient(120% 90% at 50% 0%, #2A1240 0%, #0E0918 60%, #08050F 100%);
-    }
-    .stage video { display: block; }
-    #wcRemote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; opacity: 0; transition: opacity .35s, filter .35s; }
+    /* ── stage ── */
+    .stage { position: fixed; inset: 0; background: radial-gradient(120% 80% at 50% 0%, #1E0E30 0%, #0B0714 55%, #07040D 100%); }
+    .pane { position: absolute; overflow: hidden; background: #0C0814; }
+    .pane video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+    .pane.remote { inset: 0; }
+    #wcRemote { opacity: 0; transition: opacity .35s, filter .35s; background: #000; }
     .stage[data-state="connected"] #wcRemote, .stage[data-state="connecting"] #wcRemote { opacity: 1; }
-    .stage.wc-veiled #wcRemote { filter: blur(26px) brightness(.7); }
-    #wcLocal {
-      position: absolute; right: 12px; bottom: 12px; width: 26%; aspect-ratio: 3 / 4; object-fit: cover;
-      border-radius: 14px; border: 2px solid rgba(255,255,255,.16); background: #120E1A;
-      transform: scaleX(-1); box-shadow: 0 10px 30px rgba(0,0,0,.5); z-index: 4;
-      opacity: 0; transition: opacity .3s;
+    .stage.wc-veiled #wcRemote { filter: blur(28px) brightness(.65); }
+    .pane.local {
+      top: calc(var(--top) + 52px); right: 14px; width: 28vw; max-width: 150px; aspect-ratio: 3 / 4;
+      border-radius: 18px; border: 2px solid rgba(255,255,255,.18); box-shadow: 0 12px 34px rgba(0,0,0,.55);
+      z-index: 6; display: none;
     }
-    body:not([data-wc="idle"]):not([data-wc="nocam"]):not([data-wc="banned"]):not([data-wc="unsupported"]) #wcLocal { opacity: 1; }
-    .stage-tag {
-      position: absolute; left: 12px; top: 12px; z-index: 4; display: none; align-items: center; gap: 6px;
-      padding: 6px 10px; border-radius: 999px; background: rgba(0,0,0,.45); backdrop-filter: blur(8px);
-      font-size: 12px; font-weight: 700;
+    #wcLocal { transform: scaleX(-1); }
+    body[data-wc="searching"] .pane.local, body[data-wc="connecting"] .pane.local, body[data-wc="connected"] .pane.local { display: block; }
+    .pane-tag {
+      position: absolute; left: 12px; bottom: 12px; z-index: 3; display: none; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 999px; background: rgba(0,0,0,.45); backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px); font-size: 12px; font-weight: 700;
     }
-    .stage[data-state="connected"] .stage-tag { display: inline-flex; }
-    .stage-tag .dot { width: 7px; height: 7px; border-radius: 50%; background: #10B981; }
+    .pane.local .pane-tag { display: none; }
+    .stage[data-state="connected"] .pane.remote .pane-tag { display: inline-flex; top: calc(var(--top) + 52px); bottom: auto; }
+    .pane-tag .dot { width: 7px; height: 7px; border-radius: 50%; background: #10B981; }
 
-    .ov { position: absolute; inset: 0; z-index: 3; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 22px; gap: 14px; }
-    .stage[data-state="idle"] .ov-idle,
-    .stage[data-state="starting"] .ov-starting,
-    .stage[data-state="searching"] .ov-search,
-    .stage[data-state="connecting"] .ov-connect,
-    .stage[data-state="nocam"] .ov-nocam,
-    .stage[data-state="banned"] .ov-banned,
-    .stage[data-state="unsupported"] .ov-unsupported { display: flex; }
-    .ov h3 { font-size: 20px; font-weight: 900; }
+    /* desktop: side by side */
+    @media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+      .pane.remote, .pane.local {
+        top: 72px; bottom: 104px; width: auto; max-width: none; aspect-ratio: auto;
+        border-radius: 24px; border: 1px solid var(--line); box-shadow: 0 20px 60px -20px rgba(0,0,0,.7);
+      }
+      .pane.remote { left: 20px; right: calc(50% + 6px); }
+      .pane.local { left: calc(50% + 6px); right: 20px; }
+      .pane.local .pane-tag { display: inline-flex; }
+      .stage[data-state="connected"] .pane.remote .pane-tag { top: auto; bottom: 12px; }
+    }
+
+    /* ── overlays inside the stranger pane ── */
+    .ov { position: absolute; inset: 0; z-index: 5; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; gap: 14px; }
+    .ov h2 { font-size: 20px; font-weight: 900; }
     .ov p { font-size: 14px; color: var(--muted); max-width: 340px; line-height: 1.55; }
-    .ov-idle .logo-ring { width: 84px; height: 84px; border-radius: 50%; padding: 3px; background: conic-gradient(from 0deg, var(--pink), var(--violet), var(--cyan), var(--pink)); animation: spin 6s linear infinite; }
-    .ov-idle .logo-ring img { width: 100%; height: 100%; border-radius: 50%; display: block; background: #0C0814; animation: spin 6s linear infinite reverse; }
-    @keyframes spin { to { transform: rotate(360deg); } }
+    .pane.remote .ov { background: radial-gradient(90% 70% at 50% 40%, #1E0E30, #0B0714 80%); }
+    .stage[data-state="searching"] .ov-search, .stage[data-state="connecting"] .ov-connect { display: flex; }
 
-    .wc-agree { display: flex; align-items: flex-start; gap: 10px; text-align: left; font-size: 13px; color: #D9D0EA; max-width: 330px; cursor: pointer; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid var(--line); }
-    .wc-agree input { width: 18px; height: 18px; margin-top: 1px; accent-color: var(--pink); flex: none; }
+    /* ── full-screen overlays ── */
+    .full { position: absolute; inset: 0; z-index: 20; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: calc(var(--top) + 60px) 22px calc(var(--bot) + 56px); gap: 16px; overflow-y: auto; background: radial-gradient(120% 80% at 50% 0%, #1E0E30 0%, #0B0714 55%, #07040D 100%); }
+    .stage[data-state="idle"] .full-idle,
+    .stage[data-state="starting"] .full-starting,
+    .stage[data-state="nocam"] .full-nocam,
+    .stage[data-state="banned"] .full-banned,
+    .stage[data-state="unsupported"] .full-unsupported { display: flex; }
+    .full h2 { font-size: 22px; font-weight: 900; }
+    .full p { font-size: 14.5px; color: var(--muted); max-width: 360px; line-height: 1.6; }
+
+    .blobs { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+    .blobs i { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .55; animation: drift 16s ease-in-out infinite alternate; }
+    .blobs i:nth-child(1) { width: 460px; height: 460px; background: #FF007F40; top: -140px; left: -120px; }
+    .blobs i:nth-child(2) { width: 420px; height: 420px; background: #8B5CF640; bottom: -140px; right: -120px; animation-delay: -5s; }
+    .blobs i:nth-child(3) { width: 320px; height: 320px; background: #06B6D42E; top: 40%; left: 55%; animation-delay: -10s; }
+    @keyframes drift { to { transform: translate(40px, -30px) scale(1.1); } }
+    .full-idle > :not(.blobs) { position: relative; }
+
+    .ring { width: 96px; height: 96px; border-radius: 50%; padding: 3px; background: conic-gradient(from 0deg, var(--pink), var(--violet), var(--cyan), var(--pink)); animation: spin 6s linear infinite; box-shadow: 0 0 50px -6px #FF007F99; flex: none; }
+    .ring img { width: 100%; height: 100%; border-radius: 50%; display: block; background: #0C0814; animation: spin 6s linear infinite reverse; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .hero-title { font-size: clamp(34px, 7vw, 58px); font-weight: 900; line-height: 1.05; letter-spacing: -.5px; }
+    .full .hero-sub { font-size: clamp(15px, 2vw, 18px); max-width: 440px; }
+
+    .wc-agree { display: flex; align-items: flex-start; gap: 10px; text-align: left; font-size: 13.5px; color: #D9D0EA; max-width: 360px; cursor: pointer; padding: 12px 14px; border-radius: 16px; background: rgba(255,255,255,.045); border: 1px solid var(--line); }
+    .wc-agree input { width: 19px; height: 19px; margin-top: 1px; accent-color: var(--pink); flex: none; }
     .wc-agree a { color: #F9A8D4; }
     .wc-agree.shake { animation: shake .45s; border-color: #FF5A5F; }
     @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
     .big-start {
-      display: inline-flex; align-items: center; gap: 10px; padding: 15px 34px; border-radius: 999px;
-      background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; font-size: 17px; font-weight: 900;
-      box-shadow: 0 12px 40px -10px #FF007FCC; transition: transform .2s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 17px 40px; border-radius: 999px; min-width: 260px;
+      background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; font-size: 18px; font-weight: 900;
+      box-shadow: 0 14px 44px -10px #FF007FCC; transition: transform .2s, box-shadow .2s;
     }
-    .big-start:hover { transform: translateY(-2px) scale(1.02); }
-    .big-start svg { width: 20px; height: 20px; }
+    .big-start:hover { transform: translateY(-2px) scale(1.02); box-shadow: 0 18px 50px -10px #FF007FEE; }
+    .big-start svg { width: 22px; height: 22px; }
+    .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 999px; background: rgba(255,255,255,.04); border: 1px solid var(--line); font-size: 12.5px; color: #CFC5E2; }
+    .chip svg { width: 14px; height: 14px; }
+
+    .foot {
+      position: absolute !important; left: 0; right: 0; bottom: 0; padding: 12px 16px var(--bot);
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; font-size: 12.5px; color: #8C82A3;
+    }
+    .foot a { text-decoration: none; }
+    .foot a:hover { color: #F9A8D4; }
 
     .radar { position: relative; width: 120px; height: 120px; }
-    .radar span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #D946EF; opacity: 0; animation: radar 2.4s ease-out infinite; }
+    .radar span { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--violet); opacity: 0; animation: radar 2.4s ease-out infinite; }
     .radar span:nth-child(2) { animation-delay: .8s; }
     .radar span:nth-child(3) { animation-delay: 1.6s; }
     .radar img { position: absolute; inset: 30px; width: 60px; height: 60px; border-radius: 50%; box-shadow: 0 0 30px #FF007F88; }
     @keyframes radar { 0% { transform: scale(.4); opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
     .spinner { width: 42px; height: 42px; border-radius: 50%; border: 3px solid rgba(255,255,255,.12); border-top-color: var(--pink); animation: spin .9s linear infinite; }
 
-    .veil-msg { position: absolute; inset: 0; z-index: 3; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 700; color: #E9D5FF; pointer-events: none; }
+    .veil-msg { position: absolute; inset: 0; z-index: 4; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 8px; font-size: 13px; font-weight: 700; color: #E9D5FF; pointer-events: none; }
     .stage.wc-veiled[data-state="connected"] .veil-msg { display: flex; }
     .veil-msg svg { width: 30px; height: 30px; }
 
     .wc-toast {
-      position: absolute; left: 50%; top: 14px; transform: translate(-50%, -10px); z-index: 6;
-      padding: 9px 14px; border-radius: 999px; font-size: 13px; font-weight: 700; white-space: nowrap; max-width: 92%;
+      position: fixed; left: 50%; bottom: calc(var(--bot) + 84px); transform: translate(-50%, 10px); z-index: 40;
+      padding: 10px 16px; border-radius: 999px; font-size: 13.5px; font-weight: 700; white-space: nowrap; max-width: 92vw;
       overflow: hidden; text-overflow: ellipsis;
-      background: rgba(18,14,26,.92); border: 1px solid rgba(217,70,239,.45); opacity: 0; pointer-events: none;
+      background: rgba(18,14,26,.94); border: 1px solid rgba(217,70,239,.45); opacity: 0; pointer-events: none;
       transition: opacity .25s, transform .25s;
     }
     .wc-toast.show { opacity: 1; transform: translate(-50%, 0); }
     .wc-toast.warn { border-color: rgba(255,90,95,.6); color: #FFB4B6; }
 
-    .controls { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 12px 4px 4px; position: relative; }
-    .ctl {
-      width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center;
-      background: rgba(255,255,255,.06); border: 1px solid var(--line); transition: background .2s, transform .15s;
+    /* ── controls ── */
+    .controls {
+      position: fixed; left: 50%; bottom: var(--bot); transform: translateX(-50%); z-index: 25;
+      display: flex; align-items: center; gap: 10px; padding: 8px;
+      border-radius: 999px; background: rgba(14,10,22,.72); border: 1px solid rgba(255,255,255,.1);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 16px 40px rgba(0,0,0,.5);
     }
-    .ctl:hover { background: rgba(255,255,255,.1); }
-    .ctl:active { transform: scale(.94); }
+    body[data-wc="idle"] .controls, body[data-wc="nocam"] .controls, body[data-wc="banned"] .controls,
+    body[data-wc="unsupported"] .controls, body[data-wc="starting"] .controls { display: none; }
+    .ctl {
+      width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center; flex: none;
+      background: rgba(255,255,255,.07); transition: background .2s, transform .15s;
+    }
+    .ctl:hover { background: rgba(255,255,255,.13); }
+    .ctl:active { transform: scale(.93); }
     .ctl svg { width: 21px; height: 21px; }
-    .ctl.off { background: rgba(255,90,95,.16); border-color: rgba(255,90,95,.45); color: #FF8A8E; }
+    .ctl.off { background: rgba(255,90,95,.2); color: #FF8A8E; }
+    .ctl.stop { background: rgba(255,90,95,.16); color: #FF8A8E; }
     .ctl.danger { color: #FF8A8E; }
+    body:not([data-wc="connected"]) #wcReport { display: none; }
     .next-btn {
-      flex: 1; max-width: 230px; height: 48px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-      background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; font-weight: 900; font-size: 15px;
-      box-shadow: 0 10px 30px -10px #FF007FCC;
+      height: 50px; padding: 0 30px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: linear-gradient(135deg, var(--pink), var(--violet)); color: #fff; font-weight: 900; font-size: 16px;
+      box-shadow: 0 10px 30px -10px #FF007FCC; flex: none;
     }
     .next-btn svg { width: 18px; height: 18px; }
-    .controls .when-live { display: none; }
-    body[data-wc="connected"] .controls .when-live, body[data-wc="connecting"] .controls .when-live, body[data-wc="searching"] .controls .when-live { display: grid; }
-    body[data-wc="idle"] .controls, body[data-wc="nocam"] .controls, body[data-wc="banned"] .controls, body[data-wc="unsupported"] .controls, body[data-wc="starting"] .controls { display: none; }
     .report-menu {
-      position: absolute; bottom: 64px; right: 8px; z-index: 10; min-width: 200px; padding: 6px;
+      position: absolute; bottom: 70px; right: 0; z-index: 10; min-width: 220px; padding: 6px;
       background: #181224; border: 1px solid rgba(255,90,95,.35); border-radius: 16px; box-shadow: 0 20px 50px rgba(0,0,0,.6);
     }
     .report-menu p { font-size: 12px; color: var(--muted); padding: 8px 10px 6px; }
-    .report-menu button { display: block; width: 100%; text-align: left; padding: 10px; border-radius: 10px; font-size: 14px; }
+    .report-menu button { display: block; width: 100%; text-align: left; padding: 11px 10px; border-radius: 10px; font-size: 14px; }
     .report-menu button:hover { background: rgba(255,90,95,.12); }
-    .fine { font-size: 12px; color: #8C82A3; text-align: center; padding: 10px 8px 4px; line-height: 1.5; }
-    .fine a { color: #C4B5FD; }
+    .hint { position: fixed; right: 24px; bottom: calc(var(--bot) + 16px); z-index: 24; font-size: 12px; color: rgba(255,255,255,.4); display: none; pointer-events: none; }
+    @media (min-width: 900px) { body[data-wc="connected"] .hint, body[data-wc="searching"] .hint { display: block; } }
 
-    /* ── sections ── */
-    section.block { max-width: 1180px; margin: 0 auto; padding: 70px 20px; }
-    .tag { font-size: 12px; font-weight: 800; letter-spacing: 2.4px; text-transform: uppercase; color: #F472B6; margin-bottom: 10px; }
-    .h2 { font-size: clamp(28px, 3.6vw, 44px); font-weight: 900; line-height: 1.12; margin-bottom: 12px; letter-spacing: -.3px; }
-    .sub { font-size: 16px; color: var(--muted); line-height: 1.7; max-width: 560px; }
-
-    .app-intro { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
-    .phone {
-      justify-self: center; width: 270px; aspect-ratio: 9 / 19; border-radius: 42px; padding: 10px;
-      background: linear-gradient(160deg, #2A2238, #0E0A16); box-shadow: 0 40px 90px -30px #FF007F77, inset 0 0 0 1px rgba(255,255,255,.08);
-      position: relative;
+    @media (max-width: 420px) {
+      .controls { gap: 7px; padding: 7px; }
+      .ctl { width: 46px; height: 46px; }
+      .next-btn { padding: 0 22px; height: 46px; font-size: 15px; }
+      .big-start { min-width: 0; width: 100%; max-width: 360px; }
     }
-    .phone::before { content: ''; position: absolute; top: 18px; left: 50%; width: 90px; height: 22px; transform: translateX(-50%); background: #05030A; border-radius: 999px; z-index: 2; }
-    .screen { height: 100%; border-radius: 33px; overflow: hidden; background: linear-gradient(180deg, #1B1029, #0B0713); padding: 48px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
-    .m-card { flex: 1; border-radius: 22px; position: relative; overflow: hidden; background: linear-gradient(160deg, #FF007F, #8B5CF6 60%, #06B6D4); }
-    .m-card::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(0,0,0,.65)); }
-    .m-face { position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); width: 96px; height: 96px; border-radius: 50%; background: rgba(255,255,255,.22); display: grid; place-items: center; font-size: 46px; }
-    .m-info { position: absolute; left: 14px; bottom: 14px; z-index: 1; }
-    .m-info b { display: block; font-size: 18px; }
-    .m-info span { font-size: 12px; opacity: .85; }
-    .m-actions { display: flex; justify-content: center; gap: 14px; }
-    .m-actions i { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 20px; background: #1E1630; border: 1px solid var(--line); }
-    .m-actions i.like { background: linear-gradient(135deg, var(--pink), var(--violet)); border: 0; box-shadow: 0 8px 20px -6px #FF007F; }
-    .store-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
-    .store {
-      display: inline-flex; align-items: center; gap: 10px; padding: 11px 18px; border-radius: 14px; text-decoration: none;
-      background: #fff; color: #0B0713; font-weight: 800; font-size: 15px;
-    }
-    .store small { display: block; font-size: 10px; font-weight: 700; opacity: .65; text-transform: uppercase; letter-spacing: .5px; }
-    .store svg { width: 24px; height: 24px; }
-    .store.soon { background: rgba(255,255,255,.06); color: var(--text); border: 1px solid var(--line); cursor: default; }
-
-    .feat-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 38px; }
-    .feat {
-      position: relative; padding: 22px; border-radius: var(--r); background: linear-gradient(180deg, var(--card2), var(--card));
-      border: 1px solid var(--line); transition: transform .25s, border-color .25s;
-    }
-    .feat:hover { transform: translateY(-4px); border-color: rgba(255,0,127,.35); }
-    .feat .ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; margin-bottom: 14px; color: #fff; }
-    .feat .ic svg { width: 22px; height: 22px; }
-    .feat h3 { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
-    .feat p { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
-    .g1 { background: linear-gradient(135deg, #FF007F, #D946EF); box-shadow: 0 8px 22px -8px #FF007F; }
-    .g2 { background: linear-gradient(135deg, #06B6D4, #3B82F6); box-shadow: 0 8px 22px -8px #06B6D4; }
-    .g3 { background: linear-gradient(135deg, #8B5CF6, #D946EF); box-shadow: 0 8px 22px -8px #8B5CF6; }
-    .g4 { background: linear-gradient(135deg, #F43F5E, #F97316); box-shadow: 0 8px 22px -8px #F43F5E; }
-    .g5 { background: linear-gradient(135deg, #22C55E, #06B6D4); box-shadow: 0 8px 22px -8px #22C55E; }
-    .g6 { background: linear-gradient(135deg, #F59E0B, #F43F5E); box-shadow: 0 8px 22px -8px #F59E0B; }
-
-    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 34px; }
-    .step { padding: 24px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); }
-    .step .n { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-weight: 900; margin-bottom: 14px; background: linear-gradient(135deg, var(--pink), var(--violet)); }
-    .step h3 { font-size: 16px; font-weight: 800; margin-bottom: 6px; }
-    .step p { font-size: 13.5px; color: var(--muted); line-height: 1.6; }
-
-    .safety { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 34px; }
-    .safe { display: flex; gap: 14px; padding: 20px; border-radius: var(--r); background: rgba(16,185,129,.05); border: 1px solid rgba(16,185,129,.18); }
-    .safe svg { width: 24px; height: 24px; flex: none; color: #34D399; }
-    .safe h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
-    .safe p { font-size: 13px; color: var(--muted); line-height: 1.55; }
-
-    .cta { max-width: 1180px; margin: 0 auto 70px; padding: 0 20px; }
-    .cta-box {
-      border-radius: 30px; padding: 56px 28px; text-align: center; position: relative; overflow: hidden;
-      background: radial-gradient(80% 120% at 50% 0%, #FF007F2E, transparent 60%), linear-gradient(135deg, #1A1027, #0F0A18);
-      border: 1px solid rgba(255,0,127,.25);
-    }
-    .cta-box .h2 { margin-bottom: 10px; }
-    .cta-box .sub { margin: 0 auto 26px; }
-    .cta-btns { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; }
-    .ghost-btn { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 999px; text-decoration: none; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); font-weight: 700; font-size: 14px; }
-
-    footer { border-top: 1px solid var(--line); padding: 30px 20px calc(30px + env(safe-area-inset-bottom)); }
-    .foot { max-width: 1180px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 18px; align-items: center; justify-content: space-between; }
-    .foot-links { display: flex; flex-wrap: wrap; gap: 18px; }
-    .foot-links a { font-size: 13.5px; color: var(--muted); text-decoration: none; }
-    .foot-links a:hover { color: #F9A8D4; }
-    .foot small { font-size: 12.5px; color: #7D7392; }
-
-    @media (max-width: 980px) {
-      .hero { grid-template-columns: 1fr; gap: 22px; padding-top: 18px; }
-      .hero-copy { text-align: center; }
-      .hero p.lead { margin-left: auto; margin-right: auto; }
-      .chips { justify-content: center; }
-      .feat-grid { grid-template-columns: repeat(2, 1fr); }
-      .app-intro { grid-template-columns: 1fr; }
-      .app-intro .phone { order: -1; }
-    }
-    @media (max-width: 640px) {
-      nav .nav-link { display: none; }
-      .hero { padding: 12px 12px 50px; }
-      .hero h1 { font-size: 32px; }
-      .hero p.lead { font-size: 15px; margin-bottom: 16px; }
-      .call-inner { padding: 8px; }
-      .stage { aspect-ratio: 3 / 4; }
-      #wcLocal { width: 30%; }
-      .ctl { width: 44px; height: 44px; }
-      .feat-grid, .steps, .safety { grid-template-columns: 1fr; }
-      section.block { padding: 54px 16px; }
-      .foot { flex-direction: column; text-align: center; }
-      .foot-links { justify-content: center; }
+    @media (max-height: 640px) {
+      .ring { width: 72px; height: 72px; }
+      .full { gap: 12px; }
     }
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
   </style>
 </head>
 <body data-wc="idle">
-<div class="glow" aria-hidden="true"><i></i><i></i><i></i></div>
 
-<nav>
-  <a class="brand" href="/" aria-label="Goreto home">
+<header class="top">
+  <a class="brand" href="/" aria-label="Goreto">
     <img src="/goreto-logo.png" alt="">
-    <b class="grad-text">Goreto</b>
+    <b class="grad">Goreto</b>
   </a>
-  <div class="nav-r">
-    <a class="nav-link" href="#app">The app</a>
-    <a class="nav-link" href="#safety">Safety</a>
-    <a class="pill-btn" href="https://play.google.com/store/apps/details?id=com.nex.ekloapp" rel="noopener" target="_blank">Get the app</a>
+</header>
+
+<main class="stage" id="wcStage" data-state="idle">
+  <div class="pane remote">
+    <video id="wcRemote" playsinline autoplay></video>
+    <div class="pane-tag"><span class="dot"></span>Stranger</div>
+    <div class="veil-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Safety check…</div>
+    <div class="ov ov-search">
+      <div class="radar"><span></span><span></span><span></span><img src="/goreto-logo.png" alt=""></div>
+      <h2>Finding someone…</h2>
+      <p>This usually takes a few seconds</p>
+    </div>
+    <div class="ov ov-connect"><div class="spinner"></div><p>Connecting…</p></div>
   </div>
-</nav>
 
-<main>
-  <!-- ═══ RANDOM VIDEO CHAT ═══ -->
-  <section class="hero" id="chat">
-    <div class="hero-copy">
-      <div class="live-badge"><span class="dot"></span><span><span data-wc-online>—</span> online now</span></div>
-      <h1>Meet someone new <span class="grad-text">in one tap</span></h1>
-      <p class="lead">Free random video chat. No login, no sign-up — press <b>Start</b>, say namaste 👋 and press <b>Next</b> whenever you like.</p>
-      <div class="chips">
-        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg>18+ only</span>
-        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Auto nudity filter</span>
-        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V4h11l-1 4h6v9h-9l1-4H4"/></svg>Report &amp; skip anytime</span>
-      </div>
-    </div>
-
-    <div class="call-card">
-      <div class="call-inner">
-        <div class="stage" id="wcStage" data-state="idle">
-          <video id="wcRemote" playsinline autoplay></video>
-          <video id="wcLocal" playsinline autoplay muted></video>
-          <div class="stage-tag"><span class="dot"></span>Stranger</div>
-          <div class="veil-msg"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Safety check…</div>
-          <div class="wc-toast" id="wcToast" role="status" aria-live="polite"></div>
-
-          <div class="ov ov-idle">
-            <div class="logo-ring"><img src="/goreto-logo.png" alt=""></div>
-            <h3>Ready when you are</h3>
-            <label class="wc-agree">
-              <input type="checkbox" id="wcAgree">
-              <span>I am 18 or older and I agree to the <a href="/community-guidelines" target="_blank">Rules</a> and <a href="/terms" target="_blank">Terms</a>.</span>
-            </label>
-            <button class="big-start" id="wcStart" type="button">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 8.5V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2.5l5 3.5V5z"/></svg>
-              Start video chat
-            </button>
-          </div>
-          <div class="ov ov-starting"><div class="spinner"></div><p>Allow camera &amp; microphone to start</p></div>
-          <div class="ov ov-search">
-            <div class="radar"><span></span><span></span><span></span><img src="/goreto-logo.png" alt=""></div>
-            <h3>Finding someone…</h3>
-            <p><span data-wc-online>—</span> people online</p>
-          </div>
-          <div class="ov ov-connect"><div class="spinner"></div><p>Connecting…</p></div>
-          <div class="ov ov-nocam">
-            <h3>Camera blocked</h3>
-            <p>Allow camera and microphone for goreto.org in your browser settings, then try again.</p>
-            <button class="big-start" id="wcRetryCam" type="button">Try again</button>
-          </div>
-          <div class="ov ov-banned">
-            <h3>You can't chat right now</h3>
-            <p>Your access was paused for about <b id="wcBannedMin">60</b> minutes because of a safety violation or several reports.</p>
-          </div>
-          <div class="ov ov-unsupported">
-            <h3>Browser not supported</h3>
-            <p>Please open goreto.org in the latest Chrome, Safari or Firefox — or get the Goreto app.</p>
-          </div>
-        </div>
-
-        <div class="controls">
-          <button class="ctl when-live" id="wcStop" type="button" title="Stop (Esc)" aria-label="Stop">
-            <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-          </button>
-          <button class="ctl when-live" id="wcMic" type="button" title="Microphone" aria-label="Mute microphone">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
-          </button>
-          <button class="next-btn" id="wcNext" type="button" title="Next (→)">
-            Next
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
-          </button>
-          <button class="ctl when-live" id="wcCam" type="button" title="Camera" aria-label="Turn camera off">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>
-          </button>
-          <button class="ctl when-live danger" id="wcReport" type="button" title="Report" aria-label="Report">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4h11l-1 4h5v9h-9l1-4H5"/></svg>
-          </button>
-          <div class="report-menu" id="wcReportMenu" hidden>
-            <p>Report and skip this person</p>
-            <button type="button" data-reason="nudity">Nudity or sexual content</button>
-            <button type="button" data-reason="underage">Looks under 18</button>
-            <button type="button" data-reason="harassment">Harassment or hate</button>
-            <button type="button" data-reason="spam">Spam or scam</button>
-          </div>
-        </div>
-        <p class="fine">Video goes straight between you and the other person and is never recorded. Short snapshots are checked automatically for nudity and deleted right away. <a href="/privacy">Privacy</a></p>
-      </div>
-    </div>
-  </section>
-
-  <!-- ═══ THE APP ═══ -->
-  <section class="block" id="app">
-    <div class="app-intro">
-      <div>
-        <p class="tag">Want more than a quick chat?</p>
-        <h2 class="h2">Find your match on <span class="grad-text">the Goreto app</span></h2>
-        <p class="sub">Goreto is Nepal's dating &amp; social app. Create a profile, match with people who share your interests, chat, video call and share your moments — all in one place.</p>
-        <div class="store-row">
-          <a class="store" href="https://play.google.com/store/apps/details?id=com.nex.ekloapp" rel="noopener" target="_blank">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M3.6 1.8 13.8 12 3.6 22.2c-.4-.2-.6-.7-.6-1.2V3c0-.5.2-1 .6-1.2zm11.6 11.6 2.5 2.5-11.4 6.5 8.9-9zm4.4-2.5c.8.5.8 1.7 0 2.2l-2.4 1.4-2.8-2.8 2.8-2.8zM6.3 1.6l11.4 6.5-2.5 2.5-8.9-9z"/></svg>
-            <span><small>Get it on</small>Google Play</span>
-          </a>
-          <span class="store soon">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8s2.3-1.3 3.1-2.5c1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM13.9 5c.7-.8 1.2-2 1-3.2-1 .1-2.2.7-3 1.5-.6.7-1.2 1.9-1 3.1 1.1.1 2.3-.6 3-1.4z"/></svg>
-            <span><small>Coming soon</small>App Store</span>
-          </span>
-        </div>
-      </div>
-      <div class="phone" aria-hidden="true">
-        <div class="screen">
-          <div class="m-card">
-            <div class="m-face">😊</div>
-            <div class="m-info"><b>Sita, 24</b><span>📍 Kathmandu · Music, Travel</span></div>
-          </div>
-          <div class="m-actions"><i>✕</i><i class="like">❤</i><i>★</i></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="feat-grid">
-      <div class="feat"><div class="ic g1"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 21s-7.5-4.6-9.5-9.2C1 8.3 3.2 5 6.6 5c2 0 3.4 1.1 4.4 2.5C12 6.1 13.4 5 15.4 5 18.8 5 21 8.3 19.5 11.8 17.5 16.4 12 21 12 21z"/></svg></div><h3>Smart Match</h3><p>See people who fit what you're looking for. Like, connect and start talking.</p></div>
-      <div class="feat"><div class="ic g2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg></div><h3>Nearby</h3><p>Discover people around you on the map — you choose whether to share your distance.</p></div>
-      <div class="feat"><div class="ic g3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/></svg></div><h3>Reels &amp; Stories</h3><p>Short videos with sounds and effects, plus 24-hour stories to show the real you.</p></div>
-      <div class="feat"><div class="ic g4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg></div><h3>Go Live</h3><p>Go live, chat with viewers in real time and receive gifts from your fans.</p></div>
-      <div class="feat"><div class="ic g5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-11.6 7.2L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></div><h3>Chat &amp; Calls</h3><p>Messages, photos, voice notes, plus voice and video calls with your connections.</p></div>
-      <div class="feat"><div class="ic g6"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M7.5 8a2.5 2.5 0 1 1 4.5-1.5V8M16.5 8A2.5 2.5 0 1 0 12 6.5V8"/></svg></div><h3>Gifts &amp; Coins</h3><p>Send animated gifts to show you care — creators can earn from their fans.</p></div>
-      <div class="feat"><div class="ic g2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6"/></svg></div><h3>Groups</h3><p>Join group chats around places, hobbies and interests, or start your own.</p></div>
-      <div class="feat"><div class="ic g1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 8.5V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2.5l5 3.5V5z"/></svg></div><h3>Random Video Call</h3><p>In the app too — with signed-in profiles, blocking and the same safety filter.</p></div>
-    </div>
-  </section>
-
-  <!-- ═══ HOW IT WORKS ═══ -->
-  <section class="block">
-    <p class="tag">How it works</p>
-    <h2 class="h2">From hello to a real connection</h2>
-    <div class="steps">
-      <div class="step"><div class="n">1</div><h3>Say hi on video</h3><p>Try a random video chat right here — no account needed.</p></div>
-      <div class="step"><div class="n">2</div><h3>Get the app</h3><p>Sign up in seconds with Google, add photos and a short bio.</p></div>
-      <div class="step"><div class="n">3</div><h3>Match &amp; meet</h3><p>Match, chat and video call — and meet when you're ready.</p></div>
-    </div>
-  </section>
-
-  <!-- ═══ SAFETY ═══ -->
-  <section class="block" id="safety">
-    <p class="tag">Safety first</p>
-    <h2 class="h2">Built to keep chats respectful</h2>
-    <div class="safety">
-      <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><div><h3>Automatic nudity filter</h3><p>Video is checked automatically. Nudity ends the chat and blocks that person.</p></div></div>
-      <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4h11l-1 4h5v9h-9l1-4H5"/></svg><div><h3>Report in one tap</h3><p>Report anyone who breaks the rules — repeated reports lead to a ban.</p></div></div>
-      <div class="safe"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg><div><h3>Adults only</h3><p>Goreto is for people 18 and older. See our <a href="/child-safety" style="color:#6EE7B7">child safety standards</a>.</p></div></div>
-    </div>
-  </section>
-
-  <!-- ═══ CTA ═══ -->
-  <div class="cta">
-    <div class="cta-box">
-      <h2 class="h2">Your story starts here ❤️</h2>
-      <p class="sub">Chat with someone new now, or download Goreto to find your match.</p>
-      <div class="cta-btns">
-        <a class="pill-btn" href="#chat" style="padding:13px 24px;font-size:15px">Start video chat</a>
-        <a class="ghost-btn" href="https://play.google.com/store/apps/details?id=com.nex.ekloapp" rel="noopener" target="_blank">Download on Google Play</a>
-      </div>
-    </div>
+  <div class="pane local">
+    <video id="wcLocal" playsinline autoplay muted></video>
+    <div class="pane-tag">You</div>
   </div>
-</main>
 
-<footer>
-  <div class="foot">
-    <a class="brand" href="/"><img src="/goreto-logo.png" alt="" style="width:30px;height:30px"><b class="grad-text" style="font-size:18px">Goreto</b></a>
-    <div class="foot-links">
+  <!-- start screen -->
+  <section class="full full-idle">
+    <div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="ring"><img src="/goreto-logo.png" alt=""></div>
+    <h1 class="hero-title">Talk to someone <span class="grad">new</span></h1>
+    <p class="hero-sub">Free random video chat. No login, no sign-up — just press Start and say hi 👋</p>
+    <label class="wc-agree">
+      <input type="checkbox" id="wcAgree">
+      <span>I am 18 or older and I agree to the <a href="/community-guidelines" target="_blank">Rules</a> and <a href="/terms" target="_blank">Terms</a>.</span>
+    </label>
+    <button class="big-start" id="wcStart" type="button">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 8.5V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1v-2.5l5 3.5V5z"/></svg>
+      Start video chat
+    </button>
+    <div class="chips">
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8"/></svg>18+ only</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg>Auto nudity filter</span>
+      <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Never recorded</span>
+    </div>
+    <nav class="foot">
       <a href="/terms">Terms</a>
       <a href="/privacy">Privacy</a>
-      <a href="/community-guidelines">Community Guidelines</a>
+      <a href="/community-guidelines">Rules</a>
       <a href="/child-safety">Child Safety</a>
-      <a href="/delete-account.html">Delete Account</a>
       <a href="mailto:help@goreto.org">Contact</a>
-    </div>
-    <small>&copy; 2026 Goreto. Made with ❤️ in Nepal.</small>
+      <span>&copy; 2026 Goreto</span>
+    </nav>
+  </section>
+
+  <section class="full full-starting"><div class="spinner"></div><p>Allow camera &amp; microphone to start</p></section>
+  <section class="full full-nocam">
+    <h2>Camera blocked</h2>
+    <p>Allow camera and microphone for goreto.org in your browser settings, then try again.</p>
+    <button class="big-start" id="wcRetryCam" type="button">Try again</button>
+  </section>
+  <section class="full full-banned">
+    <h2>You can't chat right now</h2>
+    <p>Your access was paused for about <b id="wcBannedMin">60</b> minutes because of a safety violation or several reports.</p>
+  </section>
+  <section class="full full-unsupported">
+    <h2>Browser not supported</h2>
+    <p>Please open goreto.org in the latest Chrome, Safari or Firefox.</p>
+  </section>
+</main>
+
+<div class="wc-toast" id="wcToast" role="status" aria-live="polite"></div>
+
+<div class="controls">
+  <button class="ctl stop" id="wcStop" type="button" title="Stop (Esc)" aria-label="Stop">
+    <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+  </button>
+  <button class="ctl" id="wcMic" type="button" title="Microphone" aria-label="Mute microphone">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+  </button>
+  <button class="next-btn" id="wcNext" type="button" title="Next (→)">
+    Next
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+  </button>
+  <button class="ctl" id="wcCam" type="button" title="Camera" aria-label="Turn camera off">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>
+  </button>
+  <button class="ctl danger" id="wcReport" type="button" title="Report" aria-label="Report">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4h11l-1 4h5v9h-9l1-4H5"/></svg>
+  </button>
+  <div class="report-menu" id="wcReportMenu" hidden>
+    <p>Report and skip this person</p>
+    <button type="button" data-reason="nudity">Nudity or sexual content</button>
+    <button type="button" data-reason="underage">Looks under 18</button>
+    <button type="button" data-reason="harassment">Harassment or hate</button>
+    <button type="button" data-reason="spam">Spam or scam</button>
   </div>
-</footer>
+</div>
+<div class="hint">Esc to stop · → for next</div>
 
 <script src="/socket.io/socket.io.min.js"></script>
 <script src="/webcall.js?v=1"></script>
