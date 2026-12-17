@@ -175,7 +175,8 @@ $queries = [
 ];
 foreach ($queries as $q) {
     try {
-        foreach ($pdo->query($q . ' ORDER BY id DESC LIMIT 300')->fetchAll(PDO::FETCH_ASSOC) as $r) $rows[] = $r;
+        // rid, not id: the post query joins posts, so a bare id is ambiguous.
+        foreach ($pdo->query($q . ' ORDER BY rid DESC LIMIT 300')->fetchAll(PDO::FETCH_ASSOC) as $r) $rows[] = $r;
     } catch (Throwable $e) {
         $err .= $e->getMessage() . ' ';
     }

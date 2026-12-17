@@ -91,6 +91,7 @@ chat_trace.txt
 
 # Debug/deployment scripts — contain VPS credentials
 *.py
+!_vps_deploy/nsfw_scanner/scanner.py
 *.ps1
 *.ftp
 *.txt
