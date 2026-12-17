@@ -394,9 +394,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach (['cover_pic', 'cover', 'cover_image', 'cover_url', 'cover_photo'] as $c) {
             if (in_array($c, $dbCols, true)) { $coverCol = $c; break; }
         }
-        $allowed = array_filter(['name', 'bio', 'location', 'gender', 'age', 'dob', 'is_match_visible', 'latitude', 'longitude', 'profile_pic', $coverCol]);
+        try { if (!in_array('is_match_visible', $dbCols, true)) { $pdo->exec("ALTER TABLE users ADD COLUMN is_match_visible TINYINT(1) NOT NULL DEFAULT 1"); $dbCols[] = 'is_match_visible'; } } catch (Throwable $e) {}
+        // Only columns that exist: one missing column must not drop the whole
+        // save (the new-account setup lost name, gender and DOB that way).
+        $allowed = array_intersect(
+            array_filter(['name', 'bio', 'location', 'gender', 'age', 'dob', 'is_match_visible', 'latitude', 'longitude', 'profile_pic', $coverCol]),
+            $dbCols
+        );
         $sets = [];
         $vals = [];
+        // Username typed in the new-account setup. Same rules as
+        // api_username.php; only while the user has never changed it, so it
+        // does not use up the once-per-30-days change.
+        $newUname = strtolower(trim((string) ($body['username'] ?? '')));
+        if ($newUname !== '' && preg_match('/^[a-z0-9_]{3,30}$/', $newUname)) {
+            try {
+                $cur = $pdo->prepare('SELECT username' . (in_array('username_changed_at', $dbCols, true) ? ', username_changed_at' : ', NULL AS username_changed_at') . ' FROM users WHERE id = ?');
+                $cur->execute([$userId]);
+                $curRow = $cur->fetch(PDO::FETCH_ASSOC) ?: [];
+                if ($newUname !== strtolower((string) ($curRow['username'] ?? '')) && empty($curRow['username_changed_at'])) {
+                    $tk = $pdo->prepare('SELECT 1 FROM users WHERE LOWER(username) = ? AND id <> ? LIMIT 1');
+                    $tk->execute([$newUname, $userId]);
+                    if (!$tk->fetchColumn()) {
+                        $sets[] = 'username = ?';
+                        $vals[] = $newUname;
+                    }
+                }
+            } catch (Throwable $e) {}
+        }
         foreach ($allowed as $f) {
             if (array_key_exists($f, $body)) {
                 $sets[] = "$f = ?";

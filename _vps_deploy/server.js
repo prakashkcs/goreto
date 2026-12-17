@@ -30,7 +30,38 @@ db.pool.on('connection', (conn) => {
 });
 
 // ── HTTP server (no Express needed) ──────────────────────────────────────────
+let webcall = null; // website random chat (./webcall.js), set below
+
+// Local-only hooks for webcall_scan.php. Apache proxies only /socket.io/ and
+// adds X-Forwarded-For, so a request without it from 127.0.0.1 is local PHP.
+function _isLocalDirect(req) {
+  const a = req.socket.remoteAddress || '';
+  return !req.headers['x-forwarded-for'] && (a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1');
+}
+
 const httpServer = http.createServer((req, res) => {
+  if (req.method === 'POST' && _isLocalDirect(req)
+      && (req.url === '/internal/webcall/nsfw' || req.url === '/internal/webcall/check')) {
+    let body = '';
+    req.on('data', (c) => {
+      body += c;
+      if (body.length > 2000) req.destroy();
+    });
+    req.on('end', () => {
+      let ok = false;
+      try {
+        const j = JSON.parse(body || '{}');
+        const room = String(j.room || '');
+        const sid = String(j.sid || '');
+        if (webcall) {
+          ok = req.url === '/internal/webcall/nsfw' ? webcall.nsfwHit(room, sid) : webcall.check(room, sid);
+        }
+      } catch (_) {}
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok }));
+    });
+    return;
+  }
   res.writeHead(200);
   res.end('Goreto Socket Server');
 });
@@ -47,6 +78,8 @@ const io = new Server(httpServer, {
   pingTimeout: 20000,
   pingInterval: 25000,
 });
+
+webcall = require('./webcall')(io);
 
 // userId → Set<socketId>  (every connected socket — used for delivery)
 const onlineUsers = new Map();

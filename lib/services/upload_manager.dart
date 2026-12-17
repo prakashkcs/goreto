@@ -56,7 +56,18 @@ class UploadManager extends ChangeNotifier {
   int _resultPostId = 0;
   int get resultPostId => _resultPostId;
 
+  /// The upload shown in the home banner (kept after a failure for Retry).
+  UploadTask? _task;
+  UploadTask? get task => _task;
+
+  /// Send the last failed upload again.
+  void retry() {
+    final t = _task;
+    if (t != null && _status == UploadStatus.failed) startUpload(t);
+  }
+
   void startUpload(UploadTask task) {
+    _task = task;
     _status = UploadStatus.uploading;
     _progress = 0;
     _error = null;
@@ -134,6 +145,7 @@ class UploadManager extends ChangeNotifier {
   }
 
   void dismiss() {
+    _task = null;
     _status = UploadStatus.idle;
     _progress = 0;
     _error = null;
@@ -147,7 +159,9 @@ class UploadManager extends ChangeNotifier {
     if (v == null && r['post'] is Map) v = (r['post'] as Map)['id'];
     if (v == null && r['data'] is Map) {
       final d = r['data'] as Map;
-      v = d['post_id'] ?? d['id'] ?? (d['post'] is Map ? (d['post'] as Map)['id'] : null);
+      v = d['post_id'] ??
+          d['id'] ??
+          (d['post'] is Map ? (d['post'] as Map)['id'] : null);
     }
     return int.tryParse('${v ?? 0}') ?? 0;
   }

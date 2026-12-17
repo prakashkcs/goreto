@@ -123,11 +123,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final AudioPlayer _preloadPlayer = AudioPlayer();
   final ScrollController _feedScrollController = ScrollController();
-  double _feedHeaderHeight = 0;  // set once by the header-end marker
-  int _activeFeedIndex = 0;      // centered feed card — drives audio autoplay
+  double _feedHeaderHeight = 0; // set once by the header-end marker
+  int _activeFeedIndex = 0; // centered feed card — drives audio autoplay
   int _currentIndex = 0;
-  int _dailyStreak = 0;          // current daily streak (for header chip)
-  int _streakSecondsLeft = 0;    // seconds until the streak breaks
+  int _dailyStreak = 0; // current daily streak (for header chip)
+  int _streakSecondsLeft = 0; // seconds until the streak breaks
   List<dynamic> _stories = [];
   List<dynamic> _homeLiveUsers = [];
   final ApiService _apiService = ApiService();
@@ -564,37 +564,37 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: TextStyle(color: Colors.white70, fontSize: 12.5),
                     ),
                   ] else
-                  // Label
-                  Row(
-                    children: [
-                      Icon(
-                        isRandom
-                            ? Icons.shuffle
-                            : (callType == CallType.video
-                                ? Icons.videocam
-                                : Icons.call),
-                        color: isRandom
-                            ? const Color(0xFF8B5CF6)
-                            : const Color(0xFF22C55E),
-                        size: 18,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        isRandom
-                            ? 'Incoming Random Call'
-                            : (callType == CallType.video
-                                ? 'Incoming Video Call'
-                                : 'Incoming Audio Call'),
-                        style: TextStyle(
+                    // Label
+                    Row(
+                      children: [
+                        Icon(
+                          isRandom
+                              ? Icons.shuffle
+                              : (callType == CallType.video
+                                  ? Icons.videocam
+                                  : Icons.call),
                           color: isRandom
                               ? const Color(0xFF8B5CF6)
                               : const Color(0xFF22C55E),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          size: 18,
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 6),
+                        Text(
+                          isRandom
+                              ? 'Incoming Random Call'
+                              : (callType == CallType.video
+                                  ? 'Incoming Video Call'
+                                  : 'Incoming Audio Call'),
+                          style: TextStyle(
+                            color: isRandom
+                                ? const Color(0xFF8B5CF6)
+                                : const Color(0xFF22C55E),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   const SizedBox(height: 12),
                   // Caller info row
                   Row(
@@ -624,7 +624,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                   imageUrl: callerAvatar,
                                   fit: BoxFit.cover,
                                   placeholder: (_, __) => const DefaultAvatar(),
-                                  errorWidget: (_, __, ___) => const DefaultAvatar(),
+                                  errorWidget: (_, __, ___) =>
+                                      const DefaultAvatar(),
                                 )
                               : const DefaultAvatar(),
                         ),
@@ -933,7 +934,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_feedScrollController.hasClients) return;
     final position = _feedScrollController.position;
     final cardH = _cardHeight(context);
-    final feedOffset = (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
+    final feedOffset =
+        (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
     final currentIndex = (feedOffset / cardH).round();
     final nextIndex = currentIndex + 1;
     final target = (_feedHeaderHeight + nextIndex * cardH).clamp(
@@ -952,7 +954,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_feedScrollController.hasClients) return;
     final position = _feedScrollController.position;
     final cardH = _cardHeight(context);
-    final feedOffset = (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
+    final feedOffset =
+        (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
     final currentIndex = (feedOffset / cardH).round();
     final target = currentIndex <= 0
         ? 0.0
@@ -970,7 +973,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!_feedScrollController.hasClients || _feed.isEmpty) return;
     final position = _feedScrollController.position;
     final cardH = _cardHeight(context);
-    final feedOffset = (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
+    final feedOffset =
+        (position.pixels - _feedHeaderHeight).clamp(0.0, double.infinity);
     final nearest = (feedOffset / cardH).round();
     // Mark the centered card active so it autoplays its custom audio.
     if (nearest != _activeFeedIndex && mounted) {
@@ -1168,123 +1172,325 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (ctx) => Container(
-        decoration: const BoxDecoration(
-          color: Color(0xFF111111),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (ctx) {
+        Future<void> record() async {
+          FeedbackFx.play(Fx.tap);
+          Navigator.pop(ctx);
+          await Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const VideoRecorderScreen()),
+          );
+          if (mounted) await _refreshFeedAndScrollTop();
+        }
+
+        Future<void> gallery() async {
+          FeedbackFx.play(Fx.tap);
+          Navigator.pop(ctx);
+          try {
+            final file = await _picker.pickVideo(source: ImageSource.gallery);
+            if (file != null && mounted) {
+              final result = await _openPublishPostScreen(
+                PublishPostScreen(mediaType: 'reel', mediaPath: file.path),
+              );
+              if (result == true) await _refreshFeedAndScrollTop();
+            }
+          } catch (_) {}
+        }
+
+        return _createSheetShell(
+          ctx,
+          icon: Icons.movie_filter_rounded,
+          iconColors: const [Color(0xFFFF007F), Color(0xFF8B5CF6)],
+          title: 'Create a Reel',
+          subtitle: 'Record something new or share a video',
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _reelSourceTile(
+                      icon: Icons.videocam_rounded,
+                      title: 'Record',
+                      subtitle: 'Up to 60 seconds',
+                      tags: const ['Sounds', 'Beauty', 'Timer'],
+                      colors: const [Color(0xFFFF007F), Color(0xFFD946EF)],
+                      onTap: record,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _reelSourceTile(
+                      icon: Icons.video_library_rounded,
+                      title: 'Gallery',
+                      subtitle: 'Pick a video',
+                      tags: const ['From phone'],
+                      colors: const [Color(0xFF06B6D4), Color(0xFF3B82F6)],
+                      onTap: gallery,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.stay_current_portrait_rounded,
+                    size: 14, color: Colors.white.withValues(alpha: 0.35)),
+                const SizedBox(width: 6),
+                Text(
+                  'Vertical 9:16 videos look best',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.38),
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Shared frame for the create sheets (Create Post, Create a Reel): a
+  /// floating card with a pink→cyan neon edge, a handle, and a header with a
+  /// glowing icon badge, title, subtitle and a close button.
+  Widget _createSheetShell(
+    BuildContext ctx, {
+    required IconData icon,
+    required List<Color> iconColors,
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+  }) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      padding: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFFFF007F).withValues(alpha: 0.6),
+            const Color(0xFFD946EF).withValues(alpha: 0.2),
+            const Color(0xFF06B6D4).withValues(alpha: 0.55),
+          ],
         ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFFD946EF).withValues(alpha: 0.22),
+            blurRadius: 30,
+            spreadRadius: -6,
+          ),
+        ],
+      ),
+      child: Container(
         padding: EdgeInsets.fromLTRB(
-            24, 16, 24, 24 + MediaQuery.of(ctx).viewPadding.bottom),
+            18, 10, 18, 18 + MediaQuery.of(ctx).viewPadding.bottom * 0.5),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(27),
+          gradient: const LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color(0xFF1A1226), Color(0xFF0E0B15)],
+          ),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 40,
+              width: 38,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white24,
+                color: Colors.white.withValues(alpha: 0.18),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const SizedBox(height: 20),
-            const Text(
-              'Create Reel',
-              style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(13),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: iconColors,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: iconColors.first.withValues(alpha: 0.45),
+                        blurRadius: 14,
+                        spreadRadius: -3,
+                      ),
+                    ],
+                  ),
+                  child: Icon(icon, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.5),
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () => Navigator.pop(ctx),
+                  child: Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.white.withValues(alpha: 0.07),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1)),
+                    ),
+                    child: Icon(Icons.close_rounded,
+                        color: Colors.white.withValues(alpha: 0.7), size: 18),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 20),
-            // Record with camera
-            _createOption(
-              icon: Icons.videocam_rounded,
-              color: const Color(0xFFFF007F),
-              title: 'Record Now',
-              subtitle: 'Camera with filters & sounds',
-              onTap: () async {
-                Navigator.pop(ctx);
-                await Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => const VideoRecorderScreen()),
-                );
-                if (mounted) await _refreshFeedAndScrollTop();
-              },
-            ),
-            const SizedBox(height: 12),
-            // Upload from gallery
-            _createOption(
-              icon: Icons.photo_library_rounded,
-              color: const Color(0xFF06B6D4),
-              title: 'Upload from Gallery',
-              subtitle: 'Pick an existing video',
-              onTap: () async {
-                Navigator.pop(ctx);
-                try {
-                  final file =
-                      await _picker.pickVideo(source: ImageSource.gallery);
-                  if (file != null && mounted) {
-                    final result = await _openPublishPostScreen(
-                      PublishPostScreen(
-                          mediaType: 'reel', mediaPath: file.path),
-                    );
-                    if (result == true) await _refreshFeedAndScrollTop();
-                  }
-                } catch (_) {}
-              },
-            ),
+            const SizedBox(height: 18),
+            ...children,
           ],
         ),
       ),
     );
   }
 
-  Widget _createOption({
+  /// One big option tile in the Create Reel sheet: glowing icon, title,
+  /// subtitle and small feature tags, on a tinted neon card.
+  Widget _reelSourceTile({
     required IconData icon,
-    required Color color,
     required String title,
     required String subtitle,
-    required VoidCallback onTap,
+    required List<String> tags,
+    required List<Color> colors,
+    required Future<void> Function() onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: color, size: 26),
+    final c = colors.first;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        splashColor: c.withValues(alpha: 0.18),
+        highlightColor: c.withValues(alpha: 0.08),
+        child: Ink(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                colors.first.withValues(alpha: 0.22),
+                colors.last.withValues(alpha: 0.06),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            border: Border.all(color: c.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
                 children: [
-                  Text(title,
-                      style: TextStyle(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15)),
-                  Text(subtitle,
-                      style:
-                          const TextStyle(color: Colors.white54, fontSize: 12)),
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: colors,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: c.withValues(alpha: 0.5),
+                          blurRadius: 18,
+                          spreadRadius: -4,
+                        ),
+                      ],
+                    ),
+                    child: Icon(icon, color: Colors.white, size: 26),
+                  ),
+                  const Spacer(),
+                  Icon(Icons.arrow_outward_rounded,
+                      color: c.withValues(alpha: 0.8), size: 18),
                 ],
               ),
-            ),
-            Icon(Icons.arrow_forward_ios,
-                color: color.withValues(alpha: 0.6), size: 16),
-          ],
+              const SizedBox(height: 22),
+              const Spacer(),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 5,
+                runSpacing: 5,
+                children: [
+                  for (final t in tags)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 7, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: c.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        t,
+                        style: TextStyle(
+                          color: Color.lerp(c, Colors.white, 0.45),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1321,9 +1527,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 16),
-              _storySourceTile(ctx, Icons.camera_alt_outlined, 'Camera', 'Take a photo', 'camera'),
-              _storySourceTile(ctx, Icons.photo_outlined, 'Gallery Photo', 'Choose from photos', 'photo'),
-              _storySourceTile(ctx, Icons.videocam_outlined, 'Gallery Video', 'Choose a video', 'video'),
+              _storySourceTile(ctx, Icons.camera_alt_outlined, 'Camera',
+                  'Take a photo', 'camera'),
+              _storySourceTile(ctx, Icons.photo_outlined, 'Gallery Photo',
+                  'Choose from photos', 'photo'),
+              _storySourceTile(ctx, Icons.videocam_outlined, 'Gallery Video',
+                  'Choose a video', 'video'),
               const SizedBox(height: 8),
             ],
           ),
@@ -1335,12 +1544,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       if (choice == 'video') {
-        final XFile? picked = await _picker.pickVideo(source: ImageSource.gallery);
+        final XFile? picked =
+            await _picker.pickVideo(source: ImageSource.gallery);
         if (picked == null || !mounted) return;
         final result = await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (_) => StoryEditorScreen(mediaFile: File(picked.path), type: 'video'),
+            builder: (_) =>
+                StoryEditorScreen(mediaFile: File(picked.path), type: 'video'),
           ),
         );
         if (result == true && mounted) _fetchData();
@@ -1380,7 +1591,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final result = await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => StoryEditorScreen(mediaFile: File(cropped.path), type: 'image'),
+          builder: (_) =>
+              StoryEditorScreen(mediaFile: File(cropped.path), type: 'image'),
         ),
       );
       if (result == true && mounted) _fetchData();
@@ -1390,7 +1602,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  Widget _storySourceTile(BuildContext ctx, IconData icon, String title, String subtitle, String value) {
+  Widget _storySourceTile(BuildContext ctx, IconData icon, String title,
+      String subtitle, String value) {
     return ListTile(
       leading: Container(
         width: 44,
@@ -1403,8 +1616,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         child: Icon(icon, color: Colors.white, size: 22),
       ),
-      title: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
-      subtitle: Text(subtitle, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+      title: Text(title,
+          style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.w500)),
+      subtitle: Text(subtitle,
+          style: const TextStyle(color: Colors.white54, fontSize: 12)),
       onTap: () => Navigator.pop(ctx, value),
     );
   }
@@ -1442,71 +1658,146 @@ class _HomeScreenState extends State<HomeScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      // Lift the sheet above the system navigation bar so the last option
-      // (Post Reel) isn't covered by the mobile navigation buttons.
-      builder: (context) => Container(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          20,
-          20,
-          20 + MediaQuery.of(context).padding.bottom,
-        ),
-        decoration: const BoxDecoration(
-          color: Color(0xFF121212),
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-          border: Border(top: BorderSide(color: Color(0xFFD946EF), width: 1)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      isScrollControlled: true,
+      useSafeArea: true,
+      barrierColor: Colors.black.withValues(alpha: 0.6),
+      builder: (ctx) {
+        void pick(Future<void> Function() action) {
+          FeedbackFx.play(Fx.tap);
+          Navigator.pop(ctx);
+          action();
+        }
+
+        return _createSheetShell(
+          ctx,
+          icon: Icons.add_rounded,
+          iconColors: const [Color(0xFFFF007F), Color(0xFFD946EF)],
+          title: 'Create Post',
+          subtitle: 'What do you want to share today?',
           children: [
-            const Text(
-              "Create Post",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: _createKindTile(
+                      icon: Icons.notes_rounded,
+                      title: 'Text',
+                      subtitle: 'Share a thought',
+                      colors: const [Color(0xFFD946EF), Color(0xFF8B5CF6)],
+                      onTap: () => pick(() async {
+                        final result = await _openPublishPostScreen(
+                          const PublishPostScreen(mediaType: 'text'),
+                        );
+                        if (result == true) await _refreshFeedAndScrollTop();
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _createKindTile(
+                      icon: Icons.photo_rounded,
+                      title: 'Photo',
+                      subtitle: 'From gallery',
+                      colors: const [Color(0xFF22C55E), Color(0xFF06B6D4)],
+                      onTap: () => pick(() => _handleUpload('image')),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _createKindTile(
+                      icon: Icons.movie_filter_rounded,
+                      title: 'Reel',
+                      subtitle: 'Record or upload',
+                      colors: const [Color(0xFF3B82F6), Color(0xFF06B6D4)],
+                      onTap: () => pick(() => _handleUpload('reel')),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 20),
-            ListTile(
-              leading: const Icon(Icons.text_fields, color: Color(0xFFD946EF)),
-              title: const Text(
-                "Post Text",
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () async {
-                Navigator.pop(context);
-                final result = await _openPublishPostScreen(
-                  const PublishPostScreen(mediaType: 'text'),
-                );
-                if (result == true) {
-                  await _refreshFeedAndScrollTop();
-                }
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.image, color: Color(0xFF00E5FF)),
-              title: const Text(
-                "Post Photo",
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _handleUpload('image');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.movie_filter, color: Color(0xFF3B82F6)),
-              title: const Text(
-                "Post Reel",
-                style: TextStyle(color: Colors.white),
-              ),
-              onTap: () {
-                Navigator.pop(context);
-                _handleUpload('reel');
-              },
             ),
           ],
+        );
+      },
+    );
+  }
+
+  /// A square-ish option in the Create Post sheet: glowing gradient icon,
+  /// title and a short hint on a tinted neon card.
+  Widget _createKindTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required List<Color> colors,
+    required VoidCallback onTap,
+  }) {
+    final c = colors.first;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        splashColor: c.withValues(alpha: 0.18),
+        highlightColor: c.withValues(alpha: 0.08),
+        child: Ink(
+          padding: const EdgeInsets.fromLTRB(8, 16, 8, 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                c.withValues(alpha: 0.2),
+                colors.last.withValues(alpha: 0.04),
+              ],
+            ),
+            border: Border.all(color: c.withValues(alpha: 0.35)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: colors,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: c.withValues(alpha: 0.5),
+                      blurRadius: 16,
+                      spreadRadius: -4,
+                    ),
+                  ],
+                ),
+                child: Icon(icon, color: Colors.white, size: 24),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 11,
+                  height: 1.25,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1527,29 +1818,29 @@ class _HomeScreenState extends State<HomeScreen> {
         onHorizontalDragUpdate: _currentIndex == 2 ? null : _onBodyDragUpdate,
         onHorizontalDragEnd: _currentIndex == 2 ? null : _onBodySwipe,
         child: AnimatedBuilder(
-        animation: _feedController,
-        builder: (context, _) {
-          // MatchTab manages its own top padding (status bar + header)
-          if (_currentIndex == 2) {
-            return _buildBody();
-          }
-          return Padding(
-            padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
-            child: Stack(
-              children: [
-                if (_isLoading && _feed.isEmpty && _currentIndex == 0)
-                  const Center(
-                    child: CircularProgressIndicator(
-                      color: GalacticTheme.laserPink,
-                    ),
-                  )
-                else
-                  _buildBody(),
-                _buildUploadIndicator(),
-              ],
-            ),
-          );
-        },
+          animation: _feedController,
+          builder: (context, _) {
+            // MatchTab manages its own top padding (status bar + header)
+            if (_currentIndex == 2) {
+              return _buildBody();
+            }
+            return Padding(
+              padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
+              child: Stack(
+                children: [
+                  if (_isLoading && _feed.isEmpty && _currentIndex == 0)
+                    const Center(
+                      child: CircularProgressIndicator(
+                        color: GalacticTheme.laserPink,
+                      ),
+                    )
+                  else
+                    _buildBody(),
+                  _buildUploadIndicator(),
+                ],
+              ),
+            );
+          },
         ),
       ),
       bottomNavigationBar: Padding(
@@ -1568,53 +1859,52 @@ class _HomeScreenState extends State<HomeScreen> {
               width: 0.8,
             ),
           ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  _buildNavItem(Icons.home_rounded, "Home", 0),
-                  _buildNavItemTap(
-                    Icons.play_circle_outline_rounded,
-                    "Reels",
-                    _openReelsTab,
-                  ),
-                  // Center Match button — slightly raised
-                  GestureDetector(
-                    onTap: () => _onTabTapped(2),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [Color(0xFFFF295C), Color(0xFFBF5AF2)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color:
-                                const Color(0xFFFF295C).withValues(alpha: 0.45),
-                            blurRadius: 14,
-                            spreadRadius: 0,
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.local_fire_department_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                  ),
-                  _buildNavItem(Icons.chat_bubble_outline_rounded, "Chat", 3,
-                      badgeCount: _unreadChatCount),
-                  _buildNavItem(Icons.person_outline_rounded, "Profile", 4),
-                ],
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              _buildNavItem(Icons.home_rounded, "Home", 0),
+              _buildNavItemTap(
+                Icons.play_circle_outline_rounded,
+                "Reels",
+                _openReelsTab,
               ),
-            ),
+              // Center Match button — slightly raised
+              GestureDetector(
+                onTap: () => _onTabTapped(2),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFF295C), Color(0xFFBF5AF2)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFFFF295C).withValues(alpha: 0.45),
+                        blurRadius: 14,
+                        spreadRadius: 0,
+                      ),
+                    ],
+                  ),
+                  child: const Icon(
+                    Icons.local_fire_department_rounded,
+                    color: Colors.white,
+                    size: 22,
+                  ),
+                ),
+              ),
+              _buildNavItem(Icons.chat_bubble_outline_rounded, "Chat", 3,
+                  badgeCount: _unreadChatCount),
+              _buildNavItem(Icons.person_outline_rounded, "Profile", 4),
+            ],
           ),
-        );
+        ),
+      ),
+    );
   }
 
   Widget _buildNavItemTap(IconData icon, String label, VoidCallback onTap) {
@@ -1796,8 +2086,13 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() => _currentIndex = index);
     if (wasHome && index != 0) _stopBlink();
     if (!wasHome && index == 0) _initBlinkService();
-    UsageTracker.instance.setHomeTab(
-        const ['Home feed', 'Reels', 'Matches', 'Chats', 'Profile'][index.clamp(0, 4)]);
+    UsageTracker.instance.setHomeTab(const [
+      'Home feed',
+      'Reels',
+      'Matches',
+      'Chats',
+      'Profile'
+    ][index.clamp(0, 4)]);
     // Refresh the chat-tab badge shortly after opening Chat (messages get
     // marked read there) or returning to Home.
     if (index == 3 || index == 0) {
@@ -1831,6 +2126,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Small floating pill above the bottom bar while a post uploads: a thumb
+  /// with a progress ring, what is uploading and how far along, then
+  /// "Posted" (tap to see it) or "Failed" with Retry.
   Widget _buildUploadIndicator() {
     return ListenableBuilder(
       listenable: UploadManager.instance,
@@ -1838,107 +2136,280 @@ class _HomeScreenState extends State<HomeScreen> {
         final um = UploadManager.instance;
         if (um.status == UploadStatus.idle) return const SizedBox.shrink();
 
+        final task = um.task;
+        final type = (task?.mediaType ?? '').toLowerCase();
+        final isVideo = type == 'reel' || type == 'video';
+        final isPhoto = type == 'image' || type == 'photo';
+        final kind = isVideo ? 'reel' : (isPhoto ? 'photo' : 'post');
+        final thumbPath = isPhoto ? task?.mediaPath : task?.thumbnailPath;
+        final uploading = um.status == UploadStatus.uploading;
+        final done = um.status == UploadStatus.done;
+        final failed = um.status == UploadStatus.failed;
+        // Bytes are all sent but the server is still preparing the video.
+        final finishing = uploading && um.progress >= 0.995;
+
+        final accent = failed
+            ? const Color(0xFFFF5A5F)
+            : done
+                ? const Color(0xFF10B981)
+                : const Color(0xFFD946EF);
+
+        final String title;
+        final String subtitle;
+        if (failed) {
+          title = 'Upload failed';
+          subtitle = (um.error ?? '').trim().isEmpty
+              ? 'Check your connection'
+              : um.error!.trim();
+        } else if (done) {
+          title = 'Your $kind is live';
+          subtitle = 'Tap to see it';
+        } else if (finishing) {
+          title = 'Finishing up…';
+          subtitle = isVideo ? 'Preparing your reel' : 'Almost done';
+        } else {
+          title = 'Uploading $kind';
+          subtitle =
+              um.progress > 0 ? '${(um.progress * 100).toInt()}%' : 'Starting…';
+        }
+
+        Widget thumb() {
+          Widget inner;
+          if (thumbPath != null &&
+              thumbPath.isNotEmpty &&
+              File(thumbPath).existsSync()) {
+            inner = Image.file(File(thumbPath),
+                width: 36, height: 36, fit: BoxFit.cover, cacheWidth: 108);
+          } else {
+            inner = Container(
+              width: 36,
+              height: 36,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Color(0xFFFF007F), Color(0xFF8B5CF6)],
+                ),
+              ),
+              child: Icon(
+                isVideo
+                    ? Icons.movie_filter_rounded
+                    : (isPhoto ? Icons.photo_rounded : Icons.notes_rounded),
+                color: Colors.white,
+                size: 18,
+              ),
+            );
+          }
+          return SizedBox(
+            width: 36,
+            height: 36,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                ClipRRect(
+                    borderRadius: BorderRadius.circular(10), child: inner),
+                if (uploading)
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                if (uploading)
+                  SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: CircularProgressIndicator(
+                      value:
+                          (um.progress > 0 && !finishing) ? um.progress : null,
+                      strokeWidth: 2.4,
+                      color: Colors.white,
+                      backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    ),
+                  ),
+                if (!uploading)
+                  Positioned(
+                    right: -1,
+                    bottom: -1,
+                    child: Container(
+                      padding: const EdgeInsets.all(1.5),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFF120E1A),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        done ? Icons.check_circle_rounded : Icons.error_rounded,
+                        color: accent,
+                        size: 14,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+
+        final pill = Container(
+          constraints: const BoxConstraints(maxWidth: 320),
+          padding: const EdgeInsets.all(1),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            gradient: LinearGradient(
+              colors: [
+                accent.withValues(alpha: 0.75),
+                const Color(0xFF06B6D4).withValues(alpha: failed ? 0.2 : 0.45),
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: accent.withValues(alpha: 0.28),
+                blurRadius: 18,
+                spreadRadius: -4,
+              ),
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.4),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(17),
+            child: Container(
+              color: const Color(0xF2120E1A),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        thumb(),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 1),
+                              Text(
+                                subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: failed
+                                      ? const Color(0xFFFF8A8E)
+                                      : Colors.white.withValues(alpha: 0.55),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (failed) ...[
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            onTap: () {
+                              FeedbackFx.play(Fx.tap);
+                              um.retry();
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(20),
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    Color(0xFFFF007F),
+                                    Color(0xFFD946EF)
+                                  ],
+                                ),
+                              ),
+                              child: const Text(
+                                'Retry',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (done) ...[
+                          const SizedBox(width: 6),
+                          Icon(Icons.chevron_right_rounded,
+                              color: Colors.white.withValues(alpha: 0.6),
+                              size: 20),
+                        ],
+                        if (!uploading)
+                          GestureDetector(
+                            onTap: um.dismiss,
+                            behavior: HitTestBehavior.opaque,
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 6, right: 2),
+                              child: Icon(Icons.close_rounded,
+                                  color: Colors.white.withValues(alpha: 0.45),
+                                  size: 17),
+                            ),
+                          ),
+                        if (uploading) const SizedBox(width: 6),
+                      ],
+                    ),
+                  ),
+                  if (uploading)
+                    SizedBox(
+                      height: 2.5,
+                      child: LinearProgressIndicator(
+                        value: (um.progress > 0 && !finishing)
+                            ? um.progress
+                            : null,
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
+                        valueColor:
+                            const AlwaysStoppedAnimation(Color(0xFFD946EF)),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+
         return Positioned(
-          top: 8,
           left: 16,
           right: 16,
-          child: SafeArea(
-            child: GestureDetector(
-              onTap: () {
-                if (um.status == UploadStatus.done) {
-                  _refreshFeedAndScrollTop();
-                  um.dismiss();
-                } else if (um.status == UploadStatus.failed) {
-                  um.dismiss();
-                }
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: const Color(0xF0100B1A),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: um.status == UploadStatus.failed
-                        ? const Color(0xFFFF5A5F).withValues(alpha: 0.6)
-                        : um.status == UploadStatus.done
-                            ? const Color(0xFF10B981).withValues(alpha: 0.6)
-                            : const Color(0xFFD946EF).withValues(alpha: 0.5),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (um.status == UploadStatus.done
-                              ? const Color(0xFF10B981)
-                              : const Color(0xFFD946EF))
-                          .withValues(alpha: 0.2),
-                      blurRadius: 12,
-                    ),
-                  ],
+          // Floats just above the bottom nav bar (54 high + its 2px lift).
+          bottom: MediaQuery.of(context).padding.bottom + 54 + 2 + 12,
+          child: Center(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              builder: (context, v, child) => Opacity(
+                opacity: v,
+                child: Transform.translate(
+                  offset: Offset(0, (1 - v) * 16),
+                  child: child,
                 ),
-                child: Row(
-                  children: [
-                    if (um.status == UploadStatus.uploading) ...[
-                      SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          value: um.progress > 0 ? um.progress : null,
-                          strokeWidth: 2.5,
-                          color: const Color(0xFFD946EF),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          um.progress > 0
-                              ? 'Uploading... ${(um.progress * 100).toInt()}%'
-                              : 'Uploading...',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ] else if (um.status == UploadStatus.done) ...[
-                      const Icon(Icons.check_circle_rounded,
-                          color: Color(0xFF10B981), size: 20),
-                      const SizedBox(width: 12),
-                      const Expanded(
-                        child: Text(
-                          'Post published!',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ] else if (um.status == UploadStatus.failed) ...[
-                      const Icon(Icons.error_rounded,
-                          color: Color(0xFFFF5A5F), size: 20),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Upload failed: ${um.error ?? 'Unknown error'}',
-                          style: const TextStyle(
-                            color: Color(0xFFFF5A5F),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    if (um.status != UploadStatus.uploading)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Icon(Icons.close_rounded,
-                            color: Colors.white.withValues(alpha: 0.5), size: 18),
-                      ),
-                  ],
-                ),
+              ),
+              child: GestureDetector(
+                onTap: done
+                    ? () {
+                        _refreshFeedAndScrollTop();
+                        um.dismiss();
+                      }
+                    : null,
+                child: pill,
               ),
             ),
           ),
@@ -1956,7 +2427,8 @@ class _HomeScreenState extends State<HomeScreen> {
     required VoidCallback onSettings,
     int unread = 0,
   }) {
-    Widget item(IconData icon, VoidCallback onTap, {int badge = 0, String tip = ''}) {
+    Widget item(IconData icon, VoidCallback onTap,
+        {int badge = 0, String tip = ''}) {
       return Tooltip(
         message: tip,
         child: GestureDetector(
@@ -1978,7 +2450,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     top: 4,
                     right: 4,
                     child: Container(
-                      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                      constraints:
+                          const BoxConstraints(minWidth: 16, minHeight: 16),
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
@@ -1986,7 +2459,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
                         ),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFF0D0A14), width: 1.5),
+                        border: Border.all(
+                            color: const Color(0xFF0D0A14), width: 1.5),
                       ),
                       child: Text(
                         badge > 99 ? '99+' : '$badge',
@@ -2039,7 +2513,9 @@ class _HomeScreenState extends State<HomeScreen> {
             item(Icons.search_rounded, onSearch, tip: 'Search'),
             divider(),
             item(
-              unread > 0 ? Icons.notifications_rounded : Icons.notifications_none_rounded,
+              unread > 0
+                  ? Icons.notifications_rounded
+                  : Icons.notifications_none_rounded,
               onNotifications,
               badge: unread,
               tip: 'Notifications',
@@ -2083,236 +2559,249 @@ class _HomeScreenState extends State<HomeScreen> {
           return false;
         },
         child: CustomScrollView(
-        controller: _feedScrollController,
-        cacheExtent: 500,
-        physics: const AlwaysScrollableScrollPhysics(
-          parent: BouncingScrollPhysics(),
-        ),
-        slivers: [
-          // App Bar / Header (Updated)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.only(
-                top: 8,
-                left: 16,
-                right: 16,
-                bottom: 8,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  // Logo + daily-streak chip
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // App logo + name (same on every tab).
-                      const GoretoBrand(),
-                      if (_dailyStreak > 0) ...[
-                        const SizedBox(width: 10),
-                        _buildStreakChip(),
+          controller: _feedScrollController,
+          cacheExtent: 500,
+          physics: const AlwaysScrollableScrollPhysics(
+            parent: BouncingScrollPhysics(),
+          ),
+          slivers: [
+            // App Bar / Header (Updated)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.only(
+                  top: 8,
+                  left: 16,
+                  right: 16,
+                  bottom: 8,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // Logo + daily-streak chip
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // App logo + name (same on every tab).
+                        const GoretoBrand(),
+                        if (_dailyStreak > 0) ...[
+                          const SizedBox(width: 10),
+                          _buildStreakChip(),
+                        ],
                       ],
-                    ],
-                  ),
-                  // Neon Header Buttons
-                  Row(
-                    children: [
-                      if (_blinkEnabled) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFD946EF).withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: const Color(0xFFD946EF).withValues(alpha: 0.4),
-                              width: 0.8,
+                    ),
+                    // Neon Header Buttons
+                    Row(
+                      children: [
+                        if (_blinkEnabled) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFD946EF)
+                                  .withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: const Color(0xFFD946EF)
+                                    .withValues(alpha: 0.4),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.remove_red_eye_outlined,
+                                    color: Color(0xFFD946EF), size: 12),
+                                SizedBox(width: 4),
+                                Text('Blink',
+                                    style: TextStyle(
+                                        color: Color(0xFFD946EF),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600)),
+                              ],
                             ),
                           ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.remove_red_eye_outlined, color: Color(0xFFD946EF), size: 12),
-                              SizedBox(width: 4),
-                              Text('Blink', style: TextStyle(color: Color(0xFFD946EF), fontSize: 11, fontWeight: FontWeight.w600)),
-                            ],
+                          const SizedBox(width: 8),
+                        ],
+                        if (!isGuestView)
+                          _buildHeaderActions(
+                            onSearch: _openSearch,
+                            onNotifications: _openNotifications,
+                            unread: _unreadNotificationCount,
+                            onSettings: () {
+                              _stopBlink();
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (p7_0) => const SettingsScreen(),
+                                ),
+                              ).then((_) => _initBlinkService());
+                            },
                           ),
-                        ),
-                        const SizedBox(width: 8),
                       ],
-                      if (!isGuestView)
-                        _buildHeaderActions(
-                          onSearch: _openSearch,
-                          onNotifications: _openNotifications,
-                          unread: _unreadNotificationCount,
-                          onSettings: () {
-                            _stopBlink();
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (p7_0) => const SettingsScreen(),
-                              ),
-                            ).then((_) => _initBlinkService());
-                          },
-                        ),
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
-          // 1. Create Post Area (Cyberpunk/Neon) - account holders only
-          if (!isGuestView)
-            SliverToBoxAdapter(child: _buildCreatePostArea()),
+            // 1. Create Post Area (Cyberpunk/Neon) - account holders only
+            if (!isGuestView) SliverToBoxAdapter(child: _buildCreatePostArea()),
 
-          // 2. Stories Area - account holders only
-          if (!isGuestView)
-            SliverToBoxAdapter(child: _buildStoriesArea(_stories)),
+            // 2. Stories Area - account holders only
+            if (!isGuestView)
+              SliverToBoxAdapter(child: _buildStoriesArea(_stories)),
 
-          // 2b. Live Strip (only shown when someone is live)
-          SliverToBoxAdapter(child: _buildLiveStrip()),
+            // 2b. Live Strip (only shown when someone is live)
+            SliverToBoxAdapter(child: _buildLiveStrip()),
 
-          // 2c. People you may know
-          SliverToBoxAdapter(
-            child: DiscoveryStrip(
-              type: 'users',
-              title: 'People you may know',
-              icon: Icons.people_alt_outlined,
-              accentColor: const Color(0xFFD946EF),
-            ),
-          ),
-
-          // 2d. Nearby friends — hidden when user has "Appear in Nearby" OFF
-          if (_showNearbyStrip)
-            const SliverToBoxAdapter(
+            // 2c. People you may know
+            SliverToBoxAdapter(
               child: DiscoveryStrip(
-                type: 'nearby',
-                title: 'Nearby friends',
-                icon: Icons.near_me_outlined,
-                accentColor: Color(0xFF22C55E),
+                type: 'users',
+                title: 'People you may know',
+                icon: Icons.people_alt_outlined,
+                accentColor: const Color(0xFFD946EF),
               ),
             ),
 
-          // Marker to measure where the feed starts for snap calculations
-          SliverToBoxAdapter(
-            child: Builder(builder: (ctx) {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!ctx.mounted) return;
-                final ro = ctx.findRenderObject();
-                if (ro == null) return;
-                final viewport = RenderAbstractViewport.of(ro);
-                final h = viewport.getOffsetToReveal(ro as RenderBox, 0).offset;
-                if (h != _feedHeaderHeight) setState(() => _feedHeaderHeight = h);
-              });
-              return const SizedBox.shrink();
-            }),
-          ),
+            // 2d. Nearby friends — hidden when user has "Appear in Nearby" OFF
+            if (_showNearbyStrip)
+              const SliverToBoxAdapter(
+                child: DiscoveryStrip(
+                  type: 'nearby',
+                  title: 'Nearby friends',
+                  icon: Icons.near_me_outlined,
+                  accentColor: Color(0xFF22C55E),
+                ),
+              ),
 
-          // 3. Main Feed — snapping cards, each fills the viewport
-          SliverFixedExtentList(
-            itemExtent: _cardHeight(context),
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                final postIndex = index;
-                if (postIndex < 0 || postIndex >= filteredFeed.length) {
-                  return const SizedBox.shrink();
-                }
-                final post = filteredFeed[postIndex];
-                final rawPostId =
-                    (post['id'] ?? post['post_id'] ?? '').toString();
-                final stablePostKey = rawPostId.isNotEmpty
-                    ? rawPostId
-                    : (post['created_at'] ??
-                            post['timestamp'] ??
-                            post['file_url'] ??
-                            post['media_url'] ??
-                            post['caption'] ??
-                            post.hashCode)
-                        .toString();
-                final type = (post['type'] ?? 'image').toString().toLowerCase();
+            // Marker to measure where the feed starts for snap calculations
+            SliverToBoxAdapter(
+              child: Builder(builder: (ctx) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!ctx.mounted) return;
+                  final ro = ctx.findRenderObject();
+                  if (ro == null) return;
+                  final viewport = RenderAbstractViewport.of(ro);
+                  final h =
+                      viewport.getOffsetToReveal(ro as RenderBox, 0).offset;
+                  if (h != _feedHeaderHeight)
+                    setState(() => _feedHeaderHeight = h);
+                });
+                return const SizedBox.shrink();
+              }),
+            ),
 
-                final fileUrl = (post['video_url'] ?? post['file_url'] ?? '')
-                    .toString()
-                    .toLowerCase();
-                final isVideo = type == 'video' ||
-                    type == 'reel' ||
-                    fileUrl.endsWith('.mp4') ||
-                    fileUrl.endsWith('.mov');
+            // 3. Main Feed — snapping cards, each fills the viewport
+            SliverFixedExtentList(
+              itemExtent: _cardHeight(context),
+              delegate: SliverChildBuilderDelegate(
+                (context, index) {
+                  final postIndex = index;
+                  if (postIndex < 0 || postIndex >= filteredFeed.length) {
+                    return const SizedBox.shrink();
+                  }
+                  final post = filteredFeed[postIndex];
+                  final rawPostId =
+                      (post['id'] ?? post['post_id'] ?? '').toString();
+                  final stablePostKey = rawPostId.isNotEmpty
+                      ? rawPostId
+                      : (post['created_at'] ??
+                              post['timestamp'] ??
+                              post['file_url'] ??
+                              post['media_url'] ??
+                              post['caption'] ??
+                              post.hashCode)
+                          .toString();
+                  final type =
+                      (post['type'] ?? 'image').toString().toLowerCase();
 
-                Null uiOnSubscribe() {
-                  final authorId = (post['user_id'] ??
-                          post['user']?['id'] ??
-                          post['author_id'])
-                      ?.toString();
-                  if (authorId == null) return;
-                  setState(() {
-                    for (var p in _feedController.items) {
-                      final pAuthorId =
-                          (p['user_id'] ?? p['user']?['id'] ?? p['author_id'])
-                              ?.toString();
-                      if (pAuthorId == authorId) {
-                        final wasFollowing = p['is_following'] == true ||
-                            p['is_following'] == 1 ||
-                            p['is_following'] == '1';
-                        p['is_following'] = !wasFollowing;
+                  final fileUrl = (post['video_url'] ?? post['file_url'] ?? '')
+                      .toString()
+                      .toLowerCase();
+                  final isVideo = type == 'video' ||
+                      type == 'reel' ||
+                      fileUrl.endsWith('.mp4') ||
+                      fileUrl.endsWith('.mov');
+
+                  Null uiOnSubscribe() {
+                    final authorId = (post['user_id'] ??
+                            post['user']?['id'] ??
+                            post['author_id'])
+                        ?.toString();
+                    if (authorId == null) return;
+                    setState(() {
+                      for (var p in _feedController.items) {
+                        final pAuthorId =
+                            (p['user_id'] ?? p['user']?['id'] ?? p['author_id'])
+                                ?.toString();
+                        if (pAuthorId == authorId) {
+                          final wasFollowing = p['is_following'] == true ||
+                              p['is_following'] == 1 ||
+                              p['is_following'] == '1';
+                          p['is_following'] = !wasFollowing;
+                        }
                       }
-                    }
-                  });
-                }
+                    });
+                  }
 
-                final Widget feedCard = isVideo
-                    ? VideoFeedItem(
-                        key: ValueKey('feed_$stablePostKey'),
-                        post: post,
-                        // Guests browse this same feed. Without this the card
-                        // defaults to isGuest: false and its login prompt
-                        // never fires, so a guest could like and comment.
-                        isGuest: isGuestView,
-                        onLike: () {},
-                        onComment: () {},
-                        onShare: () => _feedController.loadFeed(force: true),
-                        onSubscribe: uiOnSubscribe,
-                        onDeleted: () => _removePost(post),
-                      )
-                    : PhotoFeedItem(
-                        key: ValueKey('feed_$stablePostKey'),
-                        post: post,
-                        isActive: index == _activeFeedIndex,
-                        isGuest: isGuestView,
-                        onLike: () {},
-                        onComment: () {},
-                        onShare: () => _feedController.loadFeed(force: true),
-                        onSubscribe: uiOnSubscribe,
-                        onDeleted: () => _removePost(post),
-                      );
+                  final Widget feedCard = isVideo
+                      ? VideoFeedItem(
+                          key: ValueKey('feed_$stablePostKey'),
+                          post: post,
+                          // Guests browse this same feed. Without this the card
+                          // defaults to isGuest: false and its login prompt
+                          // never fires, so a guest could like and comment.
+                          isGuest: isGuestView,
+                          onLike: () {},
+                          onComment: () {},
+                          onShare: () => _feedController.loadFeed(force: true),
+                          onSubscribe: uiOnSubscribe,
+                          onDeleted: () => _removePost(post),
+                        )
+                      : PhotoFeedItem(
+                          key: ValueKey('feed_$stablePostKey'),
+                          post: post,
+                          isActive: index == _activeFeedIndex,
+                          isGuest: isGuestView,
+                          onLike: () {},
+                          onComment: () {},
+                          onShare: () => _feedController.loadFeed(force: true),
+                          onSubscribe: uiOnSubscribe,
+                          onDeleted: () => _removePost(post),
+                        );
 
-                // Each card fills its fixed-extent slot; 8px gap top+bottom
-                return RepaintBoundary(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    child: Container(
-                      decoration: isVideo ? _videoCardDecoration : _photoCardDecoration,
-                      child: ClipRRect(
-                        borderRadius: const BorderRadius.all(Radius.circular(20)),
-                        child: feedCard,
+                  // Each card fills its fixed-extent slot; 8px gap top+bottom
+                  return RepaintBoundary(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 8),
+                      child: Container(
+                        decoration: isVideo
+                            ? _videoCardDecoration
+                            : _photoCardDecoration,
+                        child: ClipRRect(
+                          borderRadius:
+                              const BorderRadius.all(Radius.circular(20)),
+                          child: feedCard,
+                        ),
                       ),
                     ),
-                  ),
-                );
-              },
-              childCount: filteredFeed.length,
-              addAutomaticKeepAlives: false,
-              addRepaintBoundaries: true,
+                  );
+                },
+                childCount: filteredFeed.length,
+                addAutomaticKeepAlives: false,
+                addRepaintBoundaries: true,
+              ),
             ),
-          ),
 
 // Bottom Padding for Nav Bar
-          const SliverToBoxAdapter(child: SizedBox(height: 100)),
-        ],
-      ), // end CustomScrollView
+            const SliverToBoxAdapter(child: SizedBox(height: 100)),
+          ],
+        ), // end CustomScrollView
       ), // end NotificationListener
     ); // end RefreshIndicator
   }
-
 
   // --- 1. NEON / CYBERPUNK CREATE POST AREA (Refined) ---
   Widget _buildCreatePostArea() {
@@ -2403,7 +2892,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               child: Image.file(File(photoUrl),
                                   width: 40, height: 40, fit: BoxFit.cover),
                             )
-                          : ProfileAvatar(url: photoUrl, size: 40, gender: gender),
+                          : ProfileAvatar(
+                              url: photoUrl, size: 40, gender: gender),
                     ),
                   ),
                 ),
@@ -2458,20 +2948,23 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: const Color(0xFFFF007F).withValues(alpha: 0.45),
+                          color:
+                              const Color(0xFFFF007F).withValues(alpha: 0.45),
                           blurRadius: 12,
                           spreadRadius: -2,
                         ),
                       ],
                     ),
-                    child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                    child: const Icon(Icons.add_rounded,
+                        color: Colors.white, size: 22),
                   ),
                 ),
               ],
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 11),
-              child: Container(height: 1, color: Colors.white.withValues(alpha: 0.06)),
+              child: Container(
+                  height: 1, color: Colors.white.withValues(alpha: 0.06)),
             ),
             Row(
               children: [
@@ -2602,7 +3095,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   gradient: const LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFFFF007F), Color(0xFFD946EF), Color(0xFF06B6D4)],
+                    colors: [
+                      Color(0xFFFF007F),
+                      Color(0xFFD946EF),
+                      Color(0xFF06B6D4)
+                    ],
                   ),
                   boxShadow: [
                     BoxShadow(
@@ -2619,7 +3116,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     children: [
                       // Your photo fills the card (default face if none).
                       if (hasPhoto)
-                        _safeStoryImage(photoUrl, fit: BoxFit.cover, memCacheWidth: 220)
+                        _safeStoryImage(photoUrl,
+                            fit: BoxFit.cover, memCacheWidth: 220)
                       else
                         DecoratedBox(
                           decoration: const BoxDecoration(
@@ -2631,7 +3129,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           child: Align(
                             alignment: const Alignment(0, -0.35),
-                            child: DefaultAvatar.of(size: 50, gender: profile?.gender),
+                            child: DefaultAvatar.of(
+                                size: 50, gender: profile?.gender),
                           ),
                         ),
                       // Shade for the label.
@@ -2658,17 +3157,23 @@ class _HomeScreenState extends State<HomeScreen> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 gradient: const LinearGradient(
-                                  colors: [Color(0xFFFF007F), Color(0xFFD946EF)],
+                                  colors: [
+                                    Color(0xFFFF007F),
+                                    Color(0xFFD946EF)
+                                  ],
                                 ),
-                                border: Border.all(color: Colors.white, width: 2),
+                                border:
+                                    Border.all(color: Colors.white, width: 2),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: const Color(0xFFFF007F).withValues(alpha: 0.6),
+                                    color: const Color(0xFFFF007F)
+                                        .withValues(alpha: 0.6),
                                     blurRadius: 10,
                                   ),
                                 ],
                               ),
-                              child: const Icon(Icons.add_rounded, color: Colors.white, size: 18),
+                              child: const Icon(Icons.add_rounded,
+                                  color: Colors.white, size: 18),
                             ),
                             const SizedBox(height: 5),
                             const Text(
